@@ -141,6 +141,34 @@ macOS CI(`ci.yml`)는 그대로다. Windows CI가 실패해도 macOS 릴리스�
   - **안내 문구:** 저장소 실행에서 ffmpeg가 없을 때의 `winget install Gyan.FFmpeg`는 그대로 둔다. 설치본에는 ffmpeg가 들어 있어 이 문구는 개발 실행에서만 보이고, 사용자가 스스로 설치하는 빌드는 우리 배포 의무와 상관없다. LGPL 패키지(`BtbN.FFmpeg.LGPL.9.0`)로 바꾸려면 판 번호가 든 패키지 이름을 `audio.py`·`models_registry.py`·`i18n.rs`·WORDS.md §8·영어 문구·시험에 함께 넣고 판마다 고쳐야 해서 하지 않았다.
 - **CI 결과 (run 45962753053, 커밋 e407005, 2026-11-27, `windows-latest`):** 빌드 424초, 설치본 101.1MB, 설치 폴더 483.8MB·파일 14,455개. 서명 안 된 `.exe`·`.dll`·`.pyd` **240 / 247**(`.pyd` 210, `.dll` 22, `.exe` 8: 앱·`tractus-rec.exe`·`python.exe`·`python312.dll`·휠의 확장 모듈 전부). 가장 긴 경로는 러너에서 194자, 사용자 이름 20자를 가정하면 203자(`onnxruntime\tools\ort_format_model\…\__pycache__\…pyc`)이고 260자 이상은 0개. 설치된 런타임으로 `doctor --json`(녹음 프로그램을 `bin\tractus-rec.exe`로 찾음, `system.problems` 없음, ffmpeg 없음), 한글 제목 메모 만들기·목록, `record --fake`(started…stopped, `mic.wav`·`system.wav`·`recording.json`), 앱 20초(앱이 띄운 번들 `python.exe` 하위 프로세스: 이 run에서는 로그로 봤고, 지금은 스모크가 없으면 실패시킨다), `/S` 제거(설치 폴더에 남은 파일 0개, `%APPDATA%`·`%LOCALAPPDATA%\dev.tractus.app` 표시 파일 그대로)가 모두 통과했다.
 
+### 2.10 릴리스에 Windows 파일 붙이기
+
+`scripts/release.sh`는 Mac 파일만 만든다. Windows 파일은 버전을 올린 main에서 CI로 만들어 받은 뒤, Mac 파일과 **같은 GitHub 릴리스**(`v<버전>`)에 손으로 붙인다. `latest.json`에는 Windows 항목을 넣지 않는다(설치본은 업데이트를 확인하지 않는다, 2.5의 22번).
+
+```bash
+V=$(python3 -c 'import json;print(json.load(open("app/src-tauri/tauri.conf.json"))["version"])')
+gh workflow run windows-bundle.yml --ref main          # 버전 PR을 합친 뒤. 끝날 때까지 약 15분
+RUN=$(gh run list --workflow windows-bundle.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId')
+gh run watch "$RUN" --exit-status                      # 설치 스모크까지 초록이어야 붙인다
+OUT=dist/release/$V/windows; mkdir -p "$OUT"
+gh run download "$RUN" -n tractus-windows-setup -D "$OUT"   # Tractus_<버전>_x64-setup.exe (artifact 7일 보관)
+gh run download "$RUN" -n ffmpeg-windows -D "$OUT/ffmpeg"   # ffmpeg.exe, licenses/, source/ (30일)
+(cd "$OUT" && shasum -a 256 "Tractus_${V}_x64-setup.exe" > "Tractus_${V}_x64-setup.exe.sha256")
+ls "$OUT/ffmpeg/source"                                # ffmpeg-9.1.tar.xz, opus-1.6.1.tar.gz, build_ffmpeg_windows.sh
+```
+
+릴리스에 붙일 파일(Mac 파일과 함께, `gh release upload v$V <파일…>`):
+
+| 파일 | 어디서 | 왜 |
+| --- | --- | --- |
+| `Tractus_<버전>_x64-setup.exe` | artifact `tractus-windows-setup` | 설치본. 이름에 다른 버전이 보이면 main이 아닌 run을 받은 것이다 |
+| `Tractus_<버전>_x64-setup.exe.sha256` | 위 `shasum` | 체크섬(릴리스 노트가 `Get-FileHash`로 비교하라고 안내한다) |
+| `ffmpeg-9.1.tar.xz`, `opus-1.6.1.tar.gz`, `build_ffmpeg_windows.sh` | artifact `ffmpeg-windows`의 `source/` | **LGPL 2.1 §6 의무**: 설치본에 든 `ffmpeg.exe`와 같은 판의 소스와 빌드 방법. 설치본과 **같은 run**의 것을 붙인다(판을 올렸으면 이름도 바뀐다) |
+
+- 릴리스 노트(`docs/releases/v<버전>.md`)에 "This software uses code of FFmpeg licensed under the LGPLv2.1"과 소스가 릴리스에 있다는 문장이 있는지 본다(FFmpeg legal 9번 권고).
+- 서명하지 않는다. setup.exe는 `release.sh`의 Mac 서명 키와 상관없다.
+- artifact가 만료됐으면(설치본 7일) `gh workflow run`부터 다시 한다.
+
 ## 3. Windows 기기 준비
 
 | 도구 | 설치 | 확인 |

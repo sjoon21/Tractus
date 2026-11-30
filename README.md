@@ -192,7 +192,7 @@ Without any AI key you can still record, transcribe, detect speakers, search and
 
 <br>
 
-> Not yet. On-device models run on Apple Silicon (MLX). Windows support has started and will come in stages; follow the [roadmap](docs/roadmap.md).
+> Windows: a **preview** installer (`Tractus_…_x64-setup.exe`, Windows 11 x64, 16 GB of memory recommended) is on [Releases](https://github.com/sjoon21/Tractus/releases/latest) since 0.6.0. Recording, transcription, summaries, Tact, search and export work; speaker detection, word sync, voice profiles, live transcription, smart search, calendar and call detection are locked for now. See [Setup › Windows preview](docs/en/setup.md#11-windows-preview). Intel Macs: no, the on-device models run on Apple Silicon (MLX).
 
 </details>
 
