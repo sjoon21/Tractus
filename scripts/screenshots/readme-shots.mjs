@@ -22,7 +22,7 @@ for (const scheme of ["light", "dark"]) {
     const page = await browser.newPage({ viewport: { width: W, height: H }, colorScheme: scheme, deviceScaleFactor: DPR });
     await page.addInitScript(() => { // 깨끗한 화면: 기능 안내·시작 안내 카드 끔 (demo-app.mjs와 같다)
       localStorage.setItem("tractus.tips", JSON.stringify({ seen: [], off: true }));
-      localStorage.setItem("tractus.onboarding", JSON.stringify({ dismissed: true, sampleOpened: true, enhancedSeen: true }));
+      localStorage.setItem("tractus.onboarding", JSON.stringify({ dismissed: true, sampleOpened: true, enhancedSeen: true, tactIntro: true }));
     });
     await page.goto(`http://localhost:1420/preview.html${EN ? "?lang=en" : ""}`);
     await page.waitForTimeout(1000);
