@@ -51,6 +51,7 @@ import { useNoteExport } from "./note/useNoteExport";
 import { usePolishReview } from "./note/usePolishReview";
 import { useReadingHighlights } from "./note/useReadingHighlights";
 import { useRail } from "./note/useRail";
+import { useTactShortcuts } from "./tact/useTact";
 import { NotePlayer } from "@/components/note/NotePlayer";
 import { NoteDock } from "@/components/note/NoteDock";
 import { NoteHeader } from "@/components/note/NoteHeader";
@@ -210,6 +211,8 @@ export function MeetingView({
 
   const railState = useRail(memoNote, memoRef, setMemoPick);
   const { railCollapsed, openMemoLine } = railState;
+  // 택트 메뉴의 지름길 (tact/useTact): 패널을 열고 그 패널이 자기 선택으로 시작한다
+  const tact = useTactShortcuts(railState.openTab, () => void polish.start(flushMemos));
   const memoSegs = useMemo(() => memoLineSegments(detail?.note_memo), [detail?.note_memo]);
   const onCite = useCallback(
     (_m: string, segId: string, sec: number) => (memoRef.current || isMemoLineId(segId) ? openMemoLine(segId) : seekTo(sec)),
@@ -341,6 +344,9 @@ export function MeetingView({
     railStarts: rail,
     memoLines,
     setRunning: { summary: setSummaryRunning, minutes: setMinutesRunning, enhance: setEnhanceRunning },
+    tactReq: tact.tactReq,
+    doneTact: tact.doneTact,
+    setAskPhase: tact.setAskPhase,
   };
 
   return (

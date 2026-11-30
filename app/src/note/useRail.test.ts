@@ -85,6 +85,24 @@ describe("도크의 탭 클릭", () => {
   });
 });
 
+describe("택트의 지름길로 탭 열기", () => {
+  test("열린 탭을 두 번 열어도 접지 않는다", () => {
+    const { result, toggle } = setup();
+    act(() => result.current.openTab("ask"));
+    act(() => result.current.openTab("ask"));
+    expect(result.current.tabNow).toBe("ask");
+    expect(result.current.railCollapsed).toBe(false);
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
+  test("접힌 패널이면 그 탭을 보이고 편다", () => {
+    const { result, toggle } = setup({ collapsed: true });
+    act(() => result.current.openTab("summary"));
+    expect(result.current.tabNow).toBe("summary");
+    expect(toggle).toHaveBeenCalledWith("right");
+  });
+});
+
 describe("메모의 줄로 가기", () => {
   test("녹음 노트는 메모 탭을 열고 접힌 패널이면 펴고 그 줄을 고른다", () => {
     const { result, reveal, setMemoPick } = setup();

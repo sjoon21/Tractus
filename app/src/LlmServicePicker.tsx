@@ -18,6 +18,8 @@ export interface LlmServices {
   /** 서비스마다 설정에 저장한 AI 모델 (비면 서비스 기본값) */
   models: Record<string, string>;
   show: boolean;
+  /** 설정을 읽었다 (실패해도 true): 택트 지름길이 기억한 선택으로 시작하도록 이때까지 기다린다 */
+  loaded: boolean;
   choose: (provider: string) => void;
 }
 
@@ -25,12 +27,13 @@ export interface LlmServices {
 export function useLlmServices(feature: LlmFeature): LlmServices {
   const [info, setInfo] = useState<{ registered: string[]; def: string; fixed: boolean; models: Record<string, string> } | null>(null);
   const [remembered, setRemembered] = useState<string | null>(() => readChoice(feature));
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     const load = () =>
       void api.llmSettings().then(
         (s) => setInfo({ registered: s.registered, def: s.default, fixed: s.provider_fixed, models: Object.fromEntries(Object.entries(s.profiles ?? {}).map(([k, v]) => [k, v.model])) }),
         () => setInfo(null),
-      );
+      ).finally(() => setLoaded(true));
     load();
     window.addEventListener(KEY_CHANGED, load);
     return () => window.removeEventListener(KEY_CHANGED, load);
@@ -42,8 +45,8 @@ export function useLlmServices(feature: LlmFeature): LlmServices {
     },
     [feature],
   );
-  if (!info || info.fixed) return { provider: null, registered: [], models: {}, show: false, choose };
-  return { provider: pickService(info.registered, info.def, remembered), registered: info.registered, models: info.models, show: showServicePicker(info.registered, info.fixed), choose };
+  if (!info || info.fixed) return { provider: null, registered: [], models: {}, show: false, loaded, choose };
+  return { provider: pickService(info.registered, info.def, remembered), registered: info.registered, models: info.models, show: showServicePicker(info.registered, info.fixed), loaded, choose };
 }
 
 const label = (p: string) => PROVIDERS[p]?.label ?? p;

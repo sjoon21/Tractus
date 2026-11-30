@@ -8,6 +8,8 @@ import { CustomSummaryDialog } from "./CustomSummaryDialog";
 import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
 import { LlmServicePicker, useLlmServices } from "./LlmServicePicker";
+import { useTactReq } from "./note/NoteViewContext";
+import { useTactRequest } from "./tact/useTact";
 import { STAGE_LABEL } from "./lib";
 import { llmErrorView } from "./llmKey";
 import { OpenSettings } from "./OpenSettings";
@@ -160,6 +162,9 @@ export function SummariesPanel(p: SummariesPanelProps) {
     if (!(await p.prepare())) return;
     setQ((s) => queueStart(s, list));
   };
+  // 택트 메뉴의 `요약 만들기`: 유형·공급자를 읽은 뒤 지금 고른 것으로 시작한다. 요약이 있으면 열기만 한다
+  const note = useTactReq();
+  useTactRequest(note.tactReq, note.doneTact, "summary", loaded && (templates.length > 0 || templatesFailed) && services.loaded, docs.length > 0, () => void start(specs));
   const made = new Set(docs.map((d) => d.key));
   const mine = templates.filter((t) => !t.builtin);
   const stage = STAGE_LABEL[job.job.stage ?? ""] ?? t("시작하는 중…");

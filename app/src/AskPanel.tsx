@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { api, errFull, errText, type ChatEntry } from "./api";
 import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
-import { answerParts, askReduce, citeLabel, citeTarget, isAsking, isMemoCite, isNoteGone, askFolder, isTaggedMemo, scopeLabel, sendNotice, START_ASK, trimHistory, turnsHistory, type AskEvent, type AskSource, type AskState, type LlmConfig } from "./ask";
+import { answerParts, askReduce, citeLabel, citeTarget, isAsking, isMemoCite, isNoteGone, askFolder, isTaggedMemo, scopeLabel, sendNotice, START_ASK, trimHistory, turnsHistory, type AskEvent, type AskPhase, type AskSource, type AskState, type LlmConfig } from "./ask";
 import { APP_ERROR, fmtTime, isImeKey } from "./lib";
 import { KEY_CHANGED, llmErrorView } from "./llmKey";
 import { LlmServicePicker, useLlmServices } from "./LlmServicePicker";
@@ -13,6 +13,7 @@ import { OpenSettings } from "./OpenSettings";
 import { flushMemos } from "./memo";
 import { NOTE_GONE } from "./remove";
 import { buildFolderTree, folderPath, visibleRows, type Folder } from "./organize";
+import { useTactRequest } from "./tact/useTact";
 import { ArrowUp, CalendarRange, ChevronRight, Square } from "lucide-react";
 import { CHIP } from "@/components/panel/chip";
 import { Badge } from "@/components/ui/badge";
@@ -41,8 +42,29 @@ const STATUS: Partial<Record<AskState["phase"], string>> = { starting: t("준비
  * notes: 지금 있는 노트의 ID들 (전체 범위 질문용). 목록에 없는 노트를 가리키는 인용 칩은 삭제된 노트로 보고 누를 수 없게 한다.
  * 목록이 바뀔 때마다 새로 판단하므로 답을 쓰는 사이에 지워진 노트도 따라간다. 아직 목록을 못 읽었으면 null
  * folders: 전체 범위 질문의 폴더 고르기 (하위 폴더 포함). 고른 값은 저장하지 않는다
+ * request: 택트 메뉴에서 보낸 질문 (nonce마다 한 번). onRequestDone: 받았다. onPhase: 묻는 중인 질문의 단계 (없으면 null)
  */
-export function AskPanel({ scope, onCite, inputRef, notes, memoIds, folders = [] }: { scope: AskScope; onCite: OnCite; inputRef?: React.RefObject<HTMLTextAreaElement | null>; notes?: ReadonlySet<string> | null; memoIds?: ReadonlySet<string>; folders?: readonly Folder[] }) {
+export function AskPanel({
+  scope,
+  onCite,
+  inputRef,
+  notes,
+  memoIds,
+  folders = [],
+  request,
+  onRequestDone,
+  onPhase,
+}: {
+  scope: AskScope;
+  onCite: OnCite;
+  inputRef?: React.RefObject<HTMLTextAreaElement | null>;
+  notes?: ReadonlySet<string> | null;
+  memoIds?: ReadonlySet<string>;
+  folders?: readonly Folder[];
+  request?: { nonce: number; question: string } | null;
+  onRequestDone?: (nonce: number) => void;
+  onPhase?: (p: AskPhase | null) => void;
+}) {
   const meetingId = scope.kind === "meeting" ? scope.id : null;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -85,6 +107,11 @@ export function AskPanel({ scope, onCite, inputRef, notes, memoIds, folders = []
     return () => void un.then((f) => f());
   }, []);
 
+  // 묻는 중인 질문의 단계를 올린다 (택트 얼굴). 화면을 떠나면 null
+  const phase = running?.state.phase ?? null;
+  useEffect(() => onPhase?.(phase), [phase, onPhase]);
+  useEffect(() => () => onPhase?.(null), [onPhase]);
+
   // 화면을 떠나면 진행 중인 질문을 멈춘다 (프로세스가 남지 않게)
   useEffect(() => () => void (runningId.current && api.askCancel(runningId.current).catch(() => {})), []);
 
@@ -103,8 +130,9 @@ export function AskPanel({ scope, onCite, inputRef, notes, memoIds, folders = []
   }, [turns]);
 
   const flushing = useRef(false);
-  const send = async () => {
-    const question = draft.trim();
+  /** text가 있으면 입력칸 대신 그 질문을 보낸다 (택트 메뉴). 입력칸의 쓰던 글은 그대로 둔다 */
+  const send = async (text?: string) => {
+    const question = (text ?? draft).trim();
     if (!question || running || flushing.current) return;
     // 쓰던 메모를 먼저 저장한다 (질문이 저장된 글을 읽는다). 저장하지 못하면 묻지 않고 질문을 남겨 둔다 (오류는 편집기가 보인다)
     flushing.current = true;
@@ -114,13 +142,16 @@ export function AskPanel({ scope, onCite, inputRef, notes, memoIds, folders = []
     const history = trimHistory(turnsHistory(turns));
     pinned.current = true;
     setTurns((ts) => [...ts, { id: job, question, state: START_ASK }]);
-    setDraft("");
+    if (text === undefined) setDraft("");
     try {
       await api.askStart({ job, meeting: meetingId, from: range.from || null, to: range.to || null, folder: folder || null, question, history, provider });
     } catch (e) {
       setTurns((ts) => ts.map((x) => (x.id === job ? { ...x, state: { ...x.state, phase: "error", error: errFull(e), errorCode: APP_ERROR } } : x)));
     }
   };
+  // 택트 메뉴에서 보낸 질문: 공급자를 읽은 뒤 한 번만 보낸다
+  useTactRequest(request ? { action: "ask", ...request } : null, onRequestDone, "ask", services.loaded, false, (r) => void send(r.question));
+
   const cancel = () => {
     if (!running) return;
     setTurns((ts) => ts.map((x) => (x.id === running.id ? { ...x, state: { ...x.state, phase: "cancelled" } } : x)));

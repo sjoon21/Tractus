@@ -10,6 +10,8 @@ import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
 import { fmtTime } from "./lib";
 import { LlmServicePicker, useLlmServices } from "./LlmServicePicker";
+import { useTactReq } from "./note/NoteViewContext";
+import { useTactRequest } from "./tact/useTact";
 import { llmErrorView } from "./llmKey";
 import { staleSentence, type EditKind } from "./memo";
 import type { MemoTarget } from "./MemoView";
@@ -48,6 +50,7 @@ export function EnhancedNote(p: {
 }) {
   const { id, rev, onRunning, onMade, notify } = p;
   const [doc, setDoc] = useState<SummaryDoc | null>(null);
+  const [loaded, setLoaded] = useState(false); // 요약 파일을 처음 읽었다 (택트 지름길이 기다린다)
   const [view, setViewState] = useState<"mine" | "done">("done");
   const [viewAt, setViewAt] = useState(0); // 보기를 바꾼 시각: 이보다 나중의 줄 요청만 내 메모로 돌린다
   const setView = (v: "mine" | "done") => {
@@ -65,6 +68,8 @@ export function EnhancedNote(p: {
         if (alive()) setDoc(findEnhanced(docs));
       } catch (e) {
         if (alive()) notify({ text: errText(e), error: true });
+      } finally {
+        if (alive()) setLoaded(true);
       }
     },
     [id, notify],
@@ -90,6 +95,9 @@ export function EnhancedNote(p: {
     launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 요약 직전 저장이 낡음으로 남지 않게
     void job.runJob("summary_start", { id, template: ENHANCED_KEY, custom: null, provider: services.provider });
   };
+  // 택트 메뉴의 `노트 완성`: 읽은 뒤 시작한다. 완성된 노트가 있으면 열기만 한다
+  const note = useTactReq();
+  useTactRequest(note.tactReq, note.doneTact, "enhance", loaded && services.loaded, doc !== null, () => void start());
 
   const showing = memoTabShowing(!!doc, view, viewAt, p.pick);
   const seeingDone = showing === "done" && !!doc;

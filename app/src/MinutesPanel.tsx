@@ -9,6 +9,8 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
 import { LlmServicePicker, useLlmServices } from "./LlmServicePicker";
+import { useTactReq } from "./note/NoteViewContext";
+import { useTactRequest } from "./tact/useTact";
 import { llmErrorView } from "./llmKey";
 import { staleSentence, type EditKind } from "./memo";
 import { MINUTES_KEY, missing, setActionField, setLine, whoOf, type LinePath, type MAction, type MLine, type Minutes, type MinutesShown } from "./minutes";
@@ -105,6 +107,9 @@ export function MinutesPanel(p: {
     launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 만들기 직전 저장이 낡음으로 남지 않게
     void job.runJob("summary_start", { id, template: MINUTES_KEY, custom: null, provider: services.provider });
   };
+  // 택트 메뉴의 `회의록 만들기`: 읽은 뒤 시작한다. 회의록이 있으면 열기만 한다  // words-ok: 회의록은 문서 이름
+  const note = useTactReq();
+  useTactRequest(note.tactReq, note.doneTact, "minutes", loaded && services.loaded, !!(shown || legacy), () => void make());
 
   /** 칸 하나를 고친다: 화면에 먼저 보이고, 저장은 차례로 (코어가 새로 그린 Markdown·짧은 판을 돌려준다) */
   const commit = (next: Minutes) => {
