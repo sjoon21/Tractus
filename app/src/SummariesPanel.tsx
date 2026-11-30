@@ -33,13 +33,14 @@ import {
   type TemplateInfo,
 } from "./summaries";
 import { IDLE_QUEUE, queueAdvance, queueFail, queueLabel, queueStart, type QueueState } from "./summaryQueue";
-import { Copy, LoaderCircle, NotebookPen, PencilLine, RotateCw, Trash2 } from "lucide-react";
+import { Copy, NotebookPen, PencilLine, RotateCw, Trash2 } from "lucide-react";
 import { MENU, MENU_ITEM } from "@/components/menu";
 import { Button } from "@/components/ui/button";
 import { selectClass } from "@/components/ui/select";
 import { checkClass } from "@/components/ui/switch";
 import { cn } from "@/components/ui/utils";
 import { Empty } from "@/components/ui/empty";
+import { TactWorking } from "@/components/ui/tact";
 
 export interface SummariesPanelProps {
   id: string;
@@ -265,10 +266,9 @@ export function SummariesPanel(p: SummariesPanelProps) {
       </div>
 
       {running && (
-        <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums" role="status">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+        <TactWorking className="tabular-nums">
           {queueLabel(q)} · {stage}
-        </p>
+        </TactWorking>
       )}
       {!running && q.failed && <SummaryFailure job={job.job} label={q.total > 1 ? q.failed.label : null} />}
 

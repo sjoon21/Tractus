@@ -93,6 +93,7 @@ const CHAT_EN = [
 ];
 const [BRIEF, CHAT] = EN ? [BRIEF_EN, CHAT_EN] : [BRIEF_KO, CHAT_KO];
 
+const askTimers = new Map<string, ReturnType<typeof setTimeout>[]>(); // 멈춘 질문은 남은 가짜 이벤트를 보내지 않는다
 let sampleId: string | null = null; // note_sample이 고른 노트 (미리보기에서는 3분기 예산 회의를 예시 노트로 쓴다)
 const info = ({ t, summary, dir }: (typeof notes)[number]): T => ({
   id: t.meeting_id,
@@ -363,11 +364,24 @@ const handlers: Record<string, (a: T) => unknown> = {
   note_sample: () => (sampleId = notes.find((n) => n.t.title.includes(Q3))?.t.meeting_id ?? notes[0].t.meeting_id),
   list_recordings: () => [],
   list_folders: () => [{ id: "f1", name: EN ? "Customers" : "고객사", parent: null, order: 0, created_at: "2026-10-01T09:00:00+09:00" }],
-  // AI 질문: 근거 없는 답과, 고른 폴더·기간을 코어처럼 done의 scope로 돌려준다 (답 아래 검색 범위 줄)
+  // 택트에게 한 질문: 코어처럼 단계(retrieve → sources → answer → delta → done)를 시간차로 보낸다 (택트 한마디가 바뀌는 것을 보게).
+  // 근거는 노트 안이면 그 노트의 대화, 전체면 노트 2개 3곳. 답은 근거 없는 답이고, 고른 폴더·기간은 done의 scope로 (답 아래 검색 범위 줄)
   ask_start: (a) => {
     const scope = Object.fromEntries(Object.entries({ from: a.from, to: a.to, folder: a.folder, folder_name: a.folder === "f1" ? (EN ? "Customers" : "고객사") : null }).filter(([, v]) => v));
-    setTimeout(() => void emit("ask", { job: a.job, event: "done", answer: EN ? "I couldn’t find the answer in your notes." : "노트 내용에서 답을 찾지 못했습니다.", citations: [], provider: null, model: null, no_evidence: true, ...(Object.keys(scope).length ? { scope } : {}) }), 300);
+    const src = (n: (typeof notes)[number], i: number) => ({ meeting_id: n.t.meeting_id, title: n.t.title, date: String(n.t.created_at).slice(0, 10), segment_id: n.t.segments[i].id, speaker: null, start: n.t.segments[i].start, text: n.t.segments[i].text });
+    const own = notes.find((n) => n.t.meeting_id === a.meeting);
+    const sources = own ? own.t.segments.map((_: T, i: number) => src(own, i)) : [src(notes[0], 0), src(notes[0], 1), src(notes[1], 0)];
+    const answer = EN ? "I couldn’t find the answer in your notes." : "노트 내용에서 답을 찾지 못했습니다.";
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    askTimers.set(a.job, timers);
+    const ev = (ms: number, e: T) => timers.push(setTimeout(() => void emit("ask", { job: a.job, ...e }), ms));
+    ev(300, { event: "stage", stage: "retrieve" });
+    ev(1200, { event: "sources", sources });
+    ev(2000, { event: "stage", stage: "answer" });
+    [answer.slice(0, 8), answer.slice(8, 20), answer.slice(20)].forEach((text, i) => ev(2400 + i * 250, { event: "delta", text }));
+    ev(3200, { event: "done", answer, citations: [], provider: null, model: null, no_evidence: true, ...(Object.keys(scope).length ? { scope } : {}) });
   },
+  ask_cancel: (a) => askTimers.get(a.job)?.forEach(clearTimeout),
   load_meeting: (a) => detail(a.id),
   polish_start: fakePolish,
   polish_resolve: resolvePolish,

@@ -2,7 +2,7 @@
 // 만들기는 요약과 같은 작업(summary_start --template minutes)이고, 칸은 `minutes show|save`로 읽고 고친다.
 // 위키용 Markdown과 짧은 판은 코어가 그린다(복사할 글이 내보내기·Obsidian과 같게). 고치기는 칸 단위라 근거 칩이 남는다.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Copy, LoaderCircle, MessageSquareText, Trash2 } from "lucide-react";
+import { Copy, MessageSquareText, Trash2 } from "lucide-react";
 import { api, errText, useJob, type JobState } from "./api";
 import type { Notify } from "./App";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/input";
 import { cn } from "@/components/ui/utils";
 import { Empty } from "@/components/ui/empty";
+import { TactWorking } from "@/components/ui/tact";
 
 const MAKE = t("회의록 만들기"); // words-ok: 회의록은 문서 이름
 const REDO = t("다시 만들기");
@@ -177,10 +178,7 @@ export function MinutesPanel(p: {
       </div>
 
       {running && (
-        <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-          {RUNNING}
-        </p>
+        <TactWorking>{RUNNING}</TactWorking>
       )}
       <Failure job={job.job} />
 

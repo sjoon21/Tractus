@@ -3,7 +3,10 @@
 // '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.36초 동안 앞 상태와 섞는다
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, sampleBot } from "@/tact/engine";
+import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
 import type { BotFrame, BotState } from "@/tact/types";
+import { useElapsed } from "@/tact/useElapsed";
+import { cn } from "./utils";
 
 const BLEND_SEC = 0.36;
 const FRAME_MS = 33;
@@ -112,5 +115,19 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
         <g key={i} ref={(g) => void (gs.current[i] = g)} dangerouslySetInnerHTML={{ __html: h }} />
       ))}
     </svg>
+  );
+}
+
+/** 요약·회의록·노트 완성의 "만드는 중" 줄: 쓰는 얼굴 + 원래 문장, 4초가 지나면 가벼운 한마디를 붙인다 (WORDS.md §4.33). 질문이 아니라 `질문이 꽤 넓네요`는 쓰지 않는다 */
+export function TactWorking({ children, className }: { children: React.ReactNode; className?: string }) {
+  const slow = useElapsed(null, true) > FILLER_AFTER_MS;
+  return (
+    <p className={cn("m-0 flex items-center gap-1.5 text-xs text-muted-foreground", className)} role="status">
+      <Tact size={20} state="writing" animate />
+      <span>
+        {children}
+        {slow && ` · ${fillerFor(3)}`}
+      </span>
+    </p>
   );
 }

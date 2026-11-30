@@ -2,7 +2,7 @@
 // 만들기는 요약과 같은 작업(summary_start --template enhanced)이고, 결과는 요약 목록의 한 칸(summaries/enhanced.json)이다.
 // 내 메모 편집기는 전환해도 언마운트하지 않는다 (쓰던 글을 잃지 않게 숨기기만 한다).
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { Copy, LoaderCircle } from "lucide-react";
+import { Copy } from "lucide-react";
 import { api, errText, useJob, type JobState } from "./api";
 import type { Notify } from "./App";
 import { ENHANCE_HINT, ENHANCE_LABEL, ENHANCED_KEY, enhancedMarkdown, enhancedView, EXTRA_TITLE, findEnhanced, memoTabShowing, NO_MEMO_NOTICE, REDO_LABEL, RUNNING_TEXT, staleNotice, VIEW_DONE, VIEW_MINE } from "./enhanced";
@@ -21,7 +21,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CHIP } from "@/components/panel/chip";
 import { CoachMark } from "./CoachMark";
 import { markOnboard } from "./onboarding";
-import { Tact } from "@/components/ui/tact";
+import { Tact, TactWorking } from "@/components/ui/tact";
 import { cn } from "@/components/ui/utils";
 
 const NO_DETAIL = t("대화에서 관련 내용을 찾지 못했습니다"); // 코어 summaries.NO_DETAIL과 같은 문장 (내보낸 문서와 화면이 같게)
@@ -159,10 +159,7 @@ export function EnhancedNote(p: {
 
       <CoachMark id="enhance" />
       {running && (
-        <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-          {RUNNING_TEXT}
-        </p>
+        <TactWorking>{RUNNING_TEXT}</TactWorking>
       )}
       <Failure job={job.job} />
 

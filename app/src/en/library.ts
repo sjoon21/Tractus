@@ -47,8 +47,19 @@ export default {
   "템플릿으로 저장 — 다음에도 이 요약 유형으로 고를 수 있습니다": "Save as template — pick it as a summary type next time",
 
   // AI 질문 (AskPanel, ask)
-  "관련 대화를 찾는 중…": "Finding relevant lines…",
-  "답변 작성 중…": "Writing answer…",
+  // 택트 한마디 (tact/lines.ts, WORDS.md §4.33)
+  "질문을 읽었어요": "Got your question",
+  "대화 {n}개를 읽는 중이에요": ["Reading {n} line", "Reading {n} lines"],
+  "노트를 찾는 중이에요": "Looking through your notes",
+  "노트 {m}개에서 {k}곳을 찾았어요": "Found {k} in {m} of your notes",
+  "찾은 {k}곳을 바탕으로 정리할게요": "Putting together what I found ({k})",
+  "정리하는 중이에요": "Putting it together",
+  "근거 {n}곳에서 확인했어요": ["Checked against {n} source", "Checked against {n} sources"],
+  "노트에서 근거를 찾지 못했어요": "Couldn’t find support in your notes",
+  "질문이 꽤 넓네요, 조금만 더 볼게요": "That’s a broad question, looking a bit more",
+  "거의 다 왔어요": "Almost there",
+  "꼼꼼히 읽는 중이에요": "Reading carefully",
+  "조금만 기다려 주세요": "Just a moment",
   "지난 질문을 읽지 못했습니다: {error}": "Couldn’t load question history: {error}",
   "이 노트 내용을 바탕으로 AI가 답변합니다. 답변 속 시각을 누르면 그 부분으로 이동합니다.": "AI answers based on this note. Click a time in the answer to jump there.",
   "모든 노트 내용을 바탕으로 AI가 답변합니다. 시각을 누르면 그 노트의 해당 부분을 엽니다.": "AI answers based on all your notes. Click a time to open that part of the note.",

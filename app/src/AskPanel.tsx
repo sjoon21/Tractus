@@ -13,13 +13,17 @@ import { OpenSettings } from "./OpenSettings";
 import { flushMemos } from "./memo";
 import { NOTE_GONE } from "./remove";
 import { buildFolderTree, folderPath, visibleRows, type Folder } from "./organize";
+import { FILLER_AFTER_MS, fillerFor, tactLine } from "./tact/lines";
+import { useElapsed } from "./tact/useElapsed";
 import { useTactRequest } from "./tact/useTact";
+import type { BotState } from "./tact/types";
 import { ArrowUp, CalendarRange, ChevronRight, Square } from "lucide-react";
 import { CHIP } from "@/components/panel/chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Tact } from "@/components/ui/tact";
 import { cn } from "@/components/ui/utils";
 
 /**
@@ -35,8 +39,6 @@ const fromEntry = (e: ChatEntry, i: number): Turn => ({
   question: e.question,
   state: { ...START_ASK, phase: "done", answer: e.answer, citations: e.citations, provider: e.provider, model: e.model },
 });
-
-const STATUS: Partial<Record<AskState["phase"], string>> = { starting: t("준비 중…"), retrieve: t("관련 대화를 찾는 중…"), answer: t("답변 작성 중…") };
 
 /**
  * notes: 지금 있는 노트의 ID들 (전체 범위 질문용). 목록에 없는 노트를 가리키는 인용 칩은 삭제된 노트로 보고 누를 수 없게 한다.
@@ -190,8 +192,8 @@ export function AskPanel({
       )}
       {loadError && <p className="m-0 mb-3 text-xs text-destructive">{loadError}</p>}
       <ol className="m-0 flex flex-1 list-none flex-col gap-7 p-0" aria-label={t("질문과 답변")}>
-        {turns.map((x) => (
-          <TurnItem key={x.id} turn={x} scope={scope} onCite={onCite} notes={notes} memoIds={memoIds} />
+        {turns.map((x, i) => (
+          <TurnItem key={x.id} turn={x} index={i} scope={scope} onCite={onCite} notes={notes} memoIds={memoIds} />
         ))}
       </ol>
       <div ref={end} aria-hidden />
@@ -279,42 +281,69 @@ const DATE = cn(inputClass, "h-7 w-auto px-1.5 text-xs");
 /** 기다리는 동안 상태 글자 위로 빛이 지나간다 (prompt-kit Text Shimmer). 움직임 줄이기면 그냥 글자 */
 const SHIMMER = "bg-[linear-gradient(90deg,var(--subtle-foreground)_0%,var(--subtle-foreground)_40%,var(--foreground)_50%,var(--subtle-foreground)_60%,var(--subtle-foreground)_100%)] bg-[length:200%_100%] bg-clip-text text-transparent animate-shine motion-reduce:animate-none motion-reduce:bg-none motion-reduce:text-subtle-foreground";
 
-function TurnItem({ turn: { question, state: s }, scope, onCite, notes, memoIds }: { turn: Turn; scope: AskScope; onCite: OnCite; notes?: ReadonlySet<string> | null; memoIds?: ReadonlySet<string> }) {
+const FACE: Partial<Record<AskState["phase"], BotState>> = { starting: "thinking", retrieve: "retrieve", answer: "writing", error: "error" };
+const DONE_FACE_MS = 2000;
+
+function TurnItem({ turn: { question, state: s }, index, scope, onCite, notes, memoIds }: { turn: Turn; index: number; scope: AskScope; onCite: OnCite; notes?: ReadonlySet<string> | null; memoIds?: ReadonlySet<string> }) {
   const ctx = { meetingId: scope.kind === "meeting" ? scope.id : undefined, citations: s.citations, sources: s.sources, starts: scope.kind === "meeting" ? scope.starts : undefined };
-  const status = STATUS[s.phase];
+  const asking = isAsking(s);
+  const line = tactLine(scope.kind, s, scope.kind === "meeting" ? scope.starts.size : 0);
+  // 같은 한마디가 4초 넘게 이어지면 가벼운 한마디로 (전체 질문은 찾은 곳이 오면 한마디가 바뀌므로 단계가 아니라 한마디로 잰다)
+  const slow = useElapsed(line, asking) > FILLER_AFTER_MS;
+  // 지난 턴(기록)은 처음부터 쉬고, 방금 끝난 턴은 2초 동안 done 얼굴
+  const [rested, setRested] = useState(() => !asking);
+  useEffect(() => {
+    if (s.phase !== "done" || rested) return;
+    const id = setTimeout(() => setRested(true), DONE_FACE_MS);
+    return () => clearTimeout(id);
+  }, [s.phase, rested]);
+  const face: BotState = FACE[s.phase] ?? (s.phase === "done" && !rested ? "done" : "idle");
+  const found = scope.kind === "global" ? [...new Map(s.sources.map((x) => [x.meeting_id, x])).values()].slice(0, 3) : [];
   return (
     <li className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
       <p className="m-0 ml-auto max-w-[88%] rounded-lg bg-foreground/[0.06] px-3 py-1.5 text-[14px] leading-6 whitespace-pre-wrap">{question}</p>
-      {(s.answer || s.phase === "done") && (
-        <p className="m-0 text-[14px] leading-6 whitespace-pre-wrap">
-          {answerParts(s.answer).map((p, i) => {
-            if (p.kind === "text") return <Fragment key={i}>{p.text}</Fragment>;
-            const to = citeTarget(p, ctx);
-            const src = to && s.sources.find((x) => x.meeting_id === to.meetingId && x.segment_id === to.segId);
-            const memo = !!to && isMemoCite({ segment_id: to.segId, source: src?.source }, inMemoNote(scope, memoIds, to.meetingId, to.line));
-            // 줄 번호는 지금 노트의 줄을 먼저 보고(고쳐졌을 수 있다), 없으면 인용에 실린 줄
-            const label = to && chipLabel(to.t, { src: scope.kind === "global" ? src : undefined, memo, tagged: isTaggedMemo({ segment_id: to.segId, source: src?.source }), line: (scope.kind === "meeting" ? scope.memoLines?.get(to.segId) : undefined) ?? to.line });
-            return to ? (
-              <CiteChip
-                key={i}
-                label={label ?? ""}
-                title={memo ? (scope.kind === "global" && src ? t("{title} · 메모의 줄로 이동", { title: src.title }) : t("메모의 줄로 이동")) : scope.kind === "global" && src ? t("{title} · {time} 위치로 이동", { title: src.title, time: fmtTime(to.t) }) : t("{time} 위치로 이동", { time: fmtTime(to.t) })}
-                gone={scope.kind === "global" && isNoteGone(notes, to.meetingId)}
-                onClick={() => onCite(to.meetingId, to.segId, to.t)}
-              />
-            ) : null; // 풀리지 않은 인용은 그리지 않는다 (내부 ID를 보이지 않는다)
-          })}
-        </p>
-      )}
-      <p className="m-0 flex items-center gap-2 text-xs text-subtle-foreground empty:hidden" role="status">
-        {status && !(s.phase === "answer" && s.answer) ? <span className={SHIMMER}>{status}</span> : null}
-        {s.phase === "done" && s.citations.length === 0 && <Badge>{t("근거 대화 없음")}</Badge>}
-        {s.phase === "cancelled" && t("멈췄습니다")}
-      </p>
-      {s.phase === "done" && scopeLabel(s.scope) && <p className="m-0 text-xs text-subtle-foreground">{scopeLabel(s.scope)}</p>}
-      {s.error && <AskError error={s.error} code={s.errorCode} />}
-      {s.warning && <p className="m-0 text-xs text-memo">{s.warning}</p>}
-      {s.sources.length > 0 && <Sources sources={s.sources} scope={scope} onCite={onCite} notes={notes} memoIds={memoIds} />}
+      <div className="flex items-start gap-2.5">
+        <Tact size={36} state={face} animate={asking} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2 pt-2">
+          {found.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {found.map((x) => (
+                <CiteChip key={x.meeting_id} label={x.title} title={x.title} gone={isNoteGone(notes, x.meeting_id)} onClick={() => onCite(x.meeting_id, x.segment_id, x.start)} />
+              ))}
+            </div>
+          )}
+          {(s.answer || s.phase === "done") && (
+            <p className="m-0 text-[14px] leading-6 whitespace-pre-wrap">
+              {answerParts(s.answer).map((p, i) => {
+                if (p.kind === "text") return <Fragment key={i}>{p.text}</Fragment>;
+                const to = citeTarget(p, ctx);
+                const src = to && s.sources.find((x) => x.meeting_id === to.meetingId && x.segment_id === to.segId);
+                const memo = !!to && isMemoCite({ segment_id: to.segId, source: src?.source }, inMemoNote(scope, memoIds, to.meetingId, to.line));
+                // 줄 번호는 지금 노트의 줄을 먼저 보고(고쳐졌을 수 있다), 없으면 인용에 실린 줄
+                const label = to && chipLabel(to.t, { src: scope.kind === "global" ? src : undefined, memo, tagged: isTaggedMemo({ segment_id: to.segId, source: src?.source }), line: (scope.kind === "meeting" ? scope.memoLines?.get(to.segId) : undefined) ?? to.line });
+                return to ? (
+                  <CiteChip
+                    key={i}
+                    label={label ?? ""}
+                    title={memo ? (scope.kind === "global" && src ? t("{title} · 메모의 줄로 이동", { title: src.title }) : t("메모의 줄로 이동")) : scope.kind === "global" && src ? t("{title} · {time} 위치로 이동", { title: src.title, time: fmtTime(to.t) }) : t("{time} 위치로 이동", { time: fmtTime(to.t) })}
+                    gone={scope.kind === "global" && isNoteGone(notes, to.meetingId)}
+                    onClick={() => onCite(to.meetingId, to.segId, to.t)}
+                  />
+                ) : null; // 풀리지 않은 인용은 그리지 않는다 (내부 ID를 보이지 않는다)
+              })}
+            </p>
+          )}
+          <p className="m-0 flex items-center gap-2 text-xs text-subtle-foreground empty:hidden" role="status">
+            {line && !(s.phase === "answer" && s.answer) ? <span className={asking ? SHIMMER : undefined}>{slow ? fillerFor(index) : line}</span> : null}
+            {s.phase === "done" && s.citations.length === 0 && <Badge>{t("근거 대화 없음")}</Badge>}
+            {s.phase === "cancelled" && t("멈췄습니다")}
+          </p>
+          {s.phase === "done" && scopeLabel(s.scope) && <p className="m-0 text-xs text-subtle-foreground">{scopeLabel(s.scope)}</p>}
+          {s.error && <AskError error={s.error} code={s.errorCode} />}
+          {s.warning && <p className="m-0 text-xs text-memo">{s.warning}</p>}
+          {s.sources.length > 0 && <Sources sources={s.sources} scope={scope} onCite={onCite} notes={notes} memoIds={memoIds} />}
+        </div>
+      </div>
     </li>
   );
 }
