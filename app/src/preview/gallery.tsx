@@ -4,7 +4,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
 import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Check, Mic, Play, Sparkles, TextSearch } from "lucide-react";
+import { Check, Mic, Play, TextSearch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dock, DockGroup } from "@/components/ui/dock";
@@ -206,20 +206,23 @@ function Gallery() {
         </Section>
       </Block>
 
-      <Block title="Dock" note="가운데 화면 아래에 뜨는 도구 막대. 탭 · 도구 묶음을 구분선으로 나눈다">
+      <Block title="Dock" note="가운데 화면 아래에 뜨는 도구 막대(M 크기). 맨 앞은 택트 단추(메뉴는 패널 지름길), 탭 · 도구 묶음을 구분선으로 나눈다">
         <div className="rounded-lg border border-border bg-background">
-          <Dock label="도구 막대">
+          <Dock size="md" label="도구 막대">
+            <DockGroup>
+              <button type="button" aria-haspopup="menu" aria-label="택트" className="flex h-10 items-center gap-1.5 rounded-full pr-3.5 pl-[3px] text-[14px] font-medium hover:bg-accent">
+                <Tact state="idle" size={36} />
+                택트
+              </button>
+            </DockGroup>
             <DockGroup>
               <div role="tablist" className="flex gap-0.5">
-                {["요약", "회의록", "택트", "메모"].map((k) => (
-                  <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="h-7 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-selected:bg-accent aria-selected:text-foreground">
+                {["요약", "회의록", "메모"].map((k) => (
+                  <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="h-[34px] whitespace-nowrap rounded-full px-3.5 text-[14px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-selected:bg-accent aria-selected:text-foreground">
                     {k}
                   </button>
                 ))}
               </div>
-            </DockGroup>
-            <DockGroup>
-              <Button variant="ghost" size="sm"><Sparkles aria-hidden />스마트 교정</Button>
             </DockGroup>
             <DockGroup>
               <Button variant="ghost" size="icon-sm" aria-label="찾기"><TextSearch /></Button>

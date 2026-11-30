@@ -1,6 +1,6 @@
 // AI 다듬기 화면 부품 (docs/design/transcript-polish.md): 실행(구간별 제안을 그때그때 모은다)·제안 막대(모두 받기·버리기)·줄 안의 diff.
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, Play, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Play, X } from "lucide-react";
 import { Tact } from "@/components/ui/tact";
 import { useJob } from "./api";
 import type { Notify } from "./App";
@@ -22,10 +22,6 @@ import {
   LISTEN_KEY_TITLE,
   NEXT_SUGGESTION,
   NEXT_SUGGESTION_TITLE,
-  POLISH_AGAIN_TITLE,
-  POLISH_LABEL,
-  POLISH_TITLE,
-  polishRunning,
   REJECT,
   REJECT_ALL,
   REJECT_KEY_TITLE,
@@ -72,16 +68,6 @@ export function usePolish(id: string, notify: Notify, onDone: () => Promise<void
     [running, job, id, services.provider],
   );
   return { running, done: job.job.done, total: job.job.total, live, ranges, start, services };
-}
-
-/** 대화 내용 위쪽 툴바의 단추 */
-export function PolishButton({ running, done, total, disabled, again, onClick }: { running: boolean; done: number; total: number; disabled: string | null; again: boolean; onClick: () => void }) {
-  return (
-    <Button variant="ghost" size="sm" disabled={running || !!disabled} title={disabled ?? (again ? `${POLISH_TITLE}\n${POLISH_AGAIN_TITLE}` : POLISH_TITLE)} onClick={onClick} aria-live="polite">
-      <Sparkles aria-hidden className={running ? "polish-spin" : undefined} />
-      {running ? polishRunning(done, total) : POLISH_LABEL}
-    </Button>
-  );
 }
 
 /** 제안이 있을 때 대화 내용 위에 붙는 막대: 개수 + 남은 제안의 위치 눈금(누르면 이동) + 다음 제안 + 모두 받기(표시 없는 것만)·모두 버리기.

@@ -37,7 +37,7 @@ import { NoteOrganizer } from "./NoteOrganizer";
 import { LOCK_NOTICE, type AttachControls } from "./attach";
 import { ConvertPanel } from "./ConvertPanel";
 import { useConvertJob } from "./convertJobs";
-import { CONVERT_FIRST, deleteBlockedWhileConverting, isRecorded, keptNotice, recordedStats, type ConvertControls } from "./recorded";
+import { CONVERT_FIRST, deleteBlockedWhileConverting, isRecorded, keptNotice, makeBlockedReason, recordedStats, type ConvertControls } from "./recorded";
 import { exportFormatsFor, flushMemos, isMemo, memoLineNumbers, memoLineSegments, SAVE_STATUS, segmentSpans, type SaveState } from "./memo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/utils";
@@ -52,6 +52,7 @@ import { usePolishReview } from "./note/usePolishReview";
 import { useReadingHighlights } from "./note/useReadingHighlights";
 import { useRail } from "./note/useRail";
 import { useTactShortcuts } from "./tact/useTact";
+import { pushRunning, tactActions, tactBusy, type TactJob } from "./tact/actions";
 import { NotePlayer } from "@/components/note/NotePlayer";
 import { NoteDock } from "@/components/note/NoteDock";
 import { NoteHeader } from "@/components/note/NoteHeader";
@@ -213,6 +214,13 @@ export function MeetingView({
   const { railCollapsed, openMemoLine } = railState;
   // 택트 메뉴의 지름길 (tact/useTact): 패널을 열고 그 패널이 자기 선택으로 시작한다
   const tact = useTactShortcuts(railState.openTab, () => void polish.start(flushMemos));
+  // Dock 택트 단추가 보일 작업: 도는 순서를 들고 가장 나중에 시작한 것을 보인다 (tact/actions.tactBusy)
+  const [jobs, setJobs] = useState<TactJob[]>([]);
+  const askRunning = tact.askPhase !== null;
+  useEffect(() => {
+    const on: Record<TactJob, boolean> = { polish: polish.running, summary: summaryRunning, minutes: minutesRunning, enhance: enhanceRunning, ask: askRunning };
+    setJobs((o) => (Object.keys(on) as TactJob[]).reduce((acc, j) => (acc.includes(j) === on[j] ? acc : pushRunning(acc, j, on[j])), o));
+  }, [polish.running, summaryRunning, minutesRunning, enhanceRunning, askRunning]);
   const memoSegs = useMemo(() => memoLineSegments(detail?.note_memo), [detail?.note_memo]);
   const onCite = useCallback(
     (_m: string, segId: string, sec: number) => (memoRef.current || isMemoLineId(segId) ? openMemoLine(segId) : seekTo(sec)),
@@ -324,6 +332,9 @@ export function MeetingView({
   const glowing = polish.running ? pendingIds(segments, polish.ranges) : null;
   const deleteWhy = convertBlock ?? (align.job.running || summaryRunning || enhanceRunning || minutesRunning || polish.running || attach?.lock ? t("작업이 끝난 뒤에 삭제할 수 있습니다") : null);
   const polishOff = recorded ? CONVERT_FIRST : editing || memoBusy ? t("저장이 끝난 뒤에 교정할 수 있습니다") : null;
+  const hasSegments = segments.length > 0;
+  const tactMenu = tactActions({ memoNote, recorded, hasSegments, polishOff, minutesOff: makeBlockedReason({ recorded, hasSegments, busy: editing || memoBusy }, t("저장이 끝난 뒤에 만들 수 있습니다")) });
+  const busy = tactBusy(jobs, { polish, ask: tact.askPhase });
 
   // 오른쪽 패널의 탭들이 함께 쓰는 노트 단위의 값 (note/NoteViewContext)
   const noteView: NoteView = {
@@ -502,7 +513,7 @@ export function MeetingView({
         </div>
 
         <div className="sticky bottom-0 z-10 mt-auto bg-background/90 backdrop-blur-md">
-        <NoteDock rail={railState} memoNote={memoNote} recorded={recorded} hasSegments={segments.length > 0} polish={polish} polishOff={polishOff} polishAgain={(detail.polish?.length ?? 0) > 0} onFind={() => (findInput.current ? findInput.current.select() : setFind({ q: "", r: "", glossary: false }))} />
+        <NoteDock rail={railState} memoNote={memoNote} recorded={recorded} busy={busy} progress={jobs.at(-1) === "polish" && polish.total ? polish.done / polish.total : null} actions={tactMenu} onAction={tact.runTact} onFind={() => (findInput.current ? findInput.current.select() : setFind({ q: "", r: "", glossary: false }))} />
         {!memoNote && <NotePlayer pb={pb} audioPath={detail.audio_path} marks={detail.memos} visible={visible} filter={filter} editing={editing} editError={editError} />}
         {/* 도크와 같은 아래 묶음 안: 따로 sticky이면 좁은 창에서 도크를 덮는다 */}
         <RecordPill memoNote={memoNote} attach={attach} target={{ id, title: info.title }} />

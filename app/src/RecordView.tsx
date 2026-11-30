@@ -182,7 +182,7 @@ export function RecordView({
       {(live || rec.phase === "starting" || rec.phase === "stopping") && (
         // 일시정지·북마크·종료는 화면을 내려도 늘 손이 닿게 아래에 붙는다 (AI 어시스턴트 서랍이 열려도 본문이 밀려 가려지지 않는다: App)
         <div className="sticky bottom-0 z-10 mt-auto bg-background/90 backdrop-blur-md">
-          <Dock label={t("녹음 조작")}>
+          <Dock size="md" label={t("녹음 조작")}>
             <DockGroup>
               <time className="px-2 text-[13px] font-medium tabular-nums" aria-hidden>
                 {fmtTime(rec.t)}

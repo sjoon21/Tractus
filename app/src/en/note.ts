@@ -265,8 +265,6 @@ export default {
   "북마크 삭제": "Delete bookmark",
   // AI 다듬기 (PolishControls.tsx, polish.ts)
   "스마트 교정": "Smart fix",
-  "AI가 대화 내용 전체를 보고 잘못 들은 말, 군말, 문장부호와 띄어쓰기를 고친 문장을 제안합니다. 받을지는 문장마다 정합니다": "AI reads the whole transcript and suggests lines with misheard words, filler words, punctuation and spacing fixed. You decide line by line",
-  "다시 교정하면 지금 남은 제안은 새 제안으로 바뀝니다": "Running Smart fix again replaces the suggestions still waiting",
   "스마트 교정 중… {done}/{total}": "Smart fixing… {done}/{total}",
   "스마트 교정 중…": "Smart fixing…",
   "수락": "Accept",
@@ -298,4 +296,18 @@ export default {
   "이 교정 제안으로 이동": "Go to this fix suggestion",
   "저장이 끝난 뒤에 교정할 수 있습니다": "You can run Smart fix after saving finishes",
   "교정하지 못했습니다": "Couldn’t fix",
+  // 택트 메뉴 (TactMenu.tsx, tact/actions.ts)
+  "무엇을 도와줄까요?": "What can I help with?",
+  "이 노트에 대해 물어보세요…": "Ask about this note…",
+  "대화 보기": "Open chat",
+  "⌘J 전체 노트에 묻기": "⌘J to ask across all notes",
+  "핵심·할 일을 근거와 함께": "Key points and to-dos, with sources",
+  "잘못 알아들은 말을 고치자고 제안해요": "Suggests fixes for misheard words",
+  "결정·담당·기한 칸 채우기": "Fills in decisions, owners and due dates",
+  "내 메모를 뼈대로 정리": "Builds on your memo",
+  "대화 내용이 없습니다": "No transcript yet",
+  "답하는 중": "Answering",
+  "요약 쓰는 중": "Summarizing",
+  "회의록 쓰는 중": "Writing minutes", // words-ok: 회의록은 문서 이름
+  "노트 완성 중": "Enhancing",
 } satisfies Dict;

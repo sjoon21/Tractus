@@ -14,8 +14,6 @@ export interface PolishSuggestion {
 }
 
 export const POLISH_LABEL = t("스마트 교정");
-export const POLISH_TITLE = t("AI가 대화 내용 전체를 보고 잘못 들은 말, 군말, 문장부호와 띄어쓰기를 고친 문장을 제안합니다. 받을지는 문장마다 정합니다");
-export const POLISH_AGAIN_TITLE = t("다시 교정하면 지금 남은 제안은 새 제안으로 바뀝니다");
 export const polishRunning = (done: number, total: number) => (total ? t("스마트 교정 중… {done}/{total}", { done, total }) : t("스마트 교정 중…"));
 export const ACCEPT = t("수락");
 export const REJECT = t("거절");
