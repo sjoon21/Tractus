@@ -6,6 +6,7 @@ Tractus는 저장소를 내려받아 내 Mac에서 직접 빌드해 씁니다. �
 
 - 대상: 이 저장소를 내려받아 빌드할 수 있는 개발자
 - 빌드 없이 쓰려면 [GitHub 릴리스](https://github.com/sjoon21/Tractus/releases)의 미리 만든 앱(`.dmg`)을 받습니다: [§10](#10-미리-만든-앱-받기)
+- Windows 미리보기 설치본은 [§11](#11-windows-미리보기)입니다.
 - 필요한 것: Apple Silicon Mac, macOS 14.4 이상, 디스크 여유 15GB, 인터넷(설치와 모델 받기에만 씀)
 - `sudo`는 쓰지 않습니다. 스크립트는 인터넷에서 받은 스크립트를 실행하지도 않습니다.
 
@@ -380,3 +381,37 @@ scripts/release.sh --publish       # 위에 더해 GitHub 릴리스를 실제로
 - **정식 릴리스여야 합니다.** 앱은 `releases/latest/download/latest.json`을 읽는데, GitHub의 `latest`는 pre-release가 아닌 가장 최근 릴리스만 가리킵니다. pre-release로 올리면 아무도 업데이트를 못 받습니다. 태그는 `v<버전>`이고 `latest.json`의 `url`이 그 태그를 가리키므로, 다른 이름으로 올리면 받기가 404로 실패합니다.
 - 버전을 올릴 때는 `app/src-tauri/tauri.conf.json`·`app/src-tauri/Cargo.toml`·`app/package.json`·`pyproject.toml`을 함께 맞춥니다(`Cargo.lock`은 cargo가, `uv.lock`은 `uv lock`이 따라갑니다).
 - 확인하지 못한 것: 업데이트 뒤 마이크·시스템 오디오 권한을 다시 묻는지(ad-hoc 재서명), 깨끗한 Mac(새 계정)에서의 설치·업데이트, macOS 14.4~15에서의 동작.
+- Windows 설치본의 릴리스 파일(설치본·체크섬·ffmpeg 소스)은 `release.sh`가 만들지 않습니다. 붙이는 법은 [docs/windows/README.md §2.10](windows/README.md#210-릴리스에-windows-파일-붙이기)입니다.
+
+## 11. Windows 미리보기
+
+0.6.0부터 Windows 설치본을 **미리보기**로 냅니다. 저장소 없이 설치해 쓰고, 기능 일부는 잠겨 있습니다.
+
+### 설치
+
+1. [GitHub 릴리스](https://github.com/sjoon21/Tractus/releases/latest)에서 `Tractus_<버전>_x64-setup.exe`를 받습니다. 같은 이름의 `.sha256`과 PowerShell `Get-FileHash <파일>` 값을 비교할 수 있습니다.
+2. 실행하면 서명하지 않은 설치본이라 "Windows의 PC 보호"(SmartScreen) 경고가 뜹니다. `추가 정보` → `실행`을 누릅니다. 회사 기기에서 Smart App Control·WDAC 같은 정책이 서명 없는 파일을 막으면 앱이 아예 뜨지 않을 수 있습니다.
+3. 관리자 권한 없이 내 계정에 설치됩니다(`%LOCALAPPDATA%\Tractus\`). 설치본에는 앱, 코어(Python 3.12와 의존성), 녹음 프로그램(`tractus-rec.exe`), **ffmpeg**(`bin\ffmpeg.exe`, LGPL로 직접 빌드, 라이선스는 `licenses\ffmpeg\`)가 들어 있어 따로 설치할 것이 없습니다.
+4. 앱을 열면 **시작 점검**이 나옵니다. 모델 화면에서 필수 모델 둘(VAD와 변환 엔진 `Qwen3-ASR 1.7B` int8 ONNX 판, 합쳐 약 4.4GB)을 받으면 녹음과 텍스트 변환이 됩니다. 요약·택트에는 [API 키](#api-키-넣기)가 필요합니다.
+
+### 되는 것과 잠긴 것
+
+- **됩니다:** 녹음(마이크와 시스템 소리)·파일 가져오기, 텍스트로 변환, 메모 노트, 사전, 요약·회의록·노트 완성·택트·스마트 교정, 낱말 검색, 내보내기.
+- **잠겨 있습니다:** 참석자 구분, 단어 싱크, 목소리 등록, 실시간 텍스트 변환, 스마트 검색, 캘린더, 통화 감지, Claude Code 플러그인. 참석자 구분·단어 싱크·목소리 등록·실시간 텍스트 변환·스마트 검색은 화면에 이유와 함께 잠겨 보이고, 캘린더와 통화 감지는 Windows 화면에 나오지 않습니다. 플러그인은 Windows에서 쓸 수 없습니다.
+
+### 요구 사항과 기대치
+
+- Windows 11 x64. Windows 10(2004 이상)도 될 수 있지만 거의 시험하지 않았습니다. Arm Windows는 지원하지 않습니다.
+- 메모리 16GB 이상을 권합니다. 변환은 CPU로 돌고, 하는 동안 메모리를 7~9GB 쓰며 CPU 코어를 모두 씁니다. 8GB 이상 16GB 미만이면 막지 않고 경고만 하고, 8GB 미만이면 점검에서 최소 사양에 못 미친다고 나옵니다.
+- 1시간 녹음을 바꾸는 데 1시간 가까이 걸릴 수 있습니다(빠른 CPU에서는 더 짧고, 느린 CPU에서는 더 깁니다). 녹음하는 동안에는 변환을 시작하지 않고, 녹음이 끝난 뒤 이어서 합니다.
+- 디스크 여유 6GB 이상(설치 폴더 약 0.5GB + 모델 약 4.4GB + 노트).
+
+### 폴더·업데이트·제거
+
+- 노트 `~\Tractus`(`%USERPROFILE%\Tractus`), 앱 설정과 API 키 `%APPDATA%\dev.tractus.app\`, 모델 `%LOCALAPPDATA%\dev.tractus.app\models`, 앱 로그 `%APPDATA%\dev.tractus.app\logs\app.log`.
+- **앱 안 업데이트가 없습니다.** 새 버전은 설치본을 다시 받아 같은 자리에 설치합니다. 노트·모델·설정은 그대로입니다.
+- 제거는 Windows 설정 › 앱 또는 설치 폴더의 `uninstall.exe`입니다. 설치 폴더만 지우고 노트·모델·설정은 남깁니다. 제거 창의 `앱 데이터 삭제`를 켜면 모델·API 키·설정이 지워집니다(노트는 남습니다).
+
+### 저장소에서 만들기
+
+Windows(Git Bash)에서 `scripts/build_windows_bundle.sh [--ffmpeg <폴더>]` → `dist/windows/Tractus_<버전>_x64-setup.exe`입니다. ffmpeg는 Linux에서 `scripts/build_ffmpeg_windows.sh`로 만듭니다. 보통은 CI `windows-bundle.yml`이 둘 다 만듭니다. 자세한 것은 [docs/windows/README.md §2.9](windows/README.md#29-windows-설치본-v3155)입니다.

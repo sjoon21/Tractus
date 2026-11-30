@@ -6,6 +6,7 @@ Tractus is built from source on your own Mac. `scripts/bootstrap.sh` sets up the
 
 - Audience: developers who can clone and build this repository
 - To skip building, download the prebuilt app (`.dmg`) from [GitHub Releases](https://github.com/sjoon21/Tractus/releases): see [§10](#10-downloading-the-prebuilt-app)
+- For the Windows preview installer, see [§11](#11-windows-preview).
 - Requirements: Apple Silicon Mac, macOS 14.4 or later, 15GB free disk space, internet access (used only for installing and downloading models)
 - Nothing uses `sudo`, and the scripts never run scripts downloaded from the internet.
 
@@ -386,3 +387,37 @@ The sequence is `build_app_bundle.sh` → package the final signed `Tractus.app`
 - **It must be a full release.** The app reads `releases/latest/download/latest.json`, and GitHub's `latest` points only to the most recent release that isn't a pre-release. Publish as a pre-release and nobody gets the update. The tag is `v<version>`, and the `url` in `latest.json` points to that tag, so publishing under any other name makes downloads fail with a 404.
 - When bumping the version, keep `app/src-tauri/tauri.conf.json`, `app/src-tauri/Cargo.toml`, `app/package.json` and `pyproject.toml` in sync (`Cargo.lock` follows via cargo, `uv.lock` via `uv lock`).
 - Not yet verified: whether macOS asks again for microphone and system audio permissions after an update (ad-hoc re-signing), install and update on a clean Mac (a new user account), and behavior on macOS 14.4–15.
+- `release.sh` doesn't make the Windows release files (installer, checksum, ffmpeg source). How to attach them is in [docs/windows/README.md §2.10](../windows/README.md#210-릴리스에-windows-파일-붙이기) (Korean).
+
+## 11. Windows preview
+
+Starting with 0.6.0, Tractus ships a Windows installer as a **preview**. You install it without the repository, and some features are locked.
+
+### Installing
+
+1. Download `Tractus_<version>_x64-setup.exe` from [GitHub Releases](https://github.com/sjoon21/Tractus/releases/latest). You can compare PowerShell `Get-FileHash <file>` with the matching `.sha256`.
+2. The installer isn't signed, so Windows shows a "Windows protected your PC" (SmartScreen) warning. Click `More info` → `Run anyway`. On company devices where Smart App Control or WDAC blocks unsigned files, the app may not start at all.
+3. It installs for your account only, without admin rights (`%LOCALAPPDATA%\Tractus\`). The installer contains the app, the core (Python 3.12 and its dependencies), the recorder (`tractus-rec.exe`) and **ffmpeg** (`bin\ffmpeg.exe`, built by us under the LGPL, licenses in `licenses\ffmpeg\`), so there's nothing else to install.
+4. Opening the app shows the **setup check**. Download the two required models from the Models screen (VAD and the `Qwen3-ASR 1.7B` int8 ONNX transcription engine, about 4.4 GB together) and recording and transcription work. Summaries and Tact need an [API key](#adding-an-api-key).
+
+### What works and what's locked
+
+- **Works:** recording (mic and system audio) and importing files, transcription, memo notes, custom vocabulary, summaries, minutes, enhanced notes, Tact, Smart fix, keyword search and export.
+- **Locked:** speaker detection, word sync, voice profiles, live transcription, smart search, calendar, call detection and the Claude Code plugin. Speaker detection, word sync, voice profiles, live transcription and smart search show as locked with the reason; calendar and call detection don't appear on Windows, and the plugin isn't available there.
+
+### Requirements and expectations
+
+- Windows 11 x64. Windows 10 (2004 or later) may work but is barely tested. Arm Windows isn't supported.
+- 16 GB of memory recommended. Transcription runs on the CPU, uses 7–9 GB of memory and all CPU cores. Between 8 and 16 GB the app only warns; below 8 GB the checkup reports that the minimum isn't met.
+- Transcribing a one-hour recording can take close to an hour (less on a fast CPU). Transcription doesn't start while you're recording; it continues after the recording ends.
+- At least 6 GB of free disk space (about 0.5 GB for the app, 4.4 GB for models, plus your notes).
+
+### Folders, updates and uninstalling
+
+- Notes in `~\Tractus` (`%USERPROFILE%\Tractus`), app settings and API keys in `%APPDATA%\dev.tractus.app\`, models in `%LOCALAPPDATA%\dev.tractus.app\models`, app log in `%APPDATA%\dev.tractus.app\logs\app.log`.
+- **There are no in-app updates.** Download the new installer and install it over the old one. Notes, models and settings stay.
+- Uninstall from Windows Settings › Apps or with `uninstall.exe` in the install folder. It removes only the install folder; notes, models and settings stay. If you check `Delete the application data` in the uninstaller, models, API keys and settings are deleted (notes stay).
+
+### Building it from the repository
+
+On Windows (Git Bash), `scripts/build_windows_bundle.sh [--ffmpeg <folder>]` → `dist/windows/Tractus_<version>_x64-setup.exe`. ffmpeg is built on Linux with `scripts/build_ffmpeg_windows.sh`. Usually the `windows-bundle.yml` CI workflow builds both. Details are in [docs/windows/README.md §2.9](../windows/README.md#29-windows-설치본-v3155) (Korean).

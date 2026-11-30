@@ -190,7 +190,7 @@
 
 <br>
 
-> 아직은 아닙니다. 기기 안 모델이 Apple Silicon(MLX)에서 돕니다. Windows 지원은 시작했고 단계적으로 나옵니다. [로드맵](docs/roadmap.md)을 보세요.
+> Windows는 0.6.0부터 **미리보기** 설치본(`Tractus_…_x64-setup.exe`, Windows 11 x64, 메모리 16GB 권장)을 [릴리스](https://github.com/sjoon21/Tractus/releases/latest)에 올립니다. 녹음·텍스트 변환·요약·택트·검색·내보내기가 되고, 참석자 구분·단어 싱크·목소리·실시간 텍스트 변환·스마트 검색·캘린더·통화 감지는 아직 잠겨 있습니다. [설치 안내 › Windows 미리보기](docs/setup.md#11-windows-미리보기)를 보세요. Intel Mac은 안 됩니다. 기기 안 모델이 Apple Silicon(MLX)에서 돕니다.
 
 </details>
 
