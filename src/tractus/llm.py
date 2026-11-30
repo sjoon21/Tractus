@@ -90,7 +90,7 @@ def is_loopback(url: str) -> bool:
 def normalize_base_url(raw: str, var: str = "TRACTUS_LLM_BASE_URL") -> str:
     """http/https + 호스트가 있는 주소만 받고 끝의 `/`를 뗀다. 사용자 이름·비밀번호가 들어 있으면 거절한다. 오류 문장에 주소를 넣지 않는다."""
     raw = raw.strip()
-    bad = t("서비스 주소가 올바르지 않습니다. http:// 또는 https://로 시작하는 주소를 입력하세요 ({var})", var=var)
+    bad = t("공급자 주소가 올바르지 않습니다. http:// 또는 https://로 시작하는 주소를 입력하세요 ({var})", var=var)
     if re.search(r"[\s\\\x00-\x1f]", raw):
         raise LLMError(bad)
     try:
@@ -101,7 +101,7 @@ def normalize_base_url(raw: str, var: str = "TRACTUS_LLM_BASE_URL") -> str:
     if u.scheme not in ("http", "https") or not u.hostname:
         raise LLMError(bad)
     if u.username is not None or u.password is not None:
-        raise LLMError(t("서비스 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요"))
+        raise LLMError(t("공급자 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요"))
     return raw.rstrip("/")
 
 
@@ -112,32 +112,32 @@ def _env_prefix(provider: Provider) -> str | None:
 
 
 def resolve_provider(name: str | None, model: str | None, need_model: bool = True) -> tuple[Provider, str]:
-    """주소·AI 모델 우선순위: 인수 > 전역 TRACTUS_LLM_BASE_URL·TRACTUS_LLM_MODEL(TRACTUS_LLM_PROVIDER가 이 서비스이거나 없을 때만) >
+    """주소·AI 모델 우선순위: 인수 > 전역 TRACTUS_LLM_BASE_URL·TRACTUS_LLM_MODEL(TRACTUS_LLM_PROVIDER가 이 공급자이거나 없을 때만) >
     서비스별 <P>_BASE_URL·<P>_MODEL(P: UPSTAGE·OPENAI·ANTHROPIC·GEMINI) > 표의 기본값. 직접 입력은 전역 변수가 곧 자기 변수다."""
     selected = os.environ.get("TRACTUS_LLM_PROVIDER")
     name = name or selected
     if not name:
-        raise LLMError(t("AI 서비스를 지정하세요: --provider 또는 TRACTUS_LLM_PROVIDER ({choices})", choices=", ".join(PROVIDERS)))
+        raise LLMError(t("AI 공급자를 지정하세요: --provider 또는 TRACTUS_LLM_PROVIDER ({choices})", choices=", ".join(PROVIDERS)))
     if name not in PROVIDERS:
-        raise LLMError(t("알 수 없는 AI 서비스 {name}. 가능한 값: {choices}", name=repr(name), choices=", ".join(PROVIDERS)))
+        raise LLMError(t("알 수 없는 AI 공급자 {name}. 가능한 값: {choices}", name=repr(name), choices=", ".join(PROVIDERS)))
     provider = PROVIDERS[name]
     pre = _env_prefix(provider)
-    use_global = name == "custom" or not selected or selected == name  # 다른 서비스를 가리키는 전역 값이 이 서비스의 키를 엉뚱한 주소로 보내지 않게
+    use_global = name == "custom" or not selected or selected == name  # 다른 서비스를 가리키는 전역 값이 이 공급자의 키를 엉뚱한 주소로 보내지 않게
     env = lambda g, specific: (os.environ.get(g, "").strip() if use_global else "", os.environ.get(f"{pre}_{specific}", "").strip() if pre else "")  # noqa: E731
     g_base, s_base = env("TRACTUS_LLM_BASE_URL", "BASE_URL")
     if g_base or s_base:
         provider = replace(provider, base_url=normalize_base_url(g_base or s_base, "TRACTUS_LLM_BASE_URL" if g_base else f"{pre}_BASE_URL"))
     elif not provider.base_url:
-        raise LLMError(t("서비스 주소가 필요합니다 (AI 서비스: {name}). TRACTUS_LLM_BASE_URL로 지정하세요", name=name))
+        raise LLMError(t("공급자 주소가 필요합니다 (AI 공급자: {name}). TRACTUS_LLM_BASE_URL로 지정하세요", name=name))
     loopback = is_loopback(provider.base_url)
     if local_only() and not loopback:  # 이름이 아니라 호스트로 본다: 직접 입력 주소가 로컬 전용 모드를 우회하지 못하게
-        raise LLMError(t("로컬 전용 모드(TRACTUS_LOCAL_ONLY)에서는 외부 AI 서비스({name})를 쓸 수 없습니다", name=name), code="llm_local_only")
+        raise LLMError(t("로컬 전용 모드(TRACTUS_LOCAL_ONLY)에서는 외부 AI 공급자({name})를 쓸 수 없습니다", name=name), code="llm_local_only")
     if provider.api_key_env and not os.environ.get(provider.api_key_env) and not (name == "custom" and loopback):
         raise LLMError(t("{var}가 없습니다. .env.local에 넣거나 환경변수로 지정하세요", var=provider.api_key_env))
     g_model, s_model = env("TRACTUS_LLM_MODEL", "MODEL")
     model = model or g_model or s_model or provider.default_model
     if not model and need_model:
-        raise LLMError(t("기본 AI 모델이 없습니다 (AI 서비스: {name}). --model 또는 TRACTUS_LLM_MODEL로 AI 모델 ID를 지정하세요", name=name))
+        raise LLMError(t("기본 AI 모델이 없습니다 (AI 공급자: {name}). --model 또는 TRACTUS_LLM_MODEL로 AI 모델 ID를 지정하세요", name=name))
     return provider, model or ""
 
 

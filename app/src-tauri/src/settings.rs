@@ -47,7 +47,7 @@ pub struct Settings {
     pub call_autostop: bool,
     /// 녹음을 끝내면: "ask"(매번 묻기) | "convert"(바로 텍스트로 변환) | "later"(노트로 저장만 하고 나중에 변환). 모르는 값은 화면이 "ask"로 읽는다 (docs/desktop.md §3.3)
     pub after_record: String,
-    /// 요약·질문에서 서비스를 따로 고르지 않을 때 쓰는 AI 서비스 (llm_key::PROVIDERS의 이름). 키는 settings.json이 아니라 서비스별 파일에 있다 (llm_key.rs)
+    /// 요약·질문에서 서비스를 따로 고르지 않을 때 쓰는 AI 공급자 (llm_key::PROVIDERS의 이름). 키는 settings.json이 아니라 서비스별 파일에 있다 (llm_key.rs)
     pub llm_default: String,
     /// 서비스마다 주소·AI 모델 (비어 있으면 서비스 기본값). 예전 설정의 `llm_provider` 등은 읽을 때 여기로 옮긴다 (llm_key::migrate_llm)
     pub llm_profiles: BTreeMap<String, llm_key::Profile>,
@@ -239,7 +239,7 @@ impl Settings {
         llm_key::provider_ids().filter(|p| llm_key::usable(p, self.llm_profiles.get(*p).map_or("", |x| x.base_url.as_str()), self.key_saved(p))).collect()
     }
 
-    /// 요약·질문의 기본 서비스: 고른 서비스가 등록돼 있으면 그것, 아니면 등록된 첫 서비스, 하나도 없으면 고른 서비스
+    /// 요약·질문의 기본 공급자: 고른 서비스가 등록돼 있으면 그것, 아니면 등록된 첫 서비스, 하나도 없으면 고른 서비스
     pub(crate) fn default_provider(&self) -> &'static str {
         let chosen = llm_key::canonical(&self.llm_default).unwrap_or(llm_key::DEFAULT_PROVIDER);
         let reg = self.registered();
@@ -283,7 +283,7 @@ impl Settings {
         cmd
     }
 
-    /// 요약·질문처럼 AI 서비스를 부르는 실행만 쓴다 (녹음·변환은 `tractus`). provider: 이번에 고른 서비스 (없으면 기본). 그 서비스의 키를 환경변수로만 넘긴다 (llm_key.rs)
+    /// 요약·질문처럼 AI 공급자를 부르는 실행만 쓴다 (녹음·변환은 `tractus`). provider: 이번에 고른 서비스 (없으면 기본). 그 서비스의 키를 환경변수로만 넘긴다 (llm_key.rs)
     pub(crate) fn tractus_llm<S: AsRef<OsStr>>(&self, args: &[S], provider: Option<&str>) -> Result<Command, String> {
         let mut cmd = self.tractus_llm_with(args, self.config_dir.as_deref(), provider, |k| std::env::var(k).ok())?;
         cmd.envs(self.embed_key_env(|k| std::env::var(k).ok())); // 요약 뒤 색인·질문의 검색이 임베딩한다 (옵트인일 때만)
@@ -299,10 +299,10 @@ impl Settings {
         Ok(cmd)
     }
 
-    /// 이번에 고른 AI 서비스(없으면 기본 서비스)와 그 서비스에 저장한 주소·AI 모델. 모르는 서비스는 오류
+    /// 이번에 고른 AI 공급자(없으면 기본 공급자)와 그 서비스에 저장한 주소·AI 모델. 모르는 서비스는 오류
     pub(crate) fn llm_choice(&self, provider: Option<&str>) -> Result<llm_key::Choice<'_>, String> {
         let provider = match provider {
-            Some(p) => llm_key::canonical(p).ok_or_else(|| tv("알 수 없는 AI 서비스입니다: {id}", &[("id", p.to_string())]))?,
+            Some(p) => llm_key::canonical(p).ok_or_else(|| tv("알 수 없는 AI 공급자입니다: {id}", &[("id", p.to_string())]))?,
             None => self.default_provider(),
         };
         let profile = self.llm_profiles.get(provider);
@@ -348,7 +348,7 @@ pub(crate) fn patch_settings(path: &Path, merge: impl FnOnce(Option<&str>) -> Re
 }
 
 /// 설정 화면의 저장: 화면이 고치는 칸(데이터 위치·실행 파일·모의 녹음·실시간 텍스트 변환)과 모델 폴더만 바꾼다.
-/// 나머지(정렬·시작 점검·녹음 방식·AI 서비스·Obsidian·캘린더…)는 각자 바로 저장하므로, 화면을 연 뒤 바뀐 값을 옛 화면 값이 되돌리지 않게 지금 값을 쓴다
+/// 나머지(정렬·시작 점검·녹음 방식·AI 공급자·Obsidian·캘린더…)는 각자 바로 저장하므로, 화면을 연 뒤 바뀐 값을 옛 화면 값이 되돌리지 않게 지금 값을 쓴다
 fn apply_form(mut cur: Settings, form: Settings) -> Settings {
     (cur.home, cur.models_dir, cur.tractus_bin, cur.rec_bin) = (form.home, form.models_dir, form.tractus_bin, form.rec_bin);
     (cur.fake_recorder, cur.live_captions) = (form.fake_recorder, form.live_captions);
@@ -526,7 +526,7 @@ mod tests {
         std::fs::write(home.join(".env.local"), "TRACTUS_LLM_PROVIDER=openai\nTRACTUS_LLM_BASE_URL=https://elsewhere.example.com/v1\nTRACTUS_LLM_MODEL=gpt-env\n").unwrap();
         let e = key();
         assert_eq!((e["UPSTAGE_API_KEY"].as_str(), e["TRACTUS_LLM_PROVIDER"].as_str(), e["TRACTUS_LLM_BASE_URL"].as_str()), ("test-key-123", "upstage", "https://api.upstage.ai/v1"));
-        assert_eq!(e["TRACTUS_LLM_MODEL"], "solar-pro4"); // 환경이 다른 서비스(openai)를 정했으면 그 모델은 이 서비스에 가지 않는다
+        assert_eq!(e["TRACTUS_LLM_MODEL"], "solar-pro4"); // 환경이 다른 서비스(openai)를 정했으면 그 모델은 이 공급자에 가지 않는다
         // 환경이 같은 서비스를 정했으면 주소는 앱 것, AI 모델은 입력칸이 비었을 때 환경 것
         std::fs::write(home.join(".env.local"), "TRACTUS_LLM_PROVIDER=upstage\nTRACTUS_LLM_BASE_URL=https://elsewhere.example.com/v1\nTRACTUS_LLM_MODEL=solar-env\n").unwrap();
         let e = key();
@@ -625,12 +625,12 @@ mod tests {
             let plain = envs(&s.tractus(&["index"]));
             assert!(!plain.keys().any(|k| k.contains("API_KEY") || k.starts_with("TRACTUS_LLM_")) && !plain.values().any(|v| v.contains("key-for-")), "{p}");
         }
-        // 서비스를 정하지 않으면 기본 서비스 (등록된 것 중에서)
+        // 서비스를 정하지 않으면 기본 공급자 (등록된 것 중에서)
         let d = Settings { llm_default: "gemini".into(), ..s.clone() };
         assert_eq!(llm_env(&d, &cfg, None, none)["TRACTUS_LLM_PROVIDER"], "gemini");
         assert_eq!(d.registered(), all);
         assert!(s.llm_choice(Some("../x")).is_err() && s.tractus_llm(&["x"], Some("gemma-local")).is_err());
-        // 기본 서비스가 등록돼 있지 않으면 등록된 첫 서비스
+        // 기본 공급자가 등록돼 있지 않으면 등록된 첫 서비스
         llm_key::delete(&cfg, "gemini").unwrap();
         assert_eq!((d.default_provider(), d.registered().contains(&"gemini")), ("upstage", false));
         // AI 모델이 비어 있으면 싣지 않는다 (서비스 기본값). 주소가 비어 있으면 서비스 기본 주소를 싣는다:
@@ -694,13 +694,13 @@ mod tests {
         llm_key::save(&cfg, "claude", "test-key-123").unwrap();
         llm_key::save(&cfg, "openai", "other-key-4567").unwrap();
         script(true);
-        // 고른 서비스(claude)로 돈다: 기본 서비스(openai)가 아니라
+        // 고른 서비스(claude)로 돈다: 기본 공급자(openai)가 아니라
         let r = llm_key::run_test_for(&s, Some(&cfg), Some("claude"), none).unwrap();
         assert!(r.ok && r.provider.as_deref() == Some("claude"));
         assert_eq!(r.model.as_deref(), Some("llm test")); // 인수는 `llm test`뿐
         assert_eq!(r.host.as_deref(), Some("key-set")); // 키는 선택한 서비스의 변수에만
         assert_eq!(llm_key::run_models_for(&s, Some(&cfg), Some("claude"), none).unwrap().models, ["claude"]);
-        assert_eq!(llm_key::run_models_for(&s, Some(&cfg), None, none).unwrap().models, ["openai"]); // 없으면 기본 서비스
+        assert_eq!(llm_key::run_models_for(&s, Some(&cfg), None, none).unwrap().models, ["openai"]); // 없으면 기본 공급자
         // 실패: 코어의 코드와 문구가 그대로 온다
         script(false);
         let r = llm_key::run_test_for(&s, Some(&cfg), Some("claude"), none).unwrap();

@@ -6,7 +6,7 @@ How to create, refine and find notes in the app. Terminal commands are in [CLI](
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/en/memo-dark.png">
-  <img src="../images/en/memo-light.png" alt="Memo: a text-only note still gets summaries, Ask AI and search" width="100%">
+  <img src="../images/en/memo-light.png" alt="Memo: a text-only note still gets summaries, Tact and search" width="100%">
 </picture>
 
 ## In the app
@@ -16,10 +16,10 @@ How to create, refine and find notes in the app. Terminal commands are in [CLI](
 
 - **Record:** `New note` › `Start recording`. Pick the recording mode from the `▾` next to the record button: `In person` or `Video call or hybrid` (includes system audio); the icon on the button shows the current mode. The recording screen shows the last 15 seconds of sound as a moving waveform, so you can see at a glance that your voice is coming through. While recording, you can write memos, press `B` to add a bookmark, and `Pause` and `Resume` (paused time isn't recorded). If you switch to another app while recording, a small recorder floats in a corner of the screen with the time and sound level, plus Bookmark, Pause and Stop (drag it anywhere; ⓧ in its top-left corner hides it for the current recording; to turn it off for good, use Settings › Recording › `Show a small recorder while recording`). When a call app such as Zoom, Teams or FaceTime starts using the microphone, the same spot asks `Record it?` so you can start a call recording in one click, and when the call ends it asks whether to stop (Tractus doesn't listen; it only checks which app is using the microphone. Browser calls are offered only when your calendar has an event now. Turn this off, or make recording stop on its own, in Settings › Recording). When you click `Stop recording`, the `After recording` setting decides whether the recording is transcribed on this Mac right away or saved as a note (`Not transcribed`) that you transcribe later with `Transcribe` in the note. By default, Tractus asks each time.
 - **Import a file:** `New note` › `Import file`, or drag a file onto the window. Audio and video files are supported. Multiple files are transcribed one after another.
-- **Getting started:** The `Get started with Tractus` list on Home walks you through downloading models → the sample note → your first recording → viewing an enhanced note. The sample note is a fictional meeting you can open right away, with no recording or models needed. It already has a transcript, a summary and an enhanced note. It doesn't appear in search or the AI assistant, and you can delete it when you no longer need it. The first time you use a feature, a short tip appears next to it once. You can see the tips again or turn them off in `Settings` › `Help`.
-- **Write a memo:** `New note` › `Write` (⌘N). Memos save as you type. A memo is a note like any other, so it can be summarized, used with Ask AI, searched and exported. Positions are shown as `Line 3` instead of a time.
+- **Getting started:** The `Get started with Tractus` list on Home walks you through downloading models → the sample note → your first recording → viewing an enhanced note. The sample note is a fictional meeting you can open right away, with no recording or models needed. It already has a transcript, a summary and an enhanced note. It doesn't appear in search or Tact, and you can delete it when you no longer need it. The first time you use a feature, a short tip appears next to it once. You can see the tips again or turn them off in `Settings` › `Help`.
+- **Write a memo:** `New note` › `Write` (⌘N). Memos save as you type. A memo is a note like any other, so it can be summarized, used with Tact, searched and exported. Positions are shown as `Line 3` instead of a time.
 - **Add a recording to a text-only note:** `Add recording` or `Add from file` in the memo header. The note becomes a recording note, and what you wrote moves to the `Memo` tab.
-- **Write memos in a recording note:** the `Memo` tab in the side panel. Memos are used as sources for search, Ask AI and summaries.
+- **Write memos in a recording note:** the `Memo` tab in the side panel. Memos are used as sources for search, questions to Tact and summaries.
 - **Editing memos:** Text is saved as plain Markdown. Press Enter on a `- `, `1. ` or `- [ ] ` list line to continue the list on the next line; press Enter on an empty list line to end the list. Press ⌘Enter or click `[ ]` to check or uncheck a checkbox. Select text and press ⌘B (bold) or ⌘I (italic). With no text selected, ⌘B collapses the note list.
 - **Note titles and memos improve recognition:** When transcribing, words from the note's title, memos during recording and your own memos (for example, `Kubernetes` in the title `Kubernetes migration sync`) are used like custom vocabulary for that note (they aren't saved to your list). Writing domain terms in the title or a memo before you record makes the transcript more accurate.
 
@@ -30,7 +30,7 @@ How to create, refine and find notes in the app. Terminal commands are in [CLI](
 
 - In the speaker bar, double-click a name to rename it, or drag it onto another speaker to `Merge speakers`. If you choose `Register this speaker’s voice` while renaming, future recordings will suggest `Is this {name}?`. A voice is biometric data, so only register your own voice or someone who has given consent.
 - Double-click a line or press Enter to edit it (Enter saves, Esc cancels). The original text is kept as `Before editing`. Use ⌘F to find and replace. When you correct a misheard term (for example, `Cooper Netties` → `Kubernetes`), Tractus asks `Add to custom vocabulary?`. Click `Add` and it's recognized more accurately from your next recording.
-- **Vocabulary:** under `Vocabulary` in the sidebar, list names, product names and jargon ahead of time so transcription recognizes them more accurately. Add words one at a time with Enter, or paste a list separated by commas or new lines to add them all at once. Each word can be edited or deleted, and `Undo` in the notice brings a deleted word back. Transcription uses up to 50 words, most recently added first. Words are stored in `glossary.md` in your data folder and are also sent to your AI service when you use Minutes or Smart fix.
+- **Vocabulary:** under `Vocabulary` in the sidebar, list names, product names and jargon ahead of time so transcription recognizes them more accurately. Add words one at a time with Enter, or paste a list separated by commas or new lines to add them all at once. Each word can be edited or deleted, and `Undo` in the notice brings a deleted word back. Transcription uses up to 50 words, most recently added first. Words are stored in `glossary.md` in your data folder and are also sent to your AI provider when you use Minutes or Smart fix.
 - Consecutive lines from the same speaker are shown together as one paragraph. Times appear when you point at a line.
 - Click `Sync words` to highlight the word being played; click a word to play from there. New recordings are synced automatically.
 - Player: speed 0.8–2×, `This speaker only`, `Skip silence`, `Clear voice`, volume and mute. `R` replays the current sentence from the start.
@@ -38,7 +38,7 @@ How to create, refine and find notes in the app. Terminal commands are in [CLI](
 </details>
 
 <details>
-<summary><b>Summaries and Ask AI</b></summary>
+<summary><b>Summaries and Tact</b></summary>
 
 - **Summary:** the `Summary` tab on the right. From the summary type menu you can choose Brief, To-dos, Lecture notes, Interview or Ideas (you can create several at once). Use `Summarize with your own instructions…` to write your own instructions and save them under `My types` (Settings › `Summary templates`). Every item carries the time of the lines it's based on; click it to jump there. In a recording note, `Send to memo` appends the chosen summary to the end of your memo (to-dos become checkboxes). Copied or sent text leaves out the times. The finished note in the Memo tab also has `Copy` (Markdown). Copied text keeps its headings, lists and tables when pasted into mail, documents or a wiki, and arrives as Markdown where only plain text is accepted.
 - **Switching the transcription engine:** in Settings › Models, pick an engine in the `Transcription engine` list (one you haven't downloaded starts downloading) at the top to transcribe with it (`Automatic` goes back to the engine matched to this Mac). To use a model that isn't listed, enter its Hugging Face repo ID (e.g. `mlx-community/whisper-large-v3-turbo`) under `Add a transcription engine`, then click `Download`. Qwen3-ASR, Whisper and SenseVoice models work; custom vocabulary only applies to Qwen3-ASR. Remove engines you don't use with `Delete`.
@@ -46,7 +46,7 @@ How to create, refine and find notes in the app. Terminal commands are in [CLI](
   - To get teams as subjects, add the team to the attendee's name (e.g. `Daniel Kim (Payments)`), or name the speaker after the team.
   - Before the meeting ends, say the to-dos with owners and due dates out loud once; the minutes keep only what was said. Check names, dates and numbers before you send them.
   - Adding your field's terms to `Vocabulary` improves both transcription and how terms are written in the minutes.
-- **Ask AI:** `Ask AI` on the right answers from this note; ⌘J (`AI assistant` in the sidebar) searches all your notes. Click a time in an answer to jump to the supporting line. If there's nothing to back the answer, it says `No supporting lines`. In ⌘J, `Folder to ask about` next to the date range limits the search to one folder (including its subfolders), and a narrowed answer shows `Searched:` below it. Before sending, Tractus shows which AI service will receive what.
+- **Tact:** `Tact` on the right answers from this note; ⌘J (`Tact` in the sidebar) searches all your notes. Click a time in an answer to jump to the supporting line. If there's nothing to back the answer, it says `No supporting lines`. In ⌘J, `Folder to ask about` next to the date range limits the search to one folder (including its subfolders), and a narrowed answer shows `Searched:` below it. Before sending, Tractus shows which AI provider will receive what.
 
 </details>
 
@@ -71,9 +71,9 @@ How to create, refine and find notes in the app. Terminal commands are in [CLI](
 | --- | --- |
 | ⌘N | Write (new memo) |
 | ⌘K | Find notes and actions (quick actions) |
-| ⌘J | AI assistant (ask across all notes) |
+| ⌘J | Tact (ask across all notes) |
 | ⌘B | Collapse or expand the note list |
-| ⌥⌘B | Collapse or expand the side panel (summary, minutes, Ask AI, memo) |
+| ⌥⌘B | Collapse or expand the side panel (summary, minutes, Tact, memo) |
 | ⌘F | Find and replace in the transcript |
 | ⌘Z | Undo a transcript edit |
 | ⌘S | Save the memo now (it also saves automatically) |

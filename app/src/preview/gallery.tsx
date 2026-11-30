@@ -4,7 +4,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
 import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Check, Mic, Play, Sparkles, TextSearch } from "lucide-react";
+import { Check, Mic, Play, TextSearch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dock, DockGroup } from "@/components/ui/dock";
@@ -16,6 +16,8 @@ import { Empty } from "@/components/ui/empty";
 import { Row, Section } from "@/components/ui/section";
 import { Select } from "@/components/ui/select";
 import { Switch, checkClass } from "@/components/ui/switch";
+import { Tact } from "@/components/ui/tact";
+import type { BotState } from "../tact/types";
 import { Textarea } from "@/components/ui/textarea";
 import { MENU, MENU_ITEM } from "@/components/menu";
 import { resolveTheme, type ThemePref } from "../themePref"; // applyTheme은 Tauri 창 API를 불러 브라우저에서 못 쓴다: data-theme만 직접 정한다
@@ -156,6 +158,22 @@ function Gallery() {
         </div>
       </Block>
 
+      <Block title="Tact" note="택트 얼굴: 상태 6가지 × 16·36px, 마지막은 animate (docs/design/tact.md)">
+        <div className="flex flex-wrap items-end gap-5">
+          {(["idle", "retrieve", "thinking", "writing", "done", "error"] as BotState[]).map((s) => (
+            <Cell key={s} label={s}>
+              <div className="flex items-end gap-2">
+                <Tact state={s} size={16} />
+                <Tact state={s} size={36} />
+              </div>
+            </Cell>
+          ))}
+          <Cell label="animate">
+            <Tact state="idle" size={36} animate label="택트" />
+          </Cell>
+        </div>
+      </Block>
+
       <Block title="Empty" note="빈 상태: 제목 한 줄 + 짧은 설명 + 단추 하나까지 (상자·아이콘 칩 없음)">
         <Empty className="max-w-sm" title="아직 요약이 없습니다" action={<Button size="sm">요약 만들기</Button>}>
           위에서 요약 유형을 고르고 ‘요약 만들기’를 누르면 근거 대화와 함께 정리합니다.
@@ -188,20 +206,23 @@ function Gallery() {
         </Section>
       </Block>
 
-      <Block title="Dock" note="가운데 화면 아래에 뜨는 도구 막대. 탭 · 도구 묶음을 구분선으로 나눈다">
+      <Block title="Dock" note="가운데 화면 아래에 뜨는 도구 막대(M 크기). 맨 앞은 택트 단추(메뉴는 패널 지름길), 탭 · 도구 묶음을 구분선으로 나눈다">
         <div className="rounded-lg border border-border bg-background">
-          <Dock label="도구 막대">
+          <Dock size="md" label="도구 막대">
+            <DockGroup>
+              <button type="button" aria-haspopup="menu" aria-label="택트" className="flex h-10 items-center gap-1.5 rounded-full pr-3.5 pl-[3px] text-[14px] font-medium hover:bg-accent">
+                <Tact state="idle" size={36} />
+                택트
+              </button>
+            </DockGroup>
             <DockGroup>
               <div role="tablist" className="flex gap-0.5">
-                {["요약", "회의록", "AI 질문", "메모"].map((k) => (
-                  <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="h-7 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-selected:bg-accent aria-selected:text-foreground">
+                {["요약", "회의록", "메모"].map((k) => (
+                  <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="h-[34px] whitespace-nowrap rounded-full px-3.5 text-[14px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-selected:bg-accent aria-selected:text-foreground">
                     {k}
                   </button>
                 ))}
               </div>
-            </DockGroup>
-            <DockGroup>
-              <Button variant="ghost" size="sm"><Sparkles aria-hidden />스마트 교정</Button>
             </DockGroup>
             <DockGroup>
               <Button variant="ghost" size="icon-sm" aria-label="찾기"><TextSearch /></Button>

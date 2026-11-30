@@ -65,7 +65,7 @@ Tractus는 아래 오픈소스와 공개 모델 위에 만들었습니다. 라�
 - [3D-Speaker CAM++](https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced), [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)(ONNX 변환본), [onnxruntime](https://github.com/microsoft/onnxruntime), [kaldi-native-fbank](https://github.com/csukuangfj/kaldi-native-fbank): 참석자 목소리 프로필
 - [SQLite](https://www.sqlite.org), [sqlite-vec](https://github.com/asg017/sqlite-vec): 검색 색인
 - [Tauri](https://tauri.app), [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com): 데스크톱 앱
-- [shadcn/ui](https://ui.shadcn.com)(부품 구조), [Lucide](https://lucide.dev)(아이콘), [Magic UI](https://magicui.design)(홈 배경 효과의 동작), [Lobe Icons](https://github.com/lobehub/lobe-icons)(AI 서비스 로고, NOTICE 10번): 화면
+- [shadcn/ui](https://ui.shadcn.com)(부품 구조), [Lucide](https://lucide.dev)(아이콘), [Magic UI](https://magicui.design)(홈 배경 효과의 동작), [Lobe Icons](https://github.com/lobehub/lobe-icons)(AI 공급자 로고, NOTICE 10번): 화면
 - [python-docx](https://github.com/python-openxml/python-docx), [Typer](https://typer.tiangolo.com), [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), [openai-python](https://github.com/openai/openai-python): 코어
 - [Pretendard](https://github.com/orioncactus/pretendard): 앱 글꼴
 - 벤치마크 데이터: [FLEURS](https://huggingface.co/datasets/google/fleurs), [HiKE](https://huggingface.co/datasets/thetaone-ai/HiKE), [AMI](https://huggingface.co/datasets/edinburghcstr/ami), [AI Hub 회의 음성](https://www.aihub.or.kr/aihubdata/data/view.do?dataSetSn=464)

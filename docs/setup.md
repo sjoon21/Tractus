@@ -98,7 +98,7 @@ uv run tractus models remove aligner                # 하나 지우기
 - **`asr-ko-mix`(BuzzASR)**: 영어 용어가 많이 섞인 한국어 대화에서 표준 엔진보다 정확합니다(한·영 혼용 HiKE MER 22.8 vs 28.3, 영어 용어 재현율 86% vs 72%). 한국어만 쓰는 회의는 표준 엔진이 조금 더 정확합니다(AI Hub CER 9.5 vs 10.3). Whisper 계열이라 사전 단어를 쓰지 않습니다. 모델 화면의 `변환 엔진` 목록에서 고르면 이 엔진으로 변환합니다(받지 않았으면 받기부터 시작합니다).
 - **`asr-ko-univa`(TeamUNIVA)**: Qwen3-ASR 1.7B를 한국어로 더 학습한 엔진입니다. 원본(bf16, 4.7GB)을 8bit로 변환한 2.5GB 판이고, 원본보다 약 30% 빠릅니다. 간이 점검(노트 5분 구간)만 했고 FLEURS·HiKE·AI Hub는 재지 않았습니다. 언어 자동 감지가 빈 글을 내면 한국어로 다시 변환합니다.
 - 기능이 아닌 항목도 있습니다. **녹음**은 모델 없이 됩니다. 변환 엔진이 없으면 녹음만 저장하고 `변환 대기 중인 녹음`으로 남깁니다. 나중에 모델을 받으면 변환합니다.
-- **요약과 AI 질문**은 모델이 아니라 API 키가 필요합니다 ([API 키](#api-키-넣기)).
+- **요약과 택트**는 모델이 아니라 API 키가 필요합니다 ([API 키](#api-키-넣기)).
 - `fluid`는 모델 외에 헬퍼 `tractus-diar`가 필요합니다. `scripts/install.sh --with-fluid`로 빌드한 뒤 받습니다(Swift 6.2 이상 필요).
 - 모델 라이선스는 [NOTICE](../NOTICE)에 있습니다.
 
@@ -115,10 +115,10 @@ uv run tractus models remove aligner                # 하나 지우기
 
 ### API 키 넣기
 
-요약과 AI 질문은 LLM API를 부릅니다. 전송하는 것은 질문과 근거 텍스트뿐이고 오디오는 보내지 않습니다.
+요약과 택트는 LLM API를 부릅니다. 전송하는 것은 질문과 근거 텍스트뿐이고 오디오는 보내지 않습니다.
 
-- **앱:** 설정 > AI 요약·질문에서 AI 서비스(Upstage·OpenAI·Claude·Gemini·직접 입력)를 고르고 API 키(와 필요하면 서비스 주소·AI 모델 이름)를 넣은 뒤 `연결 테스트`로 확인합니다. 키는 서비스마다 앱 설정 폴더에 따로 저장되고 노트 폴더에는 쓰지 않습니다. 요약·질문을 요청하면 그 노트의 대화 내용(제목·참석자 이름 포함)이 고른 서비스로 전송됩니다. API 키는 5자부터 저장됩니다. 서비스를 둘 이상 등록하면 요약 탭과 AI 질문 입력창의 `AI 서비스` 칸에서 그때그때 고를 수 있고(처음 값은 `기본으로 사용`), 설정의 `스마트 검색 방식`에서 스마트 검색을 Upstage로 바꿀 수 있습니다(Upstage 키가 필요하고, 노트 내용과 검색어가 Upstage로 전송됩니다).
-- **터미널:** 저장소 루트의 `.env.local`에 `UPSTAGE_API_KEY=...`처럼 넣습니다(git 제외). 다른 공급자·주소는 [AI 서비스와 키](ai-services.md#요약결정-사항할-일)의 공급자 표와 `.env.example`을 봅니다. `uv run tractus llm test`로 연결을 시험하고 `uv run tractus llm models --provider gemini`로 서비스의 AI 모델 ID를 봅니다. 서비스마다 주소·AI 모델을 따로 두려면 `.env.local`에 `GEMINI_BASE_URL`·`GEMINI_MODEL`처럼 씁니다. 검색 임베딩을 Upstage로 바꾸려면 `TRACTUS_EMBED=upstage`(노트의 문장과 검색어가 Upstage로 전송됩니다)와 `UPSTAGE_API_KEY`가 필요합니다.
+- **앱:** 설정 > AI 요약·질문에서 AI 공급자(Upstage·OpenAI·Claude·Gemini·직접 입력)를 고르고 API 키(와 필요하면 공급자 주소·AI 모델 이름)를 넣은 뒤 `연결 테스트`로 확인합니다. 키는 공급자마다 앱 설정 폴더에 따로 저장되고 노트 폴더에는 쓰지 않습니다. 요약·질문을 요청하면 그 노트의 대화 내용(제목·참석자 이름 포함)이 고른 공급자로 전송됩니다. API 키는 5자부터 저장됩니다. 공급자를 둘 이상 등록하면 요약 탭과 택트 입력창의 `AI 공급자` 칸에서 그때그때 고를 수 있고(처음 값은 `기본으로 사용`), 설정의 `스마트 검색 방식`에서 스마트 검색을 Upstage로 바꿀 수 있습니다(Upstage 키가 필요하고, 노트 내용과 검색어가 Upstage로 전송됩니다).
+- **터미널:** 저장소 루트의 `.env.local`에 `UPSTAGE_API_KEY=...`처럼 넣습니다(git 제외). 다른 공급자·주소는 [AI 공급자와 키](ai-services.md#요약결정-사항할-일)의 공급자 표와 `.env.example`을 봅니다. `uv run tractus llm test`로 연결을 시험하고 `uv run tractus llm models --provider gemini`로 공급자의 AI 모델 ID를 봅니다. 공급자마다 주소·AI 모델을 따로 두려면 `.env.local`에 `GEMINI_BASE_URL`·`GEMINI_MODEL`처럼 씁니다. 검색 임베딩을 Upstage로 바꾸려면 `TRACTUS_EMBED=upstage`(노트의 문장과 검색어가 Upstage로 전송됩니다)와 `UPSTAGE_API_KEY`가 필요합니다.
 
 키가 없어도 녹음, 변환, 검색, 내보내기는 모두 됩니다. 요약과 질문만 안 됩니다.
 

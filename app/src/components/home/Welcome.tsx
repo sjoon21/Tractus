@@ -36,7 +36,7 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
     [["←", "→"], t("5초 이동 (Shift 10초)")],
     [["R"], t("직전 문장 다시 듣기")],
     [["⌘F"], t("찾아 바꾸기")],
-    [["⌘J"], t("AI 어시스턴트")],
+    [["⌘J"], t("택트")],
     [["⌘B"], t("노트 목록 접기·펼치기")],
     [["⌥⌘B"], t("오른쪽 패널 접기·펼치기")],
   ];

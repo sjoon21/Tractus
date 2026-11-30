@@ -2,7 +2,7 @@
 // 만들기는 요약과 같은 작업(summary_start --template enhanced)이고, 결과는 요약 목록의 한 칸(summaries/enhanced.json)이다.
 // 내 메모 편집기는 전환해도 언마운트하지 않는다 (쓰던 글을 잃지 않게 숨기기만 한다).
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { Copy, LoaderCircle } from "lucide-react";
+import { Copy } from "lucide-react";
 import { api, errText, useJob, type JobState } from "./api";
 import type { Notify } from "./App";
 import { ENHANCE_HINT, ENHANCE_LABEL, ENHANCED_KEY, enhancedMarkdown, enhancedView, EXTRA_TITLE, findEnhanced, memoTabShowing, NO_MEMO_NOTICE, REDO_LABEL, RUNNING_TEXT, staleNotice, VIEW_DONE, VIEW_MINE } from "./enhanced";
@@ -10,6 +10,8 @@ import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
 import { fmtTime } from "./lib";
 import { LlmServicePicker, useLlmServices } from "./LlmServicePicker";
+import { useTactReq } from "./note/NoteViewContext";
+import { useTactRequest } from "./tact/useTact";
 import { llmErrorView } from "./llmKey";
 import { staleSentence, type EditKind } from "./memo";
 import type { MemoTarget } from "./MemoView";
@@ -19,7 +21,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CHIP } from "@/components/panel/chip";
 import { CoachMark } from "./CoachMark";
 import { markOnboard } from "./onboarding";
-import { SparklesIcon } from "@/components/ui/sparkles-icon";
+import { Tact, TactWorking } from "@/components/ui/tact";
 import { cn } from "@/components/ui/utils";
 
 const NO_DETAIL = t("대화에서 관련 내용을 찾지 못했습니다"); // 코어 summaries.NO_DETAIL과 같은 문장 (내보낸 문서와 화면이 같게)
@@ -48,6 +50,7 @@ export function EnhancedNote(p: {
 }) {
   const { id, rev, onRunning, onMade, notify } = p;
   const [doc, setDoc] = useState<SummaryDoc | null>(null);
+  const [loaded, setLoaded] = useState(false); // 요약 파일을 처음 읽었다 (택트 지름길이 기다린다)
   const [view, setViewState] = useState<"mine" | "done">("done");
   const [viewAt, setViewAt] = useState(0); // 보기를 바꾼 시각: 이보다 나중의 줄 요청만 내 메모로 돌린다
   const setView = (v: "mine" | "done") => {
@@ -65,6 +68,8 @@ export function EnhancedNote(p: {
         if (alive()) setDoc(findEnhanced(docs));
       } catch (e) {
         if (alive()) notify({ text: errText(e), error: true });
+      } finally {
+        if (alive()) setLoaded(true);
       }
     },
     [id, notify],
@@ -90,6 +95,9 @@ export function EnhancedNote(p: {
     launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 요약 직전 저장이 낡음으로 남지 않게
     void job.runJob("summary_start", { id, template: ENHANCED_KEY, custom: null, provider: services.provider });
   };
+  // 택트 메뉴의 `노트 완성`: 읽은 뒤 시작한다. 완성된 노트가 있으면 열기만 한다
+  const note = useTactReq();
+  useTactRequest(note.tactReq, note.doneTact, "enhance", loaded && services.loaded, doc !== null, () => void start());
 
   const showing = memoTabShowing(!!doc, view, viewAt, p.pick);
   const seeingDone = showing === "done" && !!doc;
@@ -143,7 +151,7 @@ export function EnhancedNote(p: {
             title={p.disabled ?? ENHANCE_HINT}
             onClick={() => void start()}
           >
-            <SparklesIcon className={doc ? "text-muted-foreground" : ""} />
+            <Tact state="idle" size={16} />
             {doc ? REDO_LABEL : ENHANCE_LABEL}
           </button>
         </div>
@@ -151,10 +159,7 @@ export function EnhancedNote(p: {
 
       <CoachMark id="enhance" />
       {running && (
-        <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-          {RUNNING_TEXT}
-        </p>
+        <TactWorking>{RUNNING_TEXT}</TactWorking>
       )}
       <Failure job={job.job} />
 

@@ -79,15 +79,15 @@ export default {
   "단어 싱크를 맞추다가 중단했습니다. 대화 내용은 저장했고, 노트의 ‘단어 싱크 맞추기’로 나중에 맞출 수 있습니다.": "Word sync stopped. The transcript is saved, and you can sync words later with “Sync words” in the note.",
   "인식된 대화가 없어 요약할 수 없습니다.": "No speech was recognized, so there’s nothing to summarize.",
   "요약 유형이나 요약 방법을 확인해 주세요. 지운 유형이거나 입력이 올바르지 않을 수 있습니다.": "Check the summary type or instructions. The type may have been deleted, or the input may be invalid.",
-  "AI 서비스 설정이 없거나 잘못되었습니다. 설정에서 API 키를 등록하세요.": "The AI service is missing or set up incorrectly. Add an API key in Settings.",
-  "로컬 전용 모드에서는 외부 AI 서비스를 쓸 수 없습니다.": "External AI services can’t be used in local-only mode.",
-  "AI 서비스에서 오류가 났습니다. 잠시 후 다시 시도하세요.": "The AI service returned an error. Try again in a moment.",
+  "AI 공급자 설정이 없거나 잘못되었습니다. 설정에서 API 키를 등록하세요.": "The AI provider is missing or set up incorrectly. Add an API key in Settings.",
+  "로컬 전용 모드에서는 외부 AI 공급자를 쓸 수 없습니다.": "External AI providers can’t be used in local-only mode.",
+  "AI 공급자에서 오류가 났습니다. 잠시 후 다시 시도하세요.": "The AI provider returned an error. Try again in a moment.",
   "API 키가 맞지 않거나 사용 권한이 없습니다. 설정에서 키를 확인하세요.": "The API key is wrong or doesn’t have permission. Check the key in Settings.",
-  "AI 서비스의 사용량 한도를 넘었거나 요청이 몰렸습니다. 잠시 후 다시 시도하세요.": "The AI service’s usage limit was reached, or it’s getting too many requests. Try again in a moment.",
-  "AI 모델을 찾을 수 없습니다. 설정에서 AI 모델 이름과 서비스 주소를 확인하거나, ‘AI 모델 목록 불러오기’로 쓸 수 있는 이름을 고르세요.": "AI model not found. Check the AI model name and service URL in Settings, or choose an available model with “Load AI models”.",
-  "AI 서비스가 바쁩니다. 잠시 뒤 다시 시도하세요.": "The AI service is busy. Try again in a moment.",
+  "AI 공급자의 사용량 한도를 넘었거나 요청이 몰렸습니다. 잠시 후 다시 시도하세요.": "The AI provider’s usage limit was reached, or it’s getting too many requests. Try again in a moment.",
+  "AI 모델을 찾을 수 없습니다. 설정에서 AI 모델 이름과 공급자 주소를 확인하거나, ‘AI 모델 목록 불러오기’로 쓸 수 있는 이름을 고르세요.": "AI model not found. Check the AI model name and provider URL in Settings, or choose an available model with “Load AI models”.",
+  "AI 공급자가 바쁩니다. 잠시 뒤 다시 시도하세요.": "The AI provider is busy. Try again in a moment.",
   "대화 내용이 너무 길어 AI가 처리하지 못했습니다. 더 큰 AI 모델을 쓰거나 질문 범위를 줄여 보세요.": "The transcript is too long for the AI. Use a larger AI model or narrow the question.",
-  "AI 서비스에 연결하지 못했습니다. 인터넷 연결과 서비스 주소를 확인하세요.": "Couldn’t connect to the AI service. Check your internet connection and the service URL.",
+  "AI 공급자에 연결하지 못했습니다. 인터넷 연결과 공급자 주소를 확인하세요.": "Couldn’t connect to the AI provider. Check your internet connection and the provider URL.",
   "AI 응답이 형식에 맞지 않았습니다. 다시 시도해 주세요.": "The AI response wasn’t in the expected format. Try again.",
   "실시간 텍스트 변환을 계속하지 못했습니다.": "Live transcription couldn’t continue.",
   "이미 녹음이 있는 노트에는 녹음을 추가할 수 없습니다.": "This note already has a recording, so another one can’t be added.",
@@ -139,8 +139,8 @@ export default {
   "변환 대기 중인 녹음 {n}개": ["{n} recording waiting to transcribe", "{n} recordings waiting to transcribe"],
 
   // rail.ts
-  "요약과 AI 질문": "Summary and Ask AI",
-  "요약, 회의록, AI 질문, 메모": "Summary, minutes, Ask AI, and memo", // words-ok: 회의록은 문서 이름
+  "요약과 택트": "Summary and Tact",
+  "요약, 회의록, 택트, 메모": "Summary, minutes, Tact, memo", // words-ok: 회의록은 문서 이름
 
   // menu.ts·NewNoteMenu.tsx
   글쓰기: "Write",
@@ -211,7 +211,7 @@ export default {
   "녹음 방식": "Recording mode",
   "녹음 방식: {mode}": "Recording mode: {mode}",
   "노트 검색": "Search notes",
-  "AI 어시스턴트 (⌘J)": "AI assistant (⌘J)",
+  "택트 (⌘J)": "Tact (⌘J)",
   "{exts} — 창에 끌어 놓아도 됩니다": "{exts} — or drag files onto the window",
   "가져오기 진행": "Import progress",
   "대기 중": "Waiting",

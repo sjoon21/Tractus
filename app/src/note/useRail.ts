@@ -35,6 +35,12 @@ export function useRail(memoNote: boolean, memoRef: { readonly current: boolean 
     if (plan.expand) void toggleRail("right");
     if (plan.scroll) window.setTimeout(() => document.getElementById("rail-body")?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
   };
+  // 택트 메뉴의 지름길: 그 탭을 보이고 접혀 있으면 편다. pickTab과 달리 이미 열린 탭을 접지 않는다
+  const openTab = (k: RailTab) => {
+    showTab(k);
+    if (railCollapsed) void toggleRail("right");
+    if (window.matchMedia("(max-width: 1180px)").matches) window.setTimeout(() => document.getElementById("rail-body")?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+  };
   // 메모의 줄로 간다: 메모 노트는 가운데 본문에서, 녹음 노트는 메모 탭을 열고 그 줄을 고른다
   const openMemoLine = useCallback(
     (segId: string | null) => {
@@ -47,7 +53,7 @@ export function useRail(memoNote: boolean, memoRef: { readonly current: boolean 
     },
     [reveal, memoRef, setMemoPick],
   );
-  return { tab, tabs, tabNow, askSeen, memoSeen, minutesSeen, railCollapsed, showTab, pickTab, openMemoLine };
+  return { tab, tabs, tabNow, askSeen, memoSeen, minutesSeen, railCollapsed, showTab, pickTab, openTab, openMemoLine };
 }
 
 export type Rail = ReturnType<typeof useRail>;

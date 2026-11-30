@@ -55,6 +55,14 @@
   --memo: #8a6114;
   --memo-wash: rgba(255, 204, 0, 0.16);
 
+  /* 택트(AI 봇): 몸·오류 몸·눈·링 그라디언트·경고 점 (docs/design/tact.md) */
+  --tact: #7c3aed;
+  --tact-muted: #52525b;
+  --tact-eye: #ffffff;
+  --tact-glow-1: #8b5cf6;
+  --tact-glow-2: #0ea5e9;
+  --tact-warn: #ef4444;
+
   --spk-0: #1f7a74;
   --spk-1: #6e4fa8;
   --spk-2: #3f7d2c;
@@ -105,6 +113,13 @@
   --rec-strong: #d70015;
   --memo: #f2c14e;
   --memo-wash: rgba(255, 214, 10, 0.12);
+
+  --tact: #8b5cf6;
+  --tact-muted: #71717a;
+  --tact-eye: #ffffff;
+  --tact-glow-1: #a78bfa;
+  --tact-glow-2: #38bdf8;
+  --tact-warn: #f87171;
 
   --spk-0: #5cc2b8;
   --spk-1: #a98be0;
@@ -167,6 +182,9 @@
   --color-rec-strong: var(--rec-strong);
   --color-memo: var(--memo);
   --color-memo-wash: var(--memo-wash);
+  --color-tact: var(--tact);
+  --color-tact-glow-1: var(--tact-glow-1);
+  --color-tact-glow-2: var(--tact-glow-2);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 4px);

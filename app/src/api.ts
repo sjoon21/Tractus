@@ -148,7 +148,7 @@ export interface Settings {
   call_autostop?: boolean;
   /** 녹음을 끝내면: "ask" | "convert" | "later". 없거나 모르는 값이면 매번 묻는다 (afterRecord.afterRecord) */
   after_record?: string;
-  /** AI 서비스·스마트 검색 방식은 llm_* 명령으로 따로 저장한다 (여기 값은 저장 때 무시된다) */
+  /** AI 공급자·스마트 검색 방식은 llm_* 명령으로 따로 저장한다 (여기 값은 저장 때 무시된다) */
   llm_default?: string;
   llm_profiles?: Record<string, LlmProfile>;
   embedding_provider?: string;
@@ -247,7 +247,7 @@ export interface AskArgs {
   folder?: string | null;
   question: string;
   history: ChatMessage[];
-  /** 이번 질문에 쓸 AI 서비스 (없으면 기본 서비스) */
+  /** 이번 질문에 쓸 AI 공급자 (없으면 기본 공급자) */
   provider?: string | null;
 }
 
@@ -357,11 +357,11 @@ export const api = {
   loadChat: (id: string) => invoke<ChatEntry[]>("load_chat", { id }),
   /** 보내기 전 안내용 공급자·모델 (셸 > .env.local > .env, 코어와 같은 순서) */
   llmConfig: (provider?: string | null) => invoke<LlmConfig>("llm_config", { provider: provider ?? null }),
-  /** AI 서비스 API 키: 서비스별로 등록 여부만 알 수 있다. 키는 화면으로 돌아오지 않는다 (docs/desktop.md §2.14) */
+  /** AI 공급자 API 키: 서비스별로 등록 여부만 알 수 있다. 키는 화면으로 돌아오지 않는다 (docs/desktop.md §2.14) */
   llmKeyStatus: (provider: string) => invoke<{ saved: boolean }>("llm_key_status", { provider }),
   llmKeySave: (provider: string, key: string) => invoke<void>("llm_key_save", { provider, key }),
   llmKeyDelete: (provider: string) => invoke<void>("llm_key_delete", { provider }),
-  /** 서비스마다 저장한 주소·AI 모델, 기본 서비스, 등록된 서비스, 스마트 검색 방식 */
+  /** 서비스마다 저장한 주소·AI 모델, 기본 공급자, 등록된 서비스, 스마트 검색 방식 */
   llmSettings: () => invoke<LlmSettings>("llm_settings"),
   /** 한 서비스의 주소·AI 모델만 저장한다 (다른 서비스·설정은 건드리지 않는다). 주소·AI 모델이 비어 있으면 서비스 기본값 */
   llmSettingsSave: (provider: string, baseUrl: string, model: string) => invoke<void>("llm_settings_save", { provider, baseUrl, model }),
@@ -369,7 +369,7 @@ export const api = {
   llmDefaultSave: (provider: string) => invoke<void>("llm_default_save", { provider }),
   /** 스마트 검색 방식. upstage는 Upstage 키가 있어야 한다. 바꾸면 검색 정보를 새로 만든다 (indexer.touch) */
   embeddingProviderSave: (provider: "local" | "upstage") => invoke<void>("embedding_provider_save", { provider }),
-  /** 저장된 선택과 키로 `tractus llm test` (provider 없으면 기본 서비스). 실패해도 reject하지 않고 {ok: false, code, message}를 돌려준다 (실행하지 못했을 때만 reject) */
+  /** 저장된 선택과 키로 `tractus llm test` (provider 없으면 기본 공급자). 실패해도 reject하지 않고 {ok: false, code, message}를 돌려준다 (실행하지 못했을 때만 reject) */
   llmTest: (provider?: string | null) => invoke<LlmTestResult>("llm_test", { provider: provider ?? null }),
   /** 서비스가 아는 AI 모델 이름 (`tractus llm models`). 실패해도 reject하지 않고 {models: [], code, message} */
   llmModels: (provider?: string | null) => invoke<LlmModelList>("llm_models", { provider: provider ?? null }),

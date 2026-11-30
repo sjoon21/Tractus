@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tractus — 맥에서 바로 텍스트로 바꾸는 로컬 회의록 앱</title>
-<meta name="description" content="Tractus는 무료 오픈소스 맥 회의록 앱입니다. 녹음을 내 Mac 안에서 텍스트로 변환하고(한국어·영어, Apple Silicon), 참석자를 구분하고, 요약·검색·AI 질문까지 합니다. 오디오는 Mac 밖으로 나가지 않습니다.">
+<meta name="description" content="Tractus는 무료 오픈소스 맥 회의록 앱입니다. 녹음을 내 Mac 안에서 텍스트로 변환하고(한국어·영어, Apple Silicon), 참석자를 구분하고, 요약·검색·택트까지 합니다. 오디오는 Mac 밖으로 나가지 않습니다.">
 <link rel="canonical" href="https://sjoon21.github.io/Tractus/ko/">
 <link rel="alternate" hreflang="en" href="https://sjoon21.github.io/Tractus/">
 <link rel="alternate" hreflang="ko" href="https://sjoon21.github.io/Tractus/ko/">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tractus">
 <meta property="og:title" content="Tractus — 맥 로컬 회의록·음성 텍스트 변환">
-<meta property="og:description" content="녹음을 내 Mac 안에서 텍스트로 바꾸고 요약·검색·AI 질문까지. 오디오는 Mac 밖으로 나가지 않습니다.">
+<meta property="og:description" content="녹음을 내 Mac 안에서 텍스트로 바꾸고 요약·검색·택트까지. 오디오는 Mac 밖으로 나가지 않습니다.">
 <meta property="og:url" content="https://sjoon21.github.io/Tractus/ko/">
 <meta property="og:image" content="https://sjoon21.github.io/Tractus/assets/og-ko.png">
 <meta property="og:image:width" content="1280">
@@ -47,8 +47,8 @@
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": [
-    { "@type": "Question", "name": "Tractus는 무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네. Apache 2.0 라이선스의 무료 오픈소스입니다. 녹음, 텍스트 변환, 참석자 구분, 검색, 내보내기는 계정이나 API 키 없이 됩니다. 요약과 AI 질문은 직접 고른 AI 서비스(Upstage, OpenAI, Claude, Gemini, OpenAI 호환 API, 내 Mac의 AI)를 씁니다." } },
-    { "@type": "Question", "name": "녹음 파일이 외부로 전송되나요?", "acceptedAnswer": { "@type": "Answer", "text": "아니요. 음성 인식, 참석자 구분, 스마트 검색은 Apple MLX로 내 Mac 안에서 돕니다. 요약이나 AI 질문을 할 때 필요한 텍스트만, 고른 AI 서비스로 보냅니다." } },
+    { "@type": "Question", "name": "Tractus는 무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네. Apache 2.0 라이선스의 무료 오픈소스입니다. 녹음, 텍스트 변환, 참석자 구분, 검색, 내보내기는 계정이나 API 키 없이 됩니다. 요약과 택트는 직접 고른 AI 공급자(Upstage, OpenAI, Claude, Gemini, OpenAI 호환 API, 내 Mac의 AI)를 씁니다." } },
+    { "@type": "Question", "name": "녹음 파일이 외부로 전송되나요?", "acceptedAnswer": { "@type": "Answer", "text": "아니요. 음성 인식, 참석자 구분, 스마트 검색은 Apple MLX로 내 Mac 안에서 돕니다. 요약을 만들거나 택트에게 질문할 때 필요한 텍스트만, 고른 AI 공급자로 보냅니다." } },
     { "@type": "Question", "name": "어떤 Mac에서 쓸 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "Apple Silicon(M1 이상) Mac, macOS 14.4 이상입니다. 메모리 16GB 이상을 권장하고, 8GB는 저사양 구성으로 씁니다." } },
     { "@type": "Question", "name": "클로바노트 대신 쓸 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "녹음 → 텍스트 변환 → 요약 → 검색이라는 흐름은 같지만, 음성 인식을 클라우드가 아니라 내 Mac에서 하고 노트를 내가 가진 파일로 남긴다는 점이 다릅니다. 영어 용어가 섞인 한국어 회의에 맞춰 조정했습니다." } },
     { "@type": "Question", "name": "한국어 음성 인식은 얼마나 정확한가요?", "acceptedAnswer": { "@type": "Answer", "text": "실제 한국어 회의(5.2시간)로 잰 결과, 기본 모델 Qwen3-ASR-1.7B의 글자 오류율은 9.49%로 Whisper-large-v3-turbo(14.92%)보다 오류가 36% 적었습니다. 노트 제목과 메모의 낱말, 사전 단어를 함께 넣어 분야 용어를 더 정확하게 받아 적습니다." } }
@@ -72,7 +72,7 @@
   <div class="wrap hero">
     <p class="eyebrow"><span class="dot" aria-hidden="true"></span>무료 오픈소스 · macOS · Apple Silicon</p>
     <h1>회의 녹음을 내 Mac 안에서 텍스트로.</h1>
-    <p class="lede">Tractus는 녹음을 이 Mac에서 바로 한국어·영어 텍스트로 바꾸고, 참석자를 구분하고, 근거가 달린 요약과 검색, AI 질문까지 하는 로컬 회의록 앱입니다. 오디오는 Mac 밖으로 나가지 않습니다.</p>
+    <p class="lede">Tractus는 녹음을 이 Mac에서 바로 한국어·영어 텍스트로 바꾸고, 참석자를 구분하고, 근거가 달린 요약과 검색, 택트까지 하는 로컬 회의록 앱입니다. 오디오는 Mac 밖으로 나가지 않습니다.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/sjoon21/Tractus/releases/latest">Mac용 다운로드</a>
       <a class="btn" href="https://github.com/sjoon21/Tractus/blob/main/README.ko.md">GitHub에서 보기</a>
@@ -115,14 +115,14 @@
 
     <div class="feature flip">
       <div class="text">
-        <h3>근거가 달린 요약과 AI 질문</h3>
+        <h3>근거가 달린 요약과 택트</h3>
         <p>회의록, 핵심 요약, 할 일 중심, 강의·세미나, 인터뷰, 아이디어 정리, 내가 쓴 요약 방법. 노트 하나나 모든 노트에 묻고, 답에는 근거 대화가 붙습니다.</p>
         <ul>
           <li>노트 완성: 녹음하며 대충 적은 메모에 대화 내용의 세부를 붙입니다</li>
           <li>Upstage, OpenAI, Claude, Gemini, 내 Mac의 AI 중에서 고릅니다</li>
         </ul>
       </div>
-      <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/ko/ask-dark.png"><img src="../assets/ko/ask-light.png" alt="Tractus AI 질문: 근거 시각이 달린 답변" width="2220" height="1455" loading="lazy"></picture></figure>
+      <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/ko/ask-dark.png"><img src="../assets/ko/ask-light.png" alt="Tractus 택트: 근거 시각이 달린 답변" width="2220" height="1455" loading="lazy"></picture></figure>
     </div>
 
     <div class="feature">
@@ -174,8 +174,8 @@ QA 기간 부족으로 일주일 미뤘습니다.
   <section class="wrap faq" aria-labelledby="faq">
     <p class="kicker">자주 묻는 질문</p>
     <h2 id="faq">질문</h2>
-    <details><summary>Tractus는 무료인가요?</summary><p>네. Apache 2.0 라이선스의 무료 오픈소스입니다. 녹음, 텍스트 변환, 참석자 구분, 검색, 내보내기는 계정이나 API 키 없이 됩니다. 요약과 AI 질문은 직접 고른 AI 서비스(Upstage, OpenAI, Claude, Gemini, OpenAI 호환 API, 내 Mac의 AI)를 씁니다.</p></details>
-    <details><summary>녹음 파일이 외부로 전송되나요?</summary><p>아니요. 음성 인식, 참석자 구분, 스마트 검색은 Apple MLX로 내 Mac 안에서 돕니다. 요약이나 AI 질문을 할 때 필요한 텍스트만, 고른 AI 서비스로 보냅니다.</p></details>
+    <details><summary>Tractus는 무료인가요?</summary><p>네. Apache 2.0 라이선스의 무료 오픈소스입니다. 녹음, 텍스트 변환, 참석자 구분, 검색, 내보내기는 계정이나 API 키 없이 됩니다. 요약과 택트는 직접 고른 AI 공급자(Upstage, OpenAI, Claude, Gemini, OpenAI 호환 API, 내 Mac의 AI)를 씁니다.</p></details>
+    <details><summary>녹음 파일이 외부로 전송되나요?</summary><p>아니요. 음성 인식, 참석자 구분, 스마트 검색은 Apple MLX로 내 Mac 안에서 돕니다. 요약을 만들거나 택트에게 질문할 때 필요한 텍스트만, 고른 AI 공급자로 보냅니다.</p></details>
     <details><summary>어떤 Mac에서 쓸 수 있나요?</summary><p>Apple Silicon(M1 이상) Mac, macOS 14.4 이상입니다. 메모리 16GB 이상을 권장하고, 8GB는 저사양 구성으로 씁니다. ffmpeg가 필요합니다(<code>brew install ffmpeg</code>).</p></details>
     <details><summary>클로바노트 대신 쓸 수 있나요?</summary><p>녹음 → 텍스트 변환 → 요약 → 검색이라는 흐름은 같지만, 음성 인식을 클라우드가 아니라 내 Mac에서 하고 노트를 내가 가진 파일로 남긴다는 점이 다릅니다. 영어 용어가 섞인 한국어 회의에 맞춰 조정했습니다.</p></details>
     <details><summary>한국어 음성 인식은 얼마나 정확한가요?</summary><p>실제 한국어 회의(5.2시간)로 잰 결과, 기본 모델 Qwen3-ASR-1.7B의 글자 오류율은 9.49%로 Whisper-large-v3-turbo(14.92%)보다 오류가 36% 적었습니다. 노트 제목과 메모의 낱말, 사전 단어를 함께 넣어 분야 용어를 더 정확하게 받아 적습니다.</p></details>

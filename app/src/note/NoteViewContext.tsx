@@ -2,8 +2,10 @@
 // 값은 MeetingView가 만들어 내려 준다. 탭 하나에만 필요한 것은 Context에 넣지 않고 그 탭의 props로 받는다.
 import { createContext, useContext, type MutableRefObject } from "react";
 import type { Notify } from "../App";
+import type { AskPhase } from "../ask";
 import type { AttachControls } from "../attach";
 import type { EditKind } from "../memo";
+import type { TactRequest } from "../tact/actions";
 
 export interface NoteView {
   id: string;
@@ -33,6 +35,11 @@ export interface NoteView {
   memoLines: Map<string, number>;
   /** 작업이 도는 동안 삭제를 막는 표시 */
   setRunning: { summary: (r: boolean) => void; minutes: (r: boolean) => void; enhance: (r: boolean) => void };
+  /** 택트 메뉴가 남긴 요청 (tact/actions). 그 패널이 처리하면 doneTact */
+  tactReq: TactRequest | null;
+  doneTact: (nonce: number) => void;
+  /** 이 노트 질문 패널의 진행 단계 (택트 얼굴이 따른다). 묻는 중이 아니면 null */
+  setAskPhase: (p: AskPhase | null) => void;
 }
 
 const Ctx = createContext<NoteView | null>(null);
@@ -42,4 +49,10 @@ export function useNoteView(): NoteView {
   const v = useContext(Ctx);
   if (!v) throw new Error("useNoteView must be used inside NoteViewProvider");
   return v;
+}
+
+/** 택트 메뉴의 요청만 읽는다. 노트 화면 밖(미리보기·테스트)에서 그린 패널은 요청이 없다 */
+export function useTactReq(): Pick<NoteView, "tactReq"> & Partial<Pick<NoteView, "doneTact">> {
+  const v = useContext(Ctx);
+  return { tactReq: v?.tactReq ?? null, doneTact: v?.doneTact };
 }

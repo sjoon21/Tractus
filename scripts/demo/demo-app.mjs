@@ -14,7 +14,7 @@ const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--w
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
 await ctx.addInitScript(() => {
   localStorage.setItem("tractus.tips", JSON.stringify({ seen: [], off: true })); // 깨끗한 화면: 기능 안내 끔
-  localStorage.setItem("tractus.onboarding", JSON.stringify({ dismissed: true, sampleOpened: true, enhancedSeen: true }));
+  localStorage.setItem("tractus.onboarding", JSON.stringify({ dismissed: true, sampleOpened: true, enhancedSeen: true, tactIntro: true }));
   window.addEventListener("DOMContentLoaded", () => {
     const c = document.createElement("div");
     c.id = "demo-cursor";

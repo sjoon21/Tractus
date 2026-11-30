@@ -1,4 +1,4 @@
-"""AI 명령: 요약(summarize)·질문(ask)·AI 서비스 연결(llm test|models). 원격 AI 서비스(OpenAI 호환)로 노트 내용을 보낸다."""
+"""AI 명령: 요약(summarize)·질문(ask)·AI 공급자 연결(llm test|models). 원격 AI 공급자(OpenAI 호환)로 노트 내용을 보낸다."""
 
 import json
 import sys
@@ -225,7 +225,7 @@ def ask(
             print(f"  [{sid} {stamp(c)}]")
 
 
-llm_app = typer.Typer(help="AI 서비스 연결 (요약·질문)")
+llm_app = typer.Typer(help="AI 공급자 연결 (요약·질문)")
 
 
 @llm_app.command("test")

@@ -30,14 +30,14 @@ import { PrintSheet } from "./PrintSheet";
 import type { SummaryDoc } from "./summaries";
 import { SpeakerMenu, SpeakersBar, type MenuTarget, type MergeAsk } from "./Speakers";
 import { CoachMark } from "./CoachMark";
-import { markOnboard } from "./onboarding";
+import { markOnboard, readOnboard } from "./onboarding";
 import { FindBar } from "./TranscriptTools";
 import { MemoEditor, TitleEditor, type MemoTarget } from "./MemoView";
 import { NoteOrganizer } from "./NoteOrganizer";
 import { LOCK_NOTICE, type AttachControls } from "./attach";
 import { ConvertPanel } from "./ConvertPanel";
 import { useConvertJob } from "./convertJobs";
-import { CONVERT_FIRST, deleteBlockedWhileConverting, isRecorded, keptNotice, recordedStats, type ConvertControls } from "./recorded";
+import { CONVERT_FIRST, deleteBlockedWhileConverting, isRecorded, keptNotice, makeBlockedReason, recordedStats, type ConvertControls } from "./recorded";
 import { exportFormatsFor, flushMemos, isMemo, memoLineNumbers, memoLineSegments, SAVE_STATUS, segmentSpans, type SaveState } from "./memo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/utils";
@@ -51,6 +51,11 @@ import { useNoteExport } from "./note/useNoteExport";
 import { usePolishReview } from "./note/usePolishReview";
 import { useReadingHighlights } from "./note/useReadingHighlights";
 import { useRail } from "./note/useRail";
+import { useTactShortcuts } from "./tact/useTact";
+import { pushRunning, tactActions, tactBusy, type TactJob } from "./tact/actions";
+import { effectiveDockPos, readDockPos, readTalk, writeDockPos, type DockPos } from "./tact/prefs";
+import { INTRO, offerKey, recordingMemos, tactOffer } from "./tact/offer";
+import { useLlmServices } from "./LlmServicePicker";
 import { NotePlayer } from "@/components/note/NotePlayer";
 import { NoteDock } from "@/components/note/NoteDock";
 import { NoteHeader } from "@/components/note/NoteHeader";
@@ -75,6 +80,8 @@ export function MeetingView({
   convert,
   summaryStale = false,
   exportReq,
+  justConverted = false,
+  recording = false,
 }: {
   id: string;
   seek?: Seek;
@@ -91,6 +98,10 @@ export function MeetingView({
   summaryStale?: boolean;
   /** ⌘K 빠른 실행의 내보내기 요청 (nonce가 바뀌면 새 요청) */
   exportReq?: ExportReq;
+  /** 변환이 끝난 뒤 처음 연다: 택트가 요약·노트 완성을 제안할 수 있다 (tact/offer) */
+  justConverted?: boolean;
+  /** 앱이 녹음 중이다: 택트가 먼저 말하지 않는다 */
+  recording?: boolean;
 }) {
   const note = useNote({ id, summaryStale, notify, onEdited, onChanged });
   const { detail, commit, summaryRev, refresh: refreshNote } = note.data;
@@ -143,9 +154,17 @@ export function MeetingView({
   }, [align.job.running, align.job.error, load]);
   // 변환 전 노트의 변환 (convertJobs.ts): 진행은 앱 저장소가 들고 있다. 끝나면 대화 내용을 다시 읽는다
   const convertJob = useConvertJob(id);
+  // 방금 변환이 끝난 노트 (App이 처음 열 때 한 번 알려 주고 지운다): 이 화면이 떠 있는 동안 기억한다
+  const [fresh, setFresh] = useState(justConverted);
+  useEffect(() => {
+    if (justConverted) setFresh(true);
+  }, [justConverted]);
   const convertWasRunning = useRef(convertJob.running);
   useEffect(() => {
-    if (convertWasRunning.current && !convertJob.running && !convertJob.error) void load();
+    if (convertWasRunning.current && !convertJob.running && !convertJob.error) {
+      void load();
+      setFresh(true); // 열어 둔 채 변환이 끝났다
+    }
     convertWasRunning.current = convertJob.running;
   }, [convertJob.running, convertJob.error, load]);
   const speakers = detail?.speakers ?? {};
@@ -210,6 +229,54 @@ export function MeetingView({
 
   const railState = useRail(memoNote, memoRef, setMemoPick);
   const { railCollapsed, openMemoLine } = railState;
+  // 택트 메뉴의 지름길 (tact/useTact): 패널을 열고 그 패널이 자기 선택으로 시작한다
+  const tact = useTactShortcuts(railState.openTab, () => void polish.start(flushMemos));
+  // Dock 택트 단추가 보일 작업: 도는 순서를 들고 가장 나중에 시작한 것을 보인다 (tact/actions.tactBusy)
+  const [jobs, setJobs] = useState<TactJob[]>([]);
+  const askRunning = tact.askPhase !== null;
+  useEffect(() => {
+    const on: Record<TactJob, boolean> = { polish: polish.running, summary: summaryRunning, minutes: minutesRunning, enhance: enhanceRunning, ask: askRunning };
+    setJobs((o) => (Object.keys(on) as TactJob[]).reduce((acc, j) => (acc.includes(j) === on[j] ? acc : pushRunning(acc, j, on[j])), o));
+  }, [polish.running, summaryRunning, minutesRunning, enhanceRunning, askRunning]);
+  // Dock 자리 (앱 전체에 하나, tact/prefs). 1180px 이하에서는 본문 위 겹치기가 통하지 않아 세로를 아래에 그린다
+  const [dockPos, setDockPos] = useState<DockPos>(() => readDockPos());
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 1180px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1180px)");
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const dockShown = effectiveDockPos(dockPos, narrow);
+  // 택트가 먼저 거는 말 (tact/offer, spec 6절 7·8번): 한 화면에 하나. 처음이면 소개, 아니면 변환이 막 끝난 노트에 제안
+  const llm = useLlmServices("summary");
+  const [bubble, setBubble] = useState<{ kind: "intro" | "summary" | "enhance"; text: string; action?: string } | null>(null);
+  const talked = useRef(false);
+  useEffect(() => {
+    if (talked.current || !detail || !llm.loaded || recording) return;
+    if (!readOnboard().tactIntro) {
+      talked.current = true;
+      return setBubble({ kind: "intro", text: INTRO });
+    }
+    const o = tactOffer({
+      justConverted: fresh,
+      talk: readTalk(),
+      recording,
+      hasProvider: llm.registered.length > 0 || llm.fixed,
+      segments: detail.segments.length,
+      speakers: speakerStats(detail.segments, detail.speakers ?? {}).length,
+      memos: recordingMemos(detail.memos),
+      offered: (k) => isDismissed(offerKey(k, id)),
+    });
+    if (!o) return;
+    talked.current = true;
+    dismiss(offerKey(o.kind, id)); // 띄우는 순간 기록한다: 같은 노트에 같은 제안은 한 번
+    setBubble(o);
+  }, [detail, llm.loaded, llm.registered.length, llm.fixed, fresh, recording, id]);
+  const closeBubble = () => {
+    if (bubble?.kind === "intro") markOnboard("tactIntro");
+    setBubble(null);
+  };
   const memoSegs = useMemo(() => memoLineSegments(detail?.note_memo), [detail?.note_memo]);
   const onCite = useCallback(
     (_m: string, segId: string, sec: number) => (memoRef.current || isMemoLineId(segId) ? openMemoLine(segId) : seekTo(sec)),
@@ -321,6 +388,20 @@ export function MeetingView({
   const glowing = polish.running ? pendingIds(segments, polish.ranges) : null;
   const deleteWhy = convertBlock ?? (align.job.running || summaryRunning || enhanceRunning || minutesRunning || polish.running || attach?.lock ? t("작업이 끝난 뒤에 삭제할 수 있습니다") : null);
   const polishOff = recorded ? CONVERT_FIRST : editing || memoBusy ? t("저장이 끝난 뒤에 교정할 수 있습니다") : null;
+  const hasSegments = segments.length > 0;
+  // 메뉴 줄의 잠금은 패널이 시작을 거절하는 조건과 같다 (SummaryTab blocked, MinutesTab·MemoTab disabled)
+  const saving = editing || memoBusy;
+  const tactMenu = tactActions({
+    memoNote,
+    recorded,
+    hasSegments,
+    polishOff,
+    polishAgain: (detail.polish?.length ?? 0) > 0,
+    summaryOff: saving || attach?.lock ? t("저장이 끝난 뒤에 요약할 수 있습니다") : null,
+    minutesOff: makeBlockedReason({ recorded, hasSegments, busy: saving }, t("저장이 끝난 뒤에 만들 수 있습니다")),
+    enhanceOff: makeBlockedReason({ recorded, hasSegments, busy: saving }, t("저장이 끝난 뒤에 완성할 수 있습니다")),
+  });
+  const busy = tactBusy(jobs, { polish, ask: tact.askPhase });
 
   // 오른쪽 패널의 탭들이 함께 쓰는 노트 단위의 값 (note/NoteViewContext)
   const noteView: NoteView = {
@@ -341,7 +422,41 @@ export function MeetingView({
     railStarts: rail,
     memoLines,
     setRunning: { summary: setSummaryRunning, minutes: setMinutesRunning, enhance: setEnhanceRunning },
+    tactReq: tact.tactReq,
+    doneTact: tact.doneTact,
+    setAskPhase: tact.setAskPhase,
   };
+
+  const dock = (
+    <NoteDock
+      rail={railState}
+      memoNote={memoNote}
+      recorded={recorded}
+      busy={busy}
+      progress={jobs.at(-1) === "polish" && polish.total ? polish.done / polish.total : null}
+      actions={tactMenu}
+      onAction={tact.runTact}
+      onFind={() => (findInput.current ? findInput.current.select() : setFind({ q: "", r: "", glossary: false }))}
+      pos={dockPos}
+      shown={dockShown}
+      onMove={(p) => {
+        setDockPos(p);
+        writeDockPos(p);
+      }}
+      bubble={
+        bubble && {
+          text: bubble.text,
+          action: bubble.action,
+          onAction: bubble.kind === "intro" ? undefined : () => {
+            const kind = bubble.kind;
+            closeBubble();
+            if (kind !== "intro") tact.runTact(kind);
+          },
+          onClose: closeBubble,
+        }
+      }
+    />
+  );
 
   return (
     <div className={cn("meeting grid h-full max-[1180px]:block max-[1180px]:overflow-y-auto", railCollapsed ? "is-rail-collapsed grid-cols-[minmax(0,1fr)_52px]" : "grid-cols-[minmax(0,1fr)_var(--rail)]")}>
@@ -496,7 +611,7 @@ export function MeetingView({
         </div>
 
         <div className="sticky bottom-0 z-10 mt-auto bg-background/90 backdrop-blur-md">
-        <NoteDock rail={railState} memoNote={memoNote} recorded={recorded} hasSegments={segments.length > 0} polish={polish} polishOff={polishOff} polishAgain={(detail.polish?.length ?? 0) > 0} onFind={() => (findInput.current ? findInput.current.select() : setFind({ q: "", r: "", glossary: false }))} />
+        {dockShown !== "side" && dock}
         {!memoNote && <NotePlayer pb={pb} audioPath={detail.audio_path} marks={detail.memos} visible={visible} filter={filter} editing={editing} editError={editError} />}
         {/* 도크와 같은 아래 묶음 안: 따로 sticky이면 좁은 창에서 도크를 덮는다 */}
         <RecordPill memoNote={memoNote} attach={attach} target={{ id, title: info.title }} />
@@ -516,6 +631,12 @@ export function MeetingView({
         )}
       </article>
       {polish.running && <div aria-hidden className="polish-frame pointer-events-none col-start-1 row-start-1 max-[1180px]:hidden" />}
+      {/* 오른쪽 세로 Dock: 본문 칸 오른쪽 끝에 글 위로 겹친다 (사용자가 고른 자리, docs/design/tact.md 3.2) */}
+      {dockShown === "side" && (
+        <div className="pointer-events-none relative z-20 col-start-1 row-start-1 max-[1180px]:hidden">
+          <div className="absolute inset-y-3 right-3 flex items-center [&_[role=toolbar]]:pointer-events-auto">{dock}</div>
+        </div>
+      )}
 
       <NoteViewProvider value={noteView}>
         <NoteRail

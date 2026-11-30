@@ -1,4 +1,4 @@
-// 여러 유형을 한 번에 만드는 대기열 (docs/desktop.md §2.13). 요약은 한 번에 하나씩 차례로 돌린다(AI 서비스 한도·메모리). 순수 상태 전이는 summaryQueue.test.ts에서 검사한다.
+// 여러 유형을 한 번에 만드는 대기열 (docs/desktop.md §2.13). 요약은 한 번에 하나씩 차례로 돌린다(AI 공급자 한도·메모리). 순수 상태 전이는 summaryQueue.test.ts에서 검사한다.
 import type { SummarySpec } from "./summaries";
 
 export interface QueueState {

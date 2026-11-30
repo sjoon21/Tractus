@@ -48,7 +48,7 @@ export function MemoTab({
       pick={target}
       mine={
         <>
-          <p className="mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">{t("내가 적는 메모입니다. 요약과 AI 질문에 대화 내용과 함께 쓰입니다.")}</p>
+          <p className="mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">{t("내가 적는 메모입니다. 요약과 택트에게 한 질문에 대화 내용과 함께 쓰입니다.")}</p>
           <MemoEditor key={rev} variant="rail" id={n.id} initial={body} savedBody={body} segments={segments} target={target} notify={n.notify} onSaved={onSaved} onState={onState} />
         </>
       }

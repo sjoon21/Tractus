@@ -1,6 +1,7 @@
 // AI 다듬기 화면 부품 (docs/design/transcript-polish.md): 실행(구간별 제안을 그때그때 모은다)·제안 막대(모두 받기·버리기)·줄 안의 diff.
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, Play, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Play, X } from "lucide-react";
+import { Tact } from "@/components/ui/tact";
 import { useJob } from "./api";
 import type { Notify } from "./App";
 import { t } from "./i18n";
@@ -21,10 +22,6 @@ import {
   LISTEN_KEY_TITLE,
   NEXT_SUGGESTION,
   NEXT_SUGGESTION_TITLE,
-  POLISH_AGAIN_TITLE,
-  POLISH_LABEL,
-  POLISH_TITLE,
-  polishRunning,
   REJECT,
   REJECT_ALL,
   REJECT_KEY_TITLE,
@@ -39,7 +36,7 @@ import { isImeKey } from "./lib";
 
 /** 실행 상태: 돌아가는 동안 끝난 구간의 제안(live)과 범위(ranges)를 모은다. 끝나면 onDone(노트를 다시 읽는다: polish.json이 원본). 실패는 알림으로 */
 export function usePolish(id: string, notify: Notify, onDone: () => Promise<void>) {
-  const services = useLlmServices("summary"); // 요약과 같은 AI 서비스 선택 (요약 탭에서 고른 것)
+  const services = useLlmServices("summary"); // 요약과 같은 AI 공급자 선택 (요약 탭에서 고른 것)
   const [live, setLive] = useState<PolishSuggestion[]>([]);
   const [ranges, setRanges] = useState<[string, string][]>([]);
   const clear = () => {
@@ -73,16 +70,6 @@ export function usePolish(id: string, notify: Notify, onDone: () => Promise<void
   return { running, done: job.job.done, total: job.job.total, live, ranges, start, services };
 }
 
-/** 대화 내용 위쪽 툴바의 단추 */
-export function PolishButton({ running, done, total, disabled, again, onClick }: { running: boolean; done: number; total: number; disabled: string | null; again: boolean; onClick: () => void }) {
-  return (
-    <Button variant="ghost" size="sm" disabled={running || !!disabled} title={disabled ?? (again ? `${POLISH_TITLE}\n${POLISH_AGAIN_TITLE}` : POLISH_TITLE)} onClick={onClick} aria-live="polite">
-      <Sparkles aria-hidden className={running ? "polish-spin" : undefined} />
-      {running ? polishRunning(done, total) : POLISH_LABEL}
-    </Button>
-  );
-}
-
 /** 제안이 있을 때 대화 내용 위에 붙는 막대: 개수 + 남은 제안의 위치 눈금(누르면 이동) + 다음 제안 + 모두 받기(표시 없는 것만)·모두 버리기.
  * 종류가 둘 이상이면 아래 줄에 종류별 한꺼번에 수락(문장 다듬기만 받고 용어·이름은 하나씩 보는 식, v3.116) */
 export function PolishBar({ live, marks, running, busy, onDecide, onJump }: { live: Map<string, PolishSuggestion>; marks: { id: string; at: number }[]; running: boolean; busy: boolean; onDecide: (ids: string[], accept: boolean) => void; onJump: (id?: string) => void }) {
@@ -92,7 +79,7 @@ export function PolishBar({ live, marks, running, busy, onDecide, onJump }: { li
   const groups = bulkGroups(live);
   return (
     <div className="polish-bar sticky top-[52px] z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/95 px-3 py-2 text-[13px] backdrop-blur-md" role="status">
-      <Sparkles aria-hidden className="size-4 text-muted-foreground" />
+      <Tact state="idle" size={16} />
       <span className="tabular-nums">{suggestionCount(live.size, live.size - bulk.length)}</span>
       <span className="polish-marks relative mr-auto h-3 min-w-20 flex-1 rounded-full bg-muted" aria-hidden>
         {marks.map((m) => (

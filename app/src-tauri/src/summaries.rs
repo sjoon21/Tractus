@@ -248,7 +248,7 @@ pub async fn minutes_save(state: State<'_, AppState>, id: String, minutes: Value
 }
 
 /// 요약 하나 만들기. 이벤트는 "job"으로 보내고 {job, kind: "summarize"}를 덧붙인다 (job_start와 같다: 화면의 작업 상태가 그대로 쓴다).
-/// provider: 고른 AI 서비스 (없으면 기본 서비스). template이 없고 custom도 없으면 기본(회의록). custom이 있으면 stdin으로 요약 방법을 넘긴다. 작업하는 동안 그 노트는 삭제할 수 없다
+/// provider: 고른 AI 공급자 (없으면 기본 공급자). template이 없고 custom도 없으면 기본(회의록). custom이 있으면 stdin으로 요약 방법을 넘긴다. 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, template: Option<String>, custom: Option<CustomSummary>, provider: Option<String>) -> Result<(), String> {
     let args = summarize_args(&id, template.as_deref(), custom.is_some())?;
@@ -284,7 +284,7 @@ pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job
 }
 
 /// `tractus polish <노트> run --progress-json`: AI 다듬기 제안 만들기 (docs/design/transcript-polish.md). 이벤트는 "job"으로 {job, kind: "polish"}를 덧붙인다.
-/// 창이 끝날 때마다 progress에 그 구간의 suggestions가 온다. provider: 고른 AI 서비스. 작업하는 동안 그 노트는 삭제할 수 없다
+/// 창이 끝날 때마다 progress에 그 구간의 suggestions가 온다. provider: 고른 AI 공급자. 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn polish_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, provider: Option<String>) -> Result<(), String> {
     if !is_meeting_id(&id) {

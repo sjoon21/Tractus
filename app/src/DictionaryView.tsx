@@ -25,7 +25,7 @@ const readDismissed = (): Set<string> => {
   }
 };
 
-const SENT_NOTE = t("회의록·스마트 교정을 쓰면 사전 단어도 함께 AI 서비스로 보냅니다."); // words-ok: 탭 이름 `회의록`
+const SENT_NOTE = t("회의록·스마트 교정을 쓰면 사전 단어도 함께 AI 공급자로 보냅니다."); // words-ok: 탭 이름 `회의록`
 
 export function DictionaryView({ onBack, notify }: { onBack: () => void; notify: Notify }) {
   const [list, setList] = useState<{ terms: string[]; max: number } | null>(null);

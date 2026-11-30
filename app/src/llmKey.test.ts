@@ -66,7 +66,7 @@ describe("llmErrorView", () => {
     expect(llmErrorView("ask", "x", "llm_config").text).toBe("AI 키가 없어 답변할 수 없습니다. 설정에서 API 키를 등록하세요.");
   });
   it("keeps the other mappings and offers no settings action", () => {
-    expect(llmErrorView("summarize", "x", "llm_local_only")).toMatchObject({ text: "로컬 전용 모드에서는 외부 AI 서비스를 쓸 수 없습니다.", settings: false });
+    expect(llmErrorView("summarize", "x", "llm_local_only")).toMatchObject({ text: "로컬 전용 모드에서는 외부 AI 공급자를 쓸 수 없습니다.", settings: false });
     expect(llmErrorView("ask", "boom", null)).toEqual({ text: "답변을 받지 못했습니다", detail: "boom", settings: false });
   });
 });
@@ -83,7 +83,7 @@ describe("서비스 표", () => {
   });
   it("says where to get each key and what is sent, briefly", () => {
     expect(PROVIDER_NOTE.claude).toContain("console.anthropic.com");
-    expect(PRIVACY_NOTE).toContain("노트 내용이 선택한 AI 서비스로 전송됩니다");
+    expect(PRIVACY_NOTE).toContain("노트 내용이 선택한 AI 공급자로 전송됩니다");
     expect(PRIVACY_NOTE).not.toMatch(/TRACTUS_/); // 환경변수 이름은 화면에 쓰지 않는다
   });
 });
@@ -96,7 +96,7 @@ describe("normalizeBaseUrl", () => {
   });
   it("rejects other schemes, missing hosts, bad ports, spaces and account info without echoing them", () => {
     for (const bad of ["gw.example.com/v1", "ftp://x.com", "https://", "http://x.com:99999", "https://a b.com", "http://evil.com\\@localhost/"]) {
-      expect(normalizeBaseUrl(bad), bad).toEqual({ problem: "서비스 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다." });
+      expect(normalizeBaseUrl(bad), bad).toEqual({ problem: "공급자 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다." });
     }
     for (const bad of ["https://user:secret-pw@x.com/v1", "http://localhost@evil.com/v1"]) {
       const r = normalizeBaseUrl(bad);
@@ -140,11 +140,11 @@ describe("formProblem", () => {
     expect(formProblem(f("gemini", "", "  "))).toBeNull(); // gemini-flash-latest가 기본이다
     expect(formProblem(f("openai", "", "  "))).toBe("AI 모델 이름을 입력하세요.");
     expect(formProblem(f("openai"), false)).toBeNull(); // AI 모델 목록을 불러올 때는 이름이 없어도 된다
-    expect(formProblem(f("custom", "", ""), false)).toBe("서비스 주소를 입력하세요."); // 주소는 그래도 필요하다
+    expect(formProblem(f("custom", "", ""), false)).toBe("공급자 주소를 입력하세요."); // 주소는 그래도 필요하다
     expect(formProblem(f("openai", "", "gpt-x"))).toBeNull();
   });
   it("needs an address and a model for the custom service", () => {
-    expect(formProblem(f("custom", "", "m"))).toBe("서비스 주소를 입력하세요.");
+    expect(formProblem(f("custom", "", "m"))).toBe("공급자 주소를 입력하세요.");
     expect(formProblem(f("custom", "https://gw.example.com/v1"))).toBe("AI 모델 이름을 입력하세요.");
     expect(formProblem(f("custom", "https://gw.example.com/v1", "m"))).toBeNull();
   });
@@ -152,7 +152,7 @@ describe("formProblem", () => {
     expect(formProblem(f("openai", "ftp://x", "m"))).toMatch(/http:\/\/ 또는 https:\/\//);
     expect(formProblem(f("openai", "", "my model"))).toMatch(/공백/);
     expect(formProblem(f("openai", "", "a".repeat(201)))).toMatch(/200자/);
-    expect(formProblem(f("nope", "", "m"))).toBe("알 수 없는 AI 서비스입니다: nope");
+    expect(formProblem(f("nope", "", "m"))).toBe("알 수 없는 AI 공급자입니다: nope");
   });
 });
 
@@ -194,12 +194,12 @@ describe("keyReady and summaries", () => {
 describe("new error codes", () => {
   const sentences: Record<string, string> = {
     llm_auth: "API 키가 맞지 않거나 사용 권한이 없습니다. 설정에서 키를 확인하세요.",
-    llm_rate: "AI 서비스의 사용량 한도를 넘었거나 요청이 몰렸습니다. 잠시 후 다시 시도하세요.",
-    llm_model: "AI 모델을 찾을 수 없습니다. 설정에서 AI 모델 이름과 서비스 주소를 확인하거나, ‘AI 모델 목록 불러오기’로 쓸 수 있는 이름을 고르세요.",
-    llm_busy: "AI 서비스가 바쁩니다. 잠시 뒤 다시 시도하세요.",
+    llm_rate: "AI 공급자의 사용량 한도를 넘었거나 요청이 몰렸습니다. 잠시 후 다시 시도하세요.",
+    llm_model: "AI 모델을 찾을 수 없습니다. 설정에서 AI 모델 이름과 공급자 주소를 확인하거나, ‘AI 모델 목록 불러오기’로 쓸 수 있는 이름을 고르세요.",
+    llm_busy: "AI 공급자가 바쁩니다. 잠시 뒤 다시 시도하세요.",
     llm_context: "대화 내용이 너무 길어 AI가 처리하지 못했습니다. 더 큰 AI 모델을 쓰거나 질문 범위를 줄여 보세요.",
-    llm_conn: "AI 서비스에 연결하지 못했습니다. 인터넷 연결과 서비스 주소를 확인하세요.",
-    llm_api: "AI 서비스에서 오류가 났습니다. 잠시 후 다시 시도하세요.",
+    llm_conn: "AI 공급자에 연결하지 못했습니다. 인터넷 연결과 공급자 주소를 확인하세요.",
+    llm_api: "AI 공급자에서 오류가 났습니다. 잠시 후 다시 시도하세요.",
   };
   it("maps every code to a sentence and keeps the core text as details", () => {
     for (const [code, text] of Object.entries(sentences)) {

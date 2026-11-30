@@ -37,7 +37,7 @@ export function NoteRail({
       {!railCollapsed && <PanelResizer side="right" className="max-[1180px]:hidden" />}
       <div id="rail-body" className="rail-body flex min-h-0 flex-1 flex-col overflow-y-auto max-[1180px]:overflow-visible" hidden={railCollapsed}>
         <div className="sticky top-0 z-10 flex h-[52px] shrink-0 items-center bg-background/90 pr-12 pl-5 backdrop-blur-md" data-tauri-drag-region>
-          <h2 className="m-0 text-[13px] font-semibold">{RAIL_LABEL[tabNow]}</h2>
+          <h2 id="rail-title" className="m-0 text-[13px] font-semibold">{RAIL_LABEL[tabNow]}</h2>
         </div>
         <div className={cn("flex flex-1 flex-col px-5 pt-2", tabNow === "ask" ? "pb-0" : "pb-10")}>
           <div id="panel-summary" role="tabpanel" aria-labelledby="tab-summary" hidden={tabNow !== "summary"}>
@@ -49,7 +49,7 @@ export function NoteRail({
             </div>
           )}
           {askSeen && (
-            <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" className="rail-ask flex flex-1 flex-col" hidden={tabNow !== "ask"}>
+            <div id="panel-ask" role="region" aria-labelledby="rail-title" className="rail-ask flex flex-1 flex-col" hidden={tabNow !== "ask"}>
               <AskTab onCite={onCite} />
             </div>
           )}

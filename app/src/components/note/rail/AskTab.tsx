@@ -20,5 +20,14 @@ export function AskTab({ onCite }: { onCite: (m: string, segId: string, sec: num
         {LOCK_NOTICE[n.attach.lock]}
       </p>
     );
-  return <AskPanel scope={{ kind: "meeting", id: n.id, starts: n.starts, memoLines: n.memoLines.size > 0 ? n.memoLines : undefined, memoNote: n.memoNote }} onCite={onCite} />;
+  const req = n.tactReq?.action === "ask" ? { nonce: n.tactReq.nonce, question: n.tactReq.question ?? "" } : null;
+  return (
+    <AskPanel
+      scope={{ kind: "meeting", id: n.id, starts: n.starts, memoLines: n.memoLines.size > 0 ? n.memoLines : undefined, memoNote: n.memoNote }}
+      onCite={onCite}
+      request={req}
+      onRequestDone={n.doneTact}
+      onPhase={n.setAskPhase}
+    />
+  );
 }

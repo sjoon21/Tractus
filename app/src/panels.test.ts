@@ -169,7 +169,7 @@ describe("words", () => {
     expect(toggleLabel("right", true)).toEqual({ label: "오른쪽 패널 펼치기", title: "오른쪽 패널 펼치기 (⌥⌘B)" });
   });
   test("no engineering words in the strings (WORDS.md §5)", () => {
-    const banned = /회의|전사|세그먼트|화자|청크|벡터|임베딩|색인|모델|정렬|타이밍|용어집|묶음|무음|대목|미상|발화|발언|확정|공급자|LLM|MCP/;
+    const banned = /회의|전사|세그먼트|화자|청크|벡터|임베딩|색인|모델|정렬|타이밍|용어집|묶음|무음|대목|미상|발화|발언|확정|AI 서비스|서비스 주소|기본 서비스|LLM|MCP/;
     expect(JSON.stringify(PANEL_TEXT)).not.toMatch(banned);
   });
 });

@@ -58,12 +58,12 @@ import { OrganizeContext, useOrganizeState } from "./useOrganize";
 import { PanelResizer, PanelToggle, usePanels } from "./PanelToggle";
 import { PANEL_TEXT, RAIL_REC_LABEL, railPendingLabel, railRecState, toggleLabel } from "./panels";
 import { check } from "@tauri-apps/plugin-updater";
-import { AudioLines, BookA, Box, Download, Folder as FolderIcon, House, Mic, PanelLeft, Settings, Sparkles, SquarePen, Star, Stethoscope, Tag, Upload, X } from "lucide-react";
+import { AudioLines, BookA, Box, Download, Folder as FolderIcon, House, Mic, PanelLeft, Settings, SquarePen, Star, Stethoscope, Tag, Upload, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/components/ui/utils";
 import { SIDE_ITEM } from "@/components/sidebar";
-import { SparklesIcon } from "@/components/ui/sparkles-icon";
+import { Tact } from "@/components/ui/tact";
 import logo from "./assets/logo.png";
 import { markSeen, newVersionToast, noteExcerpt, OPEN_SETTINGS_LABEL, remembered, seenVersion, START_DELAY_MS, updateNotice, updateReduce } from "./update";
 import { UpdateDialog } from "./UpdateDialog";
@@ -228,6 +228,13 @@ export function App() {
 
   // 녹음 정지 → 전사 → 회의 상세. 다음 녹음을 하는 중에 앞 녹음의 변환이 끝났으면(recordBusy.ts) 화면을 바꾸지 않고 알린다: 녹음 화면의 메모·북마크가 끊기지 않게
   const recordingRef = useRef(false);
+  // 변환이 끝났지만 아직 열지 않은 노트: 처음 열 때 택트가 요약·노트 완성을 제안할 수 있다 (tact/offer). 열면 지운다
+  const converted = useRef(new Set<string>());
+  const [convertedRev, setConvertedRev] = useState(0);
+  const markConverted = useCallback((id: string) => {
+    converted.current.add(id);
+    setConvertedRev((n) => n + 1);
+  }, []);
   // 녹음 변환 줄 (useTranscribeQueue.ts): 언제 시작하는가는 아래 useWorkScheduler가 정한다
   const transcribe = useTranscribeQueue({
     notify,
@@ -236,6 +243,7 @@ export function App() {
     markNoteStale: (id) => setNoteEpoch((e) => ({ id, n: e.n + 1, stale: true })),
     isRecording: () => recordingRef.current,
     failureHidden: () => recordingRef.current || viewRef.current.kind !== "record",
+    onConverted: markConverted,
   });
   const waitDir = transcribe.waitDir;
   // 녹음을 변환하지 않고 노트로 저장 (`recording finish`, docs/desktop.md §3.3): 끝나면 변환 전 노트를 연다. 실패하면 녹음 폴더가 남아 `변환 대기 중인 녹음`에 보인다 (녹음은 잃지 않는다)
@@ -260,6 +268,7 @@ export function App() {
     refresh,
     openMeeting,
     isViewing: (noteId) => viewRef.current.kind === "meeting" && viewRef.current.id === noteId,
+    onConverted: markConverted,
   });
   const { converting, running: convertRunning, job: convJob, bulkIds, convertNote, convertAll, slots: convertSlots, title: convTitle, pct: convPct, progress: convProgress } = convert;
   // 녹음 변환을 줄에 세운다. "다시 변환"은 방금 녹음뿐 아니라 사이드바의 남은 녹음에도 쓴다
@@ -359,6 +368,7 @@ export function App() {
     refresh,
     openMeeting,
     markNoteStale: (id) => setNoteEpoch((e) => ({ id, n: e.n + 1, stale: true })),
+    onConverted: markConverted,
   });
   const { imp, queue, importing, importPct, enqueue, startAttach } = importQ;
   // 무거운 작업은 한 번에 하나씩 순서대로 시작한다: 규칙은 jobSchedule.ts(테스트), 시작은 useWorkScheduler가 한다
@@ -657,6 +667,10 @@ export function App() {
   useEffect(() => {
     if (noteEpoch.stale && view.kind === "meeting" && view.id === noteEpoch.id) setNoteEpoch((e) => ({ ...e, stale: false }));
   }, [noteEpoch, view]);
+  // 방금 변환한 노트도 화면이 처음 뜰 때 한 번만 알린다 (노트 화면이 그 동안 기억한다)
+  useEffect(() => {
+    if (view.kind === "meeting") converted.current.delete(view.id);
+  }, [view, convertedRev]);
   // 변환이 끝나면(성공이든 실패든) 흐름을 닫는다. 녹음이 시작되지 못했으면 대상 노트를 풀어 준다
   useEffect(() => {
     if (attach.phase === "converting" && !transcribing && !imp.job.running) dispatchAttach({ type: "finish" });
@@ -694,7 +708,7 @@ export function App() {
     { id: "record", label: t("녹음 시작"), icon: <Mic />, blocked: newNoteBlocked.record, run: () => onNewNote("record") },
     { id: "write", label: t("글쓰기"), keywords: t("새 메모"), icon: <SquarePen />, kbd: "⌘N", blocked: newNoteBlocked.write, run: () => onNewNote("write") },
     { id: "import", label: t("파일 가져오기"), icon: <Upload />, run: () => onNewNote("import") },
-    { id: "ask", label: t("AI 어시스턴트"), icon: <Sparkles />, kbd: "⌘J", run: () => setAskOpen(true) },
+    { id: "ask", label: t("택트"), icon: <Tact state="idle" size={16} />, kbd: "⌘J", run: () => setAskOpen(true) },
     { id: "home", label: t("홈"), icon: <House />, run: () => void go({ kind: "home" }) },
     { id: "dictionary", label: t("사전"), icon: <BookA />, run: () => void go({ kind: "dictionary" }) },
     { id: "settings", label: t("설정"), icon: <Settings />, run: openSettings },
@@ -851,15 +865,15 @@ export function App() {
             aria-expanded={askOpen}
             aria-controls="ask-drawer"
             aria-keyshortcuts={forOs("Meta+J")}
-            aria-label={t("AI 어시스턴트")}
-            title={t("AI 어시스턴트 (⌘J)")}
+            aria-label={t("택트")}
+            title={t("택트 (⌘J)")}
             data-tip="ask"
             onClick={() => setAskOpen((o) => !o)}
           >
             {/* 가리키면 옅은 보라→하늘색 바탕이 번진다 */}
-            <span className="pointer-events-none absolute inset-0 -z-10 rounded-md bg-gradient-to-r from-violet-500/14 via-sky-500/10 to-transparent opacity-0 transition-opacity duration-300 group-hover/ai:opacity-100" aria-hidden />
-            <SparklesIcon className="text-muted-foreground" />
-            <span className="group-hover/ai:bg-[linear-gradient(90deg,var(--sidebar-foreground)_0%,var(--sidebar-foreground)_35%,#8b5cf6_45%,#0ea5e9_55%,var(--sidebar-foreground)_65%,var(--sidebar-foreground)_100%)] bg-[length:200%_100%] bg-clip-text group-hover/ai:animate-shine group-hover/ai:text-transparent">{t("AI 어시스턴트")}</span>
+            <span className="pointer-events-none absolute inset-0 -z-10 rounded-md bg-gradient-to-r from-tact-glow-1/14 via-tact-glow-2/10 to-transparent opacity-0 transition-opacity duration-300 group-hover/ai:opacity-100" aria-hidden />
+            <Tact state="idle" size={16} />
+            <span className="group-hover/ai:bg-[linear-gradient(90deg,var(--sidebar-foreground)_0%,var(--sidebar-foreground)_35%,var(--tact-glow-1)_45%,var(--tact-glow-2)_55%,var(--sidebar-foreground)_65%,var(--sidebar-foreground)_100%)] bg-[length:200%_100%] bg-clip-text group-hover/ai:animate-shine group-hover/ai:text-transparent">{t("택트")}</span>
             <Kbd className="ml-auto">⌘J</Kbd>
           </button>
           <button className={SIDE_ITEM} aria-current={view.kind === "dictionary"} title={t("사전: 텍스트로 변환할 때 더 정확하게 알아들을 단어")} onClick={() => void go({ kind: "dictionary" })}>
@@ -922,6 +936,8 @@ export function App() {
             convert={convertControls}
             summaryStale={noteEpoch.stale && noteEpoch.id === view.id}
             exportReq={exportReq?.id === view.id ? exportReq : undefined}
+            justConverted={converted.current.has(view.id)}
+            recording={recording}
           />
         )}
         {view.kind === "search" && <SearchView key={view.q} query={view.q} onOpen={openMeeting} memoIds={memoIds} />}
@@ -946,8 +962,8 @@ export function App() {
       >
         <header data-tauri-drag-region className="sticky top-0 z-10 -mx-5 flex h-[52px] shrink-0 items-center justify-between gap-2 bg-background/90 px-5 backdrop-blur-md">
           <h2 id="ask-drawer-title" className="m-0 flex items-center gap-2 text-[13px] font-semibold">
-            <Sparkles className="size-4 text-muted-foreground" aria-hidden />
-            {t("AI 어시스턴트")}
+            <Tact state="idle" size={20} />
+            {t("택트")}
           </h2>
           <Button variant="ghost" size="icon-sm" aria-label={t("닫기 (Esc)")} onClick={closeAsk}>
             <X aria-hidden />
