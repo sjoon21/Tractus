@@ -1,10 +1,12 @@
-"""FFmpeg 호출. 번들하지 않고 외부 바이너리로 실행한다(LGPL/GPL을 Apache-2.0 배포물과 분리)."""
+"""FFmpeg 호출. 링크하지 않고 따로 실행하는 프로그램으로 부른다(LGPL/GPL을 Apache-2.0 배포물과 분리).
+macOS는 PATH(Homebrew)의 ffmpeg, Windows 설치본은 함께 넣은 LGPL 빌드 bin\\ffmpeg.exe(scripts/build_ffmpeg_windows.sh)."""
 
 from __future__ import annotations
 
 import hashlib
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,15 +28,23 @@ class FFmpegMissing(FFmpegError):
     """ffmpeg가 설치되지 않음. 앱은 code=ffmpeg_missing으로 설치 안내를 보인다."""
 
 
+def ffmpeg_bin() -> str | None:
+    """Windows 설치본(<설치 폴더>\\runtime\\python.exe, paths.tool_bin과 같은 판정)이면 <설치 폴더>\\bin\\ffmpeg.exe, 아니면 PATH의 ffmpeg."""
+    exe = Path(sys.executable)
+    if platform_compat.WINDOWS and exe.parent.name.lower() == "runtime" and (bundled := exe.parent.parent / "bin" / "ffmpeg.exe").is_file():
+        return str(bundled)
+    return shutil.which("ffmpeg")
+
+
 def require_ffmpeg() -> None:
-    if shutil.which("ffmpeg") is None:
+    if ffmpeg_bin() is None:
         if platform_compat.WINDOWS:
             raise FFmpegMissing(t("음성 파일을 읽는 데 필요한 ffmpeg가 없습니다. 터미널에서 winget install Gyan.FFmpeg로 설치하세요."))
         raise FFmpegMissing(t("음성 파일을 읽는 데 필요한 ffmpeg가 없습니다. 터미널에서 brew install ffmpeg로 설치하세요."))
 
 
 def _run(args: list[str], capture: bool = False) -> bytes:
-    proc = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *args], capture_output=True)
+    proc = subprocess.run([ffmpeg_bin() or "ffmpeg", "-nostdin", "-v", "error", *args], capture_output=True)
     if proc.returncode != 0:
         raise FFmpegError(proc.stderr.decode(errors="replace").strip() or t("ffmpeg 실패 (exit {code})", code=proc.returncode))
     return proc.stdout if capture else b""

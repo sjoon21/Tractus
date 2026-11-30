@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tractus import diarize, platform_compat
+from tractus import audio, diarize, platform_compat
 from tractus import models_registry as reg
 from tractus.models_install import disk_free, lock_held, unregistered
 from tractus.paths import tool_bin
@@ -33,7 +33,7 @@ def _version(cmd: list[str], pattern: str) -> str | None:
 
 
 def tools() -> dict:
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = audio.ffmpeg_bin()
     rec, diar = recorder_bin(), diarize.fluid_bin()
     brew = shutil.which("brew") or next((p for p in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if os.access(p, os.X_OK)), None)  # ffmpeg 설치 안내용
     out = {

@@ -150,3 +150,22 @@ def test_tool_bin_windows_installer_layout(tmp_path, monkeypatch):
     # runtime\ 밖의 파이썬(사용자 설치 등)은 설치본으로 보지 않는다
     monkeypatch.setattr(paths.sys, "executable", str(inst / "python.exe"))
     assert doctor.recorder_bin() == tmp_path / "no-repo/recorder/win/target/release/tractus-rec.exe"
+
+
+@pytest.mark.parametrize("windows", [False, True])
+def test_ffmpeg_bin_prefers_the_installer_copy_on_windows_only(tmp_path, monkeypatch, windows):
+    """Windows 설치본은 <설치 폴더>/bin/ffmpeg.exe(LGPL 빌드)를 PATH보다 먼저 쓴다. macOS·저장소 실행은 PATH(Homebrew) 그대로."""
+    from tractus import audio, doctor, platform_compat
+
+    monkeypatch.setattr(platform_compat, "WINDOWS", windows)
+    monkeypatch.setattr(audio.shutil, "which", lambda name: "/path/ffmpeg" if name == "ffmpeg" else None)
+    inst = tmp_path / "Tractus"
+    monkeypatch.setattr(audio.sys, "executable", str(inst / "runtime/python.exe"))
+    assert audio.ffmpeg_bin() == "/path/ffmpeg"  # 설치 폴더에 ffmpeg.exe가 없으면 PATH
+    exe = inst / "bin/ffmpeg.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    assert audio.ffmpeg_bin() == (str(exe) if windows else "/path/ffmpeg")
+    assert doctor.tools()["ffmpeg"]["path"] == audio.ffmpeg_bin()
+    monkeypatch.setattr(audio.sys, "executable", str(inst / "python.exe"))  # runtime\ 밖의 파이썬은 설치본이 아니다
+    assert audio.ffmpeg_bin() == "/path/ffmpeg"

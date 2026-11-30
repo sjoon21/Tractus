@@ -15,7 +15,7 @@ Mac에서 할 수 있는 준비(Stage 0)는 끝났고, 남은 일은 Windows 기
 | 앱 (Tauri, Rust) | `cfg` 갈래로 경로·하위 프로세스·클립보드·권한·언어 감지 정리, CI `windows-app.yml` (#111) | `pnpm tauri dev`로 창 띄우기, 녹음 연결 (W3) | 진행 중 |
 | 텍스트 변환 (ASR) | Mac CPU에서 ONNX 판 측정. 1.7B int8 판(`voyagar/Qwen3-ASR-1.7B-onnx-int8`)이 품질 기준 통과 (설계 8.6절). 등록 목록 Windows 갈래·onnxruntime win32 의존성(v3.151)과 앱 쪽 반영(v3.153)을 0.6.0 2차 묶음에 합침(main에는 측정 관문 결정 뒤) | int8 판의 속도·메모리를 Windows CPU에서 재기 (W4) | Windows 측정 남음 |
 | VAD·화자 분리·단어 정렬·검색 임베딩·목소리·실시간 자막 | VAD는 Silero ONNX로 등록(필수). 나머지는 등록 목록에 없어 코어가 `platform`으로 잠근다: 변환은 그 단계를 건너뛰고 경고 하나, `align`·`voices`·`live`는 종료 코드 2 (v3.151) | Stage 2에서 하나씩 (W6) | 코어 잠금·앱 화면 이유 (2.7) |
-| 설치·업데이트 | `scripts/build_windows_bundle.sh`(NSIS currentUser, python-build-standalone + wheel + `tractus-rec.exe`)와 CI 설치 스모크 `windows-bundle.yml` (2.9) | 실기기 설치·SmartScreen·Smart App Control 확인, 자동 업데이트는 다음 판 (W5) | CI 설치 스모크, 실기기 미확인 |
+| 설치·업데이트 | `scripts/build_windows_bundle.sh`(NSIS currentUser, python-build-standalone + wheel + `tractus-rec.exe` + 직접 빌드한 LGPL `ffmpeg.exe`)와 CI 설치 스모크 `windows-bundle.yml` (2.9) | 실기기 설치·SmartScreen·Smart App Control 확인, 자동 업데이트는 다음 판 (W5) | CI 설치 스모크, 실기기 미확인 |
 
 PR 번호는 이 문서를 쓸 때의 것이다. 합쳐졌는지는 `git log --oneline -- recorder/win src/tractus/platform_compat.py`로 본다.
 
@@ -87,7 +87,7 @@ PR 번호는 이 문서를 쓸 때의 것이다. 합쳐졌는지는 `git log --o
 | `windows-recorder.yml` | `recorder/win` 빌드·시험·장치 없는 스모크 | `recorder/win/**` PR, 매주, 수동 |
 | `windows-core.yml` | 코어 pytest (모델 없는 것) | `src/tractus/**` 등 PR, 매주, 수동 |
 | `windows-app.yml` | `app/src-tauri` cargo check·test | `app/src-tauri/**` PR, 매주, 수동 |
-| `windows-bundle.yml` | 설치본 만들기 → `/S` 설치 → 설치된 런타임으로 `doctor --json`·한글 제목 메모·`notes list`·`record --fake`·앱 20초 → 서명 없는 파일 수·가장 긴 경로·크기 요약 → `/S` 제거 뒤 앱 데이터 유지 확인 (2.9) | `windows/bundle-*` 브랜치 push, 번들 관련 경로 PR, 수동 |
+| `windows-bundle.yml` | (ubuntu) `build_ffmpeg_windows.sh`로 LGPL `ffmpeg.exe`(스크립트 해시로 캐시)와 시험용 음성 견본 9개 → (windows) 설치본 만들기(`--ffmpeg`) → `/S` 설치 → 설치된 런타임으로 `doctor --json`(ffmpeg를 `bin\ffmpeg.exe`로 찾음)·한글 제목 메모·`notes list` → 설치된 ffmpeg로 음성 형식 9개 `audio.decode`·두 트랙 amix·`encode_opus`, 동영상 디코더 0개·라이선스 파일 → `record --fake`·앱 20초 → 서명 없는 파일 수·가장 긴 경로·크기 요약 → `/S` 제거 뒤 앱 데이터 유지 확인 (2.9) | `windows/bundle-*` 브랜치 push, 번들 관련 경로 PR, 수동 |
 | `windows-asr-bench.yml` | int8 변환 + Silero ONNX를 FLEURS로 측정: Mac과 CER 대조, RTF·최대 메모리·스레드 2·4·사전 50개 최악 경우 (지표만, [설계 8.4절](../design/asr-onnx.md#84-어디서-재나)) | `bench/` 측정 코드 PR, 수동 |
 
 macOS CI(`ci.yml`)는 그대로다. Windows CI가 실패해도 macOS 릴리스는 막지 않는다.
@@ -130,7 +130,15 @@ macOS CI(`ci.yml`)는 그대로다. Windows CI가 실패해도 macOS 릴리스�
 - **만들기:** Windows(Git Bash)에서 `scripts/build_windows_bundle.sh [--out D] [--ffmpeg <폴더>]` → `dist/windows/Tractus_<버전>_x64-setup.exe`. 순서는 macOS `build_app_bundle.sh`와 같다: python-build-standalone `cpython-3.12.16+20261110` x86_64-pc-windows-msvc install_only(sha256 고정) → tkinter·테스트·pip 줄이기 → `uv export --frozen` wheel만(`--require-hashes`, `sys_platform` 표지는 번들 파이썬 기준) (win32 표지가 붙은 `onnxruntime==1.32.0`·`flatbuffers`도 여기서 들어간다, v3.151) → tractus wheel → `bundle_slim.py`(macOS와 같은 목록) → 표준 라이브러리·site-packages 전체 바이트코드(unchecked-hash) → 번들 파이썬으로 `tractus.cli`·`asr_onnx`·`onnxruntime` 불러오기 → `recorder/win` `tractus-rec.exe` → 경로 길이 → `pnpm tauri build --bundles nsis --config <파일>`. `bundle.resources`와 `installMode: currentUser`는 `--config`로만 합치고 `tauri.conf.json`에 고정하지 않는다. 서명·업데이트 아티팩트는 없다.
 - **설치 폴더:** 기본 `%LOCALAPPDATA%\Tractus\`에 앱 실행 파일, `runtime\`(python.exe와 `Lib\site-packages`), `bin\tractus-rec.exe`, `uninstall.exe`. 앱은 코어를 `runtime\python.exe -I -B -u -X utf8 -m tractus.cli`로 띄운다(`paths.rs` `core_args`): pip 콘솔 스크립트 `tractus.exe`는 만든 곳의 파이썬 절대 경로를 품어 설치본에서는 쓸 수 없다. `-B`라 설치 폴더에 `__pycache__`를 쓰지 않는다. 코어 `paths.tool_bin`은 `sys.executable`이 `runtime\` 바로 아래면 `..\bin\`에서 녹음 프로그램을 찾는다. 설치본은 업데이트를 확인하지 않는다(`update_available`이 macOS 번들에서만 참, 2.5의 22번). 설정의 업데이트 절에는 Windows 안내 한 줄만 보인다.
 - **제거:** `uninstall.exe`(또는 설정 › 앱)는 설치 폴더만 지운다. 앱 설정·키(`%APPDATA%\dev.tractus.app`)와 모델(`%LOCALAPPDATA%\dev.tractus.app\models`, 약 4GB)과 노트(`~\Tractus`)는 남는다(CI가 `/S` 제거 뒤 표시 파일로 확인). **주의:** Tauri 기본 제거 창의 `앱 데이터 삭제` 확인란을 사용자가 켜면 `%APPDATA%`·`%LOCALAPPDATA%`의 `dev.tractus.app`(모델·키·설정)을 지운다. 노트는 이 경우에도 남는다. 확인란을 없애려면 NSIS 템플릿을 따로 둬야 해서 미리보기에서는 그대로 둔다.
-- **ffmpeg:** 넣지 않는다(LGPL 빌드를 넣을지는 소유자 결정 대기). `--ffmpeg <폴더>`는 `bin\`에 복사만 하고, 코어는 아직 `PATH`의 ffmpeg만 찾는다. 넣기로 정하면 앱이 하위 프로세스 `PATH` 앞에 `<설치 폴더>\bin`을 붙이고 NOTICE·`check_licenses`를 함께 본다.
+- **ffmpeg (2026-11-30 소유자 결정, v3.157):** 설치본에 **직접 빌드한 최소 LGPL ffmpeg**를 넣는다(미리 만든 BtbN LGPL 빌드는 외부 라이브러리 60여 개의 소스까지 보관해야 해서 고르지 않았다). 따로 실행하는 ffmpeg(LGPL) 하나만 copyleft 금지 규칙의 예외다.
+  - **빌드:** `scripts/build_ffmpeg_windows.sh [--out D]`(Linux, mingw-w64 `x86_64-w64-mingw32-gcc-win32`·nasm) → `dist/ffmpeg-windows/`의 `ffmpeg.exe`(정적 x86_64 하나), `licenses/`(LGPL-2.1 전문, FFmpeg `LICENSE.md`, libopus `COPYING`, `BUILD.txt`: 판·sha256·exe에 박힌 configure 줄), `source/`(같은 판 `ffmpeg-9.1.tar.xz`·`opus-1.6.1.tar.gz`와 빌드 스크립트). FFmpeg 9.1(서명 확인)·libopus 1.6.1(xiph SHA256SUMS)은 판과 sha256을 스크립트에 고정했다. 판을 올릴 때는 두 줄을 바꾸고 CI가 다시 빌드한다(캐시 키가 스크립트 해시).
+  - **LGPL만:** `--enable-gpl`·`--enable-nonfree`·`--enable-version3`를 쓰지 않고, 만든 exe의 configure 문자열에 셋 중 하나가 있거나 `LGPL version 2.1 or later`가 없으면 스크립트가 실패한다(Linux에서 exe를 실행하지 않고 바이트로 검사). 설치본 스크립트도 넣기 전에 같은 검사를 한다.
+  - **구성:** 음성 형식은 손으로 고르지 않는다. 디코더는 `libavcodec/allcodecs.c`의 audio·PCM·DPCM·ADPCM 절 전부(외부 라이브러리 절 제외. 절에 잘못 놓인 이미지 디코더 `hdr`은 `codec_desc.c`의 종류로 뺀다. 9.1에서 214개를 켜고, configure가 `--enable-gpl`에서만 켜는 `lgpl_gpl` 표지 9개(ADPCM 8개·`ahx`)가 빠져 205개가 들어간다), 디먹서 전부(네트워크가 필요한 것은 configure가 뺀다), 파서는 음성 코덱 ID를 하나라도 다루는 것 전부(24개)를 소스에서 뽑는다. 나머지는 코어가 쓰는 인수(`audio.py`: `-vn -ac 1 -ar 16000 -f f32le`, 두 트랙이면 `amix`, 보관은 `libopus` `.ogg`)만큼이다: 먹서 `pcm_f32le`(`-f f32le`)·`ogg`, 인코더 `pcm_f32le`·`libopus`, 필터 `amix`·`aresample`·`aformat`·`anull`·`atrim`, 프로토콜 `file`·`pipe`. 동영상 디코더·인코더, avdevice, swscale, 네트워크, ffplay·ffprobe(코어가 쓰지 않는다)는 없다. 그래서 mp4·mov는 소리만 읽고, 동영상 트랙은 디코딩하지 않는다.
+  - **찾기:** 코어 `audio.ffmpeg_bin()`이 `sys.executable`이 `<설치 폴더>\runtime\` 바로 아래면 `<설치 폴더>\bin\ffmpeg.exe`를 `PATH`보다 먼저 쓴다(`paths.tool_bin`과 같은 판정). `require_ffmpeg`·`_run`·`doctor`가 이 함수 하나를 쓴다. macOS·저장소 실행은 예전처럼 `PATH`(Homebrew)다. 앱(Rust)은 바꾸지 않았다.
+  - **설치 폴더:** `bin\ffmpeg.exe`, `licenses\ffmpeg\`(위 `licenses/`). 사용자가 `bin\ffmpeg.exe`를 바꿔 끼울 수 있다(해시 검사 없음).
+  - **남은 의무(릴리스 단계):** 설치본을 올리는 GitHub 릴리스에 `source/`의 세 파일(소스 tarball 둘 + 빌드 스크립트)을 함께 올린다(LGPL 2.1 §6). CI artifact `ffmpeg-windows`(30일)에 같은 파일이 있다. 다운로드 안내에 "This software uses code of FFmpeg licensed under the LGPLv2.1"과 소스 링크를 적는 것(FFmpeg legal 9번 권고)도 릴리스 때 한다.
+  - **CI 결과 (run 46371160535, 커밋 c48483a, 2026-11-30):** ubuntu 빌드 143초(캐시가 맞으면 건너뜀), `ffmpeg.exe` 7.6MB, 시스템 DLL(kernel32·msvcrt·shell32·bcrypt)만 부른다. 설치된 ffmpeg의 디코더는 음성 205개·동영상 0개. 견본 9개(m4a·mp3·wav·flac·ogg vorbis·opus·webm·H.264+AAC mp4·wma)를 `audio.decode`로 모두 3초로 읽고, 두 트랙 amix와 `encode_opus`(.ogg)도 통과했다. `doctor`는 ffmpeg를 `bin\ffmpeg.exe`(9.1)로 찾는다. 설치본 101.1MB → 104.4MB, 설치 폴더 483.8MB → 491.6MB(파일 14,460개), 서명 안 된 파일 241 / 248.
+  - **안내 문구:** 저장소 실행에서 ffmpeg가 없을 때의 `winget install Gyan.FFmpeg`는 그대로 둔다. 설치본에는 ffmpeg가 들어 있어 이 문구는 개발 실행에서만 보이고, 사용자가 스스로 설치하는 빌드는 우리 배포 의무와 상관없다. LGPL 패키지(`BtbN.FFmpeg.LGPL.9.0`)로 바꾸려면 판 번호가 든 패키지 이름을 `audio.py`·`models_registry.py`·`i18n.rs`·WORDS.md §8·영어 문구·시험에 함께 넣고 판마다 고쳐야 해서 하지 않았다.
 - **CI 결과 (run 45962753053, 커밋 e407005, 2026-11-27, `windows-latest`):** 빌드 424초, 설치본 101.1MB, 설치 폴더 483.8MB·파일 14,455개. 서명 안 된 `.exe`·`.dll`·`.pyd` **240 / 247**(`.pyd` 210, `.dll` 22, `.exe` 8: 앱·`tractus-rec.exe`·`python.exe`·`python312.dll`·휠의 확장 모듈 전부). 가장 긴 경로는 러너에서 194자, 사용자 이름 20자를 가정하면 203자(`onnxruntime\tools\ort_format_model\…\__pycache__\…pyc`)이고 260자 이상은 0개. 설치된 런타임으로 `doctor --json`(녹음 프로그램을 `bin\tractus-rec.exe`로 찾음, `system.problems` 없음, ffmpeg 없음), 한글 제목 메모 만들기·목록, `record --fake`(started…stopped, `mic.wav`·`system.wav`·`recording.json`), 앱 20초(앱이 띄운 번들 `python.exe` 하위 프로세스: 이 run에서는 로그로 봤고, 지금은 스모크가 없으면 실패시킨다), `/S` 제거(설치 폴더에 남은 파일 0개, `%APPDATA%`·`%LOCALAPPDATA%\dev.tractus.app` 표시 파일 그대로)가 모두 통과했다.
 
 ## 3. Windows 기기 준비
@@ -142,7 +150,7 @@ macOS CI(`ci.yml`)는 그대로다. Windows CI가 실패해도 macOS 릴리스�
 | Rust (MSVC) | `winget install Rustlang.Rustup` → `rustup default stable-x86_64-pc-windows-msvc` | `cargo --version` |
 | Node 22 + pnpm 11 | `winget install OpenJS.NodeJS.LTS` → `npm i -g pnpm@11` | `pnpm -v` |
 | uv (Python 3.12) | `winget install astral-sh.uv` | `uv --version` |
-| ffmpeg | `winget install Gyan.FFmpeg` | `ffmpeg -version` |
+| ffmpeg (저장소 실행만, 설치본에는 들어 있다) | `winget install Gyan.FFmpeg` | `ffmpeg -version` |
 | WebView2 | Windows 11은 기본 설치 | — |
 
 ```powershell
@@ -247,6 +255,7 @@ pnpm tauri dev
 | 변환 런타임 기준 | MLX 대비 CER +1.0 이내, 배치 RTF 0.5 이하 | 숫자는 W4 측정 뒤 다시 본다 |
 | Whisper 허용 | 저사양 마지막 수단으로만 | Phase 0 탈락 결정을 뒤집는 일이다 |
 | 배포 리듬 | Mac과 같은 버전 번호, 릴리스에 Windows 파일을 "미리보기"로 함께 | 업데이트 `latest.json`은 나중에 |
+| ffmpeg | **정함(2026-11-30):** 직접 빌드한 최소 LGPL `ffmpeg.exe`를 설치본에 넣는다(2.9) | 미리 만든 빌드는 외부 라이브러리 소스 보관 부담이 크다. 릴리스에 같은 판 소스를 함께 올린다 |
 
 ## 6. 작업 규칙
 

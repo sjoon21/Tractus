@@ -2,7 +2,8 @@
 # Windows 설치본(NSIS, 사용자별 설치) 만들기: 옮길 수 있는 파이썬 + tractus 코어와 의존성 + tractus-rec.exe 를 설치 폴더(runtime\·bin\)에 넣는다.
 # macOS 판 scripts/build_app_bundle.sh 와 같은 규칙: uv.lock 의 wheel 만(해시 검증), 쓰지 않는 하위 패키지 줄이기(bundle_slim.py),
 # 바이트코드 미리 만들기(unchecked-hash), bundle.resources 는 tauri.conf.json 에 고정하지 않고 --config 로 합친다.
-# Windows(Git Bash)에서 돈다 (.github/workflows/windows-bundle.yml). 서명 없음, 업데이트 아티팩트 없음, ffmpeg 은 기본으로 넣지 않는다.
+# Windows(Git Bash)에서 돈다 (.github/workflows/windows-bundle.yml). 서명 없음, 업데이트 아티팩트 없음.
+# ffmpeg 은 --ffmpeg 로 scripts/build_ffmpeg_windows.sh 결과(LGPL-2.1+ 최소 빌드)를 넣는다(CI 기본). 빼면 설치본에 ffmpeg 이 없다.
 # 코어는 runtime\python.exe -I -B -u -X utf8 -m tractus.cli 로 띄운다: pip 콘솔 스크립트 tractus.exe 는 만든 곳의 파이썬 절대 경로를 품어 옮기면 깨진다
 # (앱 app/src-tauri/src/paths.rs core_args, 코어 paths.tool_bin 이 이 배치를 안다). 설계: docs/windows/README.md W5.
 set -euo pipefail
@@ -25,7 +26,8 @@ usage() {
 
   --check           아무것도 만들지 않고 필요한 도구만 확인합니다
   --out <폴더>      결과를 둘 폴더 (기본: dist/windows). 결과: <폴더>/Tractus_<버전>_x64-setup.exe
-  --ffmpeg <폴더>   그 폴더의 ffmpeg.exe·ffprobe.exe·*.dll 을 bin\ 에 넣습니다 (기본: 넣지 않음. LGPL 빌드만, 소유자 결정 대기)
+  --ffmpeg <폴더>   scripts/build_ffmpeg_windows.sh 결과 폴더: ffmpeg.exe 를 bin\, licenses\ 를 licenses\ffmpeg\ 에 넣습니다
+                    (없으면 설치본에 ffmpeg 이 없어 사용자가 따로 설치해야 합니다)
   -h, --help
 USAGE
 }
@@ -53,7 +55,7 @@ for t in uv cargo pnpm node curl tar sha256sum cygpath; do
   if command -v "$t" >/dev/null 2>&1; then ok "$t"; else fail "$t 이(가) 없습니다 (docs/windows/README.md 3절)"; fi
 done
 grep -qx tractus.cli "$REPO/scripts/bundle_modules.txt" 2>/dev/null && ok "scripts/bundle_modules.txt" || fail "scripts/bundle_modules.txt 가 없거나 비었습니다"
-[ -z "$FFMPEG_DIR" ] || { [ -f "$FFMPEG_DIR/ffmpeg.exe" ] && ok "ffmpeg: $FFMPEG_DIR" || fail "$FFMPEG_DIR/ffmpeg.exe 가 없습니다"; }
+[ -z "$FFMPEG_DIR" ] || { [ -f "$FFMPEG_DIR/ffmpeg.exe" ] && [ -f "$FFMPEG_DIR/licenses/BUILD.txt" ] && ok "ffmpeg: $FFMPEG_DIR" || fail "$FFMPEG_DIR 에 ffmpeg.exe·licenses/BUILD.txt 가 없습니다 (scripts/build_ffmpeg_windows.sh 결과)"; }
 if [ "$FAILS" -gt 0 ]; then echo; echo "부족한 것이 $FAILS 개 있습니다."; exit 1; fi
 [ "$CHECK_ONLY" -eq 0 ] || { echo; echo "사전 조건이 갖춰졌습니다. 만들려면 --check 없이 실행하세요."; exit 0; }
 
@@ -115,10 +117,17 @@ step "6. 녹음 프로그램 tractus-rec.exe"
 # 저장소 빌드와 같은 recorder/win/target 을 쓴다 (CI 캐시, 같은 --release 결과라 덮어써도 된다)
 cargo build --release --locked --manifest-path "$REPO/recorder/win/Cargo.toml" 2>&1 | tail -2
 cp "$REPO/recorder/win/target/release/tractus-rec.exe" "$STAGE/bin/"
+RESOURCES=""
 if [ -n "$FFMPEG_DIR" ]; then
-  # shortcut: 코어는 PATH 의 ffmpeg 만 찾는다(audio.py). 넣기로 정하면 앱이 하위 프로세스 PATH 앞에 <설치 폴더>\bin 을 붙이고 NOTICE 에 적는다
-  cp "$FFMPEG_DIR"/ffmpeg.exe "$STAGE/bin/"
-  cp "$FFMPEG_DIR"/ffprobe.exe "$FFMPEG_DIR"/*.dll "$STAGE/bin/" 2>/dev/null || true
+  # 코어가 <설치 폴더>\bin\ffmpeg.exe 를 PATH 보다 먼저 찾는다(audio.ffmpeg_bin). LGPL-2.1+ 빌드만 넣는다: GPL·nonfree·v3 빌드면 멈춘다
+  for bad in --enable-gpl --enable-nonfree --enable-version3; do
+    if grep -aq -- "$bad" "$FFMPEG_DIR/ffmpeg.exe"; then echo "$FFMPEG_DIR/ffmpeg.exe 가 $bad 빌드입니다" >&2; exit 1; fi
+  done
+  cp "$FFMPEG_DIR/ffmpeg.exe" "$STAGE/bin/"
+  mkdir -p "$STAGE/licenses"; cp -R "$FFMPEG_DIR/licenses" "$STAGE/licenses/ffmpeg"
+  RESOURCES=", \"$(cygpath -m "$STAGE/licenses")\": \"licenses\""
+else
+  echo "  ! --ffmpeg 없이 만듭니다: 설치본에 ffmpeg 이 없습니다"
 fi
 ok "bin\\: $(ls "$STAGE/bin" | tr '\n' ' ')"
 
@@ -134,11 +143,11 @@ for n, p in paths[-5:][::-1]:
     print(f"    {n}  {p}")
 LEN
 
-step "8. tauri 릴리스 빌드 (NSIS, currentUser, 설치 폴더에 runtime\\·bin\\)"
+step "8. tauri 릴리스 빌드 (NSIS, currentUser, 설치 폴더에 runtime\\·bin\\·licenses\\)"
 # tauri.conf.json 에 고정하지 않는다: 저장소 빌드(install.sh)와 macOS 번들이 그대로이게. JSON 은 파일로 넘긴다(pnpm.cmd 가 따옴표를 바꾸지 않게)
 CONF="$STAGE/tauri.windows.json"
 cat > "$CONF" <<JSON
-{"bundle": {"resources": {"$(cygpath -m "$STAGE/runtime")": "runtime", "$(cygpath -m "$STAGE/bin")": "bin"},
+{"bundle": {"resources": {"$(cygpath -m "$STAGE/runtime")": "runtime", "$(cygpath -m "$STAGE/bin")": "bin"$RESOURCES},
             "windows": {"nsis": {"installMode": "currentUser"}}}}
 JSON
 cd "$REPO/app"

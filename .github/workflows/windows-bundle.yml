@@ -1,6 +1,8 @@
 # Windows 설치본 스모크 (docs/windows/README.md W5, 계획 24·25번): scripts/build_windows_bundle.sh 로 NSIS 설치본을 만들고,
 # 러너에 /S 로 설치해 설치된 런타임으로 코어·녹음 프로그램·앱이 도는지, 제거가 앱 데이터(모델·키)를 남기는지 본다.
 # 서명 안 된 .exe·.dll·.pyd 수, 가장 긴 경로, 설치본 크기를 잡 요약에 남긴다. 모델 받기·변환 스모크는 넣지 않는다(측정 워크플로가 따로 있다).
+# ffmpeg.exe 는 ubuntu 에서 직접 빌드한 LGPL-2.1+ 최소 빌드다(scripts/build_ffmpeg_windows.sh, 스크립트 해시로 캐시). 설치된 ffmpeg.exe 로
+# 여러 음성 형식을 코어 함수(audio.decode·encode_opus) 그대로 읽어 본다. 견본은 러너의 시스템 ffmpeg 로 만들며 설치본에 들어가지 않는다.
 # 필수 검사가 아니다: macOS 합치기·릴리스를 막지 않는다. 설치해서 돌려 보는 방식은 Yogurt(MIT) .github/workflows/preview.yml "Install it"을 참고했다(코드는 옮기지 않음).
 name: Windows bundle
 
@@ -11,6 +13,7 @@ on:
   pull_request:
     paths:
       - "scripts/build_windows_bundle.sh"
+      - "scripts/build_ffmpeg_windows.sh"
       - "scripts/bundle_slim.py"
       - "scripts/bundle_modules.txt"
       - "app/src-tauri/src/paths.rs"
@@ -30,8 +33,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ffmpeg:
+    name: ffmpeg.exe 만들기 (LGPL, ubuntu mingw-w64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: dist/ffmpeg-windows
+          key: ffmpeg-windows-${{ hashFiles('scripts/build_ffmpeg_windows.sh') }}  # 판·sha256·configure 가 모두 이 스크립트에 있다
+      - name: 빌드 (캐시가 없을 때만)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64-win32 binutils-mingw-w64-x86-64 nasm
+          scripts/build_ffmpeg_windows.sh
+      - name: 크기 · configure
+        run: |
+          ls -la dist/ffmpeg-windows dist/ffmpeg-windows/source
+          { echo "## ffmpeg.exe (LGPL-2.1+)"; echo; echo "- 크기: $(du -k dist/ffmpeg-windows/ffmpeg.exe | awk '{printf "%.1f MB", $1/1024}') (캐시: ${{ steps.cache.outputs.cache-hit == 'true' }})"; echo; echo '```'; tail -1 dist/ffmpeg-windows/licenses/BUILD.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-windows  # ffmpeg.exe, licenses/, source/(같은 판 소스 tarball 둘 + 빌드 스크립트)
+          path: dist/ffmpeg-windows
+          retention-days: 30
+      - name: 형식 견본 만들기 (시험용, 러너의 시스템 ffmpeg)
+        run: |
+          sudo apt-get update -qq  # 캐시가 맞으면 빌드 단계(apt-get update)를 건너뛴다
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir samples && cd samples
+          tone() { ffmpeg -nostdin -v error -f lavfi -i "sine=frequency=440:duration=3" "$@"; }
+          tone -c:a aac s-aac.m4a
+          tone -c:a libmp3lame s-mp3.mp3
+          tone s-pcm.wav
+          tone s-flac.flac
+          tone -c:a libvorbis s-vorbis.ogg
+          tone -c:a libopus s-opus.opus
+          tone -c:a libopus s-opus.webm
+          tone -c:a wmav2 s-wma.wma
+          ffmpeg -nostdin -v error -f lavfi -i "testsrc=duration=3:size=320x240:rate=25" -f lavfi -i "sine=frequency=440:duration=3" \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest s-h264-aac.mp4
+          ls -la
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-samples
+          path: samples
+          retention-days: 7
+
   bundle:
     name: 설치본 만들기 · 설치 스모크 (windows-latest)
+    needs: ffmpeg
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -63,8 +116,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: app
 
+      - uses: actions/download-artifact@v7
+        with:
+          name: ffmpeg-windows
+          path: dist/ffmpeg-windows
+      - uses: actions/download-artifact@v7
+        with:
+          name: ffmpeg-samples
+          path: ${{ runner.temp }}/samples
+
       - name: 설치본 만들기
-        run: scripts/build_windows_bundle.sh 2>&1 | tee build.txt
+        run: scripts/build_windows_bundle.sh --ffmpeg dist/ffmpeg-windows 2>&1 | tee build.txt
 
       - uses: actions/upload-artifact@v7
         with:
@@ -95,11 +157,46 @@ jobs:
           rec = d["tools"]["recorder"]
           print("system", d["system"]); print("recorder", rec); print("ffmpeg", d["tools"]["ffmpeg"])
           assert rec["found"] and rec["path"].replace("\\", "/").endswith("bin/tractus-rec.exe"), "doctor가 설치본의 tractus-rec.exe를 찾는다"
+          ff = d["tools"]["ffmpeg"]
+          assert ff["found"] and ff["path"].replace("\\", "/").endswith("Tractus/bin/ffmpeg.exe") and ff["version"] == "9.1", "doctor가 설치본의 ffmpeg.exe를 찾는다"
           open(os.environ["GITHUB_ENV"], "a").write(f"DOCTOR_PROBLEMS={json.dumps(d['system'].get('problems'), ensure_ascii=False)}\n")
           PY
           core note new --title "한글 제목 노트" | tee new.json
           core notes list --json | tee list.json
           python -c "import json; ids=[n.get('title') for n in json.load(open('list.json', encoding='utf-8'))['notes']]; print(ids); assert '한글 제목 노트' in ids"
+
+      - name: 설치된 ffmpeg.exe — 음성 형식 · Opus 보관 · 동영상 디코더 없음 · 라이선스
+        run: |
+          set -o pipefail
+          ff="$INST/bin/ffmpeg.exe"
+          ls -la "$ff" "$INST/licenses/ffmpeg"
+          for f in COPYING.LGPLv2.1 FFmpeg-LICENSE.md libopus-COPYING.txt BUILD.txt; do test -s "$INST/licenses/ffmpeg/$f" || { echo "licenses/ffmpeg/$f 가 없다"; exit 1; }; done
+          "$ff" -hide_banner -decoders > decoders.txt
+          video=$(sed '1,/------/d' decoders.txt | awk '$1 ~ /^V/' | wc -l); audio=$(sed '1,/------/d' decoders.txt | awk '$1 ~ /^A/' | wc -l)
+          echo "디코더: 음성 $audio개, 동영상 $video개"
+          if [ "$video" -ne 0 ] || [ "$audio" -lt 100 ]; then echo "동영상 디코더가 있거나 음성 디코더가 적다"; exit 1; fi
+          if "$ff" -hide_banner -buildconf | grep -E -- '--enable-(gpl|nonfree|version3)'; then echo "LGPL-2.1+ 빌드가 아니다"; exit 1; fi
+          echo "FFMPEG_DECODERS=$audio" >> "$GITHUB_ENV"
+          # 코어 함수 그대로(audio.decode: -vn -ac 1 -ar 16000 -f f32le, 두 트랙이면 amix / encode_opus: libopus 32k .ogg)
+          "$INST/runtime/python.exe" -I -B -X utf8 - "$RUNNER_TEMP/samples" "$RUNNER_TEMP" <<'PY'
+          import sys
+          from pathlib import Path
+          from tractus import audio
+          samples, tmp = Path(sys.argv[1]), Path(sys.argv[2])
+          assert audio.ffmpeg_bin().replace("\\", "/").endswith("Tractus/bin/ffmpeg.exe"), audio.ffmpeg_bin()
+          files = sorted(samples.iterdir())
+          assert len(files) == 9, files
+          for f in files:
+              n = len(audio.decode(f))
+              print(f"{f.name}: {n / audio.SR:.2f}s")
+              assert 2.5 * audio.SR < n < 3.5 * audio.SR, (f.name, n)
+          n = len(audio.decode([samples / "s-pcm.wav", samples / "s-aac.m4a"]))  # 녹음 트랙 둘 섞기(amix)
+          assert 2.5 * audio.SR < n < 3.5 * audio.SR, n
+          out = tmp / "audio.ogg"
+          audio.encode_opus([samples / "s-pcm.wav", samples / "s-h264-aac.mp4"], out)
+          assert out.stat().st_size > 1000 and 2.5 * audio.SR < len(audio.decode(out)) < 3.5 * audio.SR
+          print("ok: 9 형식 + amix + Opus .ogg")
+          PY
 
       - name: 설치된 tractus-rec.exe record --fake
         run: |
@@ -140,6 +237,7 @@ jobs:
           $longest = $files | Sort-Object { $_.FullName.Length } -Descending | Select-Object -First 1
           $over = ($files | Where-Object { $_.FullName.Length -ge 260 }).Count
           $setupMB = [math]::Round((Get-Item $env:SETUP).Length / 1MB, 1)
+          $ffMB = [math]::Round((Get-Item "$env:INST\bin\ffmpeg.exe").Length / 1MB, 1)
           $instMB = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
           $byExt = $unsigned | Group-Object Extension | ForEach-Object { "$($_.Name) $($_.Count)" }
           $len = (Select-String -Path build.txt -Pattern '가장 긴 경로' | Select-Object -Last 1).Line
@@ -150,6 +248,7 @@ jobs:
             "| --- | --- |",
             "| 설치본 크기 | $setupMB MB |",
             "| 설치 폴더 | $instMB MB, 파일 $($files.Count)개 |",
+            "| ffmpeg.exe (LGPL-2.1+) | $ffMB MB, 음성 디코더 $env:FFMPEG_DECODERS 개, 동영상 디코더 0개 |",
             "| 서명 안 된 .exe·.dll·.pyd | $($unsigned.Count) / $($bins.Count) ($($byExt -join ', ')) |",
             "| 가장 긴 경로 (러너) | $($longest.FullName.Length)자, 260자 이상 $over 개 |",
             "| 가장 긴 경로 (사용자 이름 20자 가정, 빌드 출력) | $($len.Trim()) |",
