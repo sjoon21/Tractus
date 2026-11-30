@@ -403,12 +403,12 @@ Starting with 0.6.0, Tractus ships a Windows installer as a **preview**. You ins
 ### What works and what's locked
 
 - **Works:** recording (mic and system audio) and importing files, transcription, memo notes, custom vocabulary, summaries, minutes, enhanced notes, Tact, Smart fix, keyword search and export.
-- **Locked:** speaker detection, word sync, voice profiles, live transcription, smart search, calendar, call detection and the Claude Code plugin. The app shows them as locked with the reason.
+- **Locked:** speaker detection, word sync, voice profiles, live transcription, smart search, calendar, call detection and the Claude Code plugin. Speaker detection, word sync, voice profiles, live transcription and smart search show as locked with the reason; calendar and call detection don't appear on Windows, and the plugin isn't available there.
 
 ### Requirements and expectations
 
 - Windows 11 x64. Windows 10 (2004 or later) may work but is barely tested. Arm Windows isn't supported.
-- 16 GB of memory recommended. Transcription runs on the CPU, uses 7–9 GB of memory and all CPU cores. With less than 16 GB, the app warns but doesn't block.
+- 16 GB of memory recommended. Transcription runs on the CPU, uses 7–9 GB of memory and all CPU cores. Between 8 and 16 GB the app only warns; below 8 GB the checkup reports that the minimum isn't met.
 - Transcribing a one-hour recording can take close to an hour (less on a fast CPU). Transcription doesn't start while you're recording; it continues after the recording ends.
 - At least 6 GB of free disk space (about 0.5 GB for the app, 4.4 GB for models, plus your notes).
 

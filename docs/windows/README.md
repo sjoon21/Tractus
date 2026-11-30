@@ -148,7 +148,8 @@ macOS CI(`ci.yml`)는 그대로다. Windows CI가 실패해도 macOS 릴리스�
 ```bash
 V=$(python3 -c 'import json;print(json.load(open("app/src-tauri/tauri.conf.json"))["version"])')
 gh workflow run windows-bundle.yml --ref main          # 버전 PR을 합친 뒤. 끝날 때까지 약 15분
-RUN=$(gh run list --workflow windows-bundle.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId')
+sleep 10  # 방금 띄운 실행이 목록에 나올 때까지
+RUN=$(gh run list --workflow windows-bundle.yml --branch main --event workflow_dispatch --commit "$(git rev-parse origin/main)" --limit 1 --json databaseId -q '.[0].databaseId')
 gh run watch "$RUN" --exit-status                      # 설치 스모크까지 초록이어야 붙인다
 OUT=dist/release/$V/windows; mkdir -p "$OUT"
 gh run download "$RUN" -n tractus-windows-setup -D "$OUT"   # Tractus_<버전>_x64-setup.exe (artifact 7일 보관)
