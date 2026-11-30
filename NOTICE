@@ -122,7 +122,7 @@ channels; `tractus transcribe --diarizer fluid` runs it always.
    The legacy files in the same repository (pyannote_segmentation,
    wespeaker*) are outside this license scope and are not downloaded.
 
-10. AI service logos (OpenAI, Claude, Gemini, Upstage) in the app's AI service picker
+10. AI provider logos (OpenAI, Claude, Gemini, Upstage) in the app's AI provider picker
    https://github.com/lobehub/lobe-icons (@lobehub/icons-static-svg 1.70.0)
    File used: app/src/components/ui/provider-logo.tsx (paths copied from
    icons/openai.svg, claude-color.svg, gemini-color.svg, upstage-color.svg)
