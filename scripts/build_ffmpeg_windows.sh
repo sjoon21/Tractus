@@ -57,14 +57,17 @@ import pathlib, re, sys
 src = pathlib.Path(sys.argv[1])
 allc = (src / "allcodecs.c").read_text()
 # audio·PCM·DPCM·ADPCM 절. 그 뒤 subtitles·external libraries·하드웨어 절은 빠진다
-dec = sorted(set(re.findall(r"ff_(\w+)_decoder;", allc[allc.index("/* audio codecs */"):allc.index("/* subtitles */")])))
-types = dict(re.findall(r"\.id\s*=\s*(AV_CODEC_ID_\w+),\s*\.type\s*=\s*(AVMEDIA_TYPE_\w+)", (src / "codec_desc.c").read_text()))
+desc = re.findall(r"\.id\s*=\s*(AV_CODEC_ID_\w+),\s*\.type\s*=\s*(AVMEDIA_TYPE_\w+),\s*\.name\s*=\s*\"(\w+)\"", (src / "codec_desc.c").read_text())
+types = {i: t for i, t, _ in desc}
+video = {n for _, t, n in desc if t != "AVMEDIA_TYPE_AUDIO"}
+# 절에 잘못 놓인 것(9.1: 이미지 디코더 hdr)은 codec_desc.c 의 같은 이름이 동영상이라 뺀다
+dec = sorted(set(re.findall(r"ff_(\w+)_decoder;", allc[allc.index("/* audio codecs */"):allc.index("/* subtitles */")])) - video)
 par = sorted({name for f in src.rglob("*.c")
               for name, ids in re.findall(r"FFCodecParser\s+ff_(\w+)_parser\s*=\s*\{.*?PARSER_CODEC_LIST\(([^)]*)\)", f.read_text(errors="replace"), re.S)
               if any(types.get(i.strip()) == "AVMEDIA_TYPE_AUDIO" for i in ids.split(","))})
 # 소스 구조가 바뀌어 목록이 비거나 동영상이 섞이면 멈춘다
 assert {"aac", "mp3float", "opus", "vorbis", "flac", "wmav2", "alac", "amrnb", "pcm_s16le", "adpcm_ms"} <= set(dec), dec
-assert not {"h264", "hevc", "mpeg4", "vp9", "av1", "mjpeg"} & set(dec), dec
+assert not {"h264", "hevc", "mpeg4", "vp9", "av1", "mjpeg", "hdr"} & set(dec), dec
 assert {"aac", "mpegaudio", "opus", "vorbis", "flac", "ac3"} <= set(par) and not {"h264", "hevc", "vp9"} & set(par), par
 print(",".join(dec)); print(",".join(par))
 PY
