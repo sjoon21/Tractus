@@ -211,7 +211,7 @@ function Gallery() {
           <Dock label="도구 막대">
             <DockGroup>
               <div role="tablist" className="flex gap-0.5">
-                {["요약", "회의록", "AI 질문", "메모"].map((k) => (
+                {["요약", "회의록", "택트", "메모"].map((k) => (
                   <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="h-7 whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-selected:bg-accent aria-selected:text-foreground">
                     {k}
                   </button>

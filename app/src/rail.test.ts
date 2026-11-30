@@ -29,8 +29,8 @@ describe("right panel tabs", () => {
     expect(railKey(t, "summary", "End")).toBe("ask");
   });
   test("the panel name lists the tabs it has", () => {
-    expect(railLabel(true)).toBe("요약과 AI 질문");
-    expect(railLabel(false)).toBe("요약, 회의록, AI 질문, 메모");
+    expect(railLabel(true)).toBe("요약과 택트");
+    expect(railLabel(false)).toBe("요약, 회의록, 택트, 메모");
   });
 });
 

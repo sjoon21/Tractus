@@ -210,7 +210,7 @@ export function AskPanel({ scope, onCite, inputRef, notes, memoIds, folders = []
             maxLength={2000}
             value={draft}
             placeholder={meetingId ? t("예: 예산은 얼마로 정했나요?") : t("예: 지난주 노트들에서 정한 출시일은?")}
-            aria-label={meetingId ? t("이 노트에 대해 AI에게 질문") : t("AI 어시스턴트에게 질문")}
+            aria-label={meetingId ? t("이 노트에 대해 택트에게 질문") : t("택트에게 질문")}
             aria-description={t("Enter 보내기, Shift+Enter 줄바꿈")}
             onChange={(e) => setDraft(e.target.value)}
             onCompositionStart={() => (composing.current = true)}

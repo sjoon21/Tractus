@@ -55,7 +55,7 @@ export default {
   "저장하는 중…": "Saving…",
   "오른쪽 패널": "Side panel",
   "저장이 끝난 뒤에 완성할 수 있습니다": "You can enhance once saving finishes",
-  "내가 적는 메모입니다. 요약과 AI 질문에 대화 내용과 함께 쓰입니다.": "Your own memo. Summaries and Ask AI use it along with the transcript.",
+  "내가 적는 메모입니다. 요약과 택트에게 한 질문에 대화 내용과 함께 쓰입니다.": "Your own memo. Summaries and questions to Tact use it along with the transcript.",
   "Enter로 대화 내용 수정": "Press Enter to edit the line",
   "수정 전: {text}": "Before editing: {text}",
   수정됨: "Edited",

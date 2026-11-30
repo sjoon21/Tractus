@@ -118,7 +118,7 @@ export default {
     "macOS asks once, the first time a video or hybrid recording captures other people’s audio. If you denied it, turn it on in System Settings > Privacy & Security > Screen & System Audio Recording.",
   "API 키": "API key",
   "API 키가 등록되어 있습니다": "An API key is added",
-  "키가 없으면 요약과 AI 질문을 쓸 수 없습니다. 텍스트 변환과 검색은 키 없이 됩니다.": "Without a key, summaries and Ask AI aren’t available. Transcription and search work without one.",
+  "키가 없으면 요약과 택트를 쓸 수 없습니다. 텍스트 변환과 검색은 키 없이 됩니다.": "Without a key, summaries and Tact aren’t available. Transcription and search work without one.",
   도구: "Tools",
   "저장 위치": "Storage",
   "AI 요약·질문": "AI summaries and questions",

@@ -139,8 +139,8 @@ export default {
   "변환 대기 중인 녹음 {n}개": ["{n} recording waiting to transcribe", "{n} recordings waiting to transcribe"],
 
   // rail.ts
-  "요약과 AI 질문": "Summary and Ask AI",
-  "요약, 회의록, AI 질문, 메모": "Summary, minutes, Ask AI, and memo", // words-ok: 회의록은 문서 이름
+  "요약과 택트": "Summary and Tact",
+  "요약, 회의록, 택트, 메모": "Summary, minutes, Tact, memo", // words-ok: 회의록은 문서 이름
 
   // menu.ts·NewNoteMenu.tsx
   글쓰기: "Write",
@@ -211,7 +211,7 @@ export default {
   "녹음 방식": "Recording mode",
   "녹음 방식: {mode}": "Recording mode: {mode}",
   "노트 검색": "Search notes",
-  "AI 어시스턴트 (⌘J)": "AI assistant (⌘J)",
+  "택트 (⌘J)": "Tact (⌘J)",
   "{exts} — 창에 끌어 놓아도 됩니다": "{exts} — or drag files onto the window",
   "가져오기 진행": "Import progress",
   "대기 중": "Waiting",

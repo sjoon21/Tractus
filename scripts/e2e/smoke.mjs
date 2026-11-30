@@ -10,8 +10,8 @@ const BASE = process.env.PREVIEW_URL ?? "http://localhost:1420/preview.html";
 mkdirSync(OUT, { recursive: true });
 
 const L = {
-  ko: { note: "3분기 예산 계획 회의", memo: "하늘상사 인터뷰 메모", tabs: ["요약", "회의록", "AI 질문", "메모"], record: "녹음", stop: "녹음 종료", settings: "설정", checkup: "시작 점검", find: "노트 검색", noteMenu: "3분기 예산 계획 회의 노트 메뉴", del: "삭제…", warn: "함께 삭제됩니다", cancel: "취소" },
-  en: { note: "Q3 budget planning", memo: "Skyline Trading interview notes", tabs: ["Summary", "Minutes", "Ask AI", "Memo"], record: "Record", stop: "Stop recording", settings: "Settings", checkup: "Setup check", find: "Search notes", noteMenu: "Q3 budget planning note menu", del: "Delete…", warn: "deleted with it", cancel: "Cancel" },
+  ko: { note: "3분기 예산 계획 회의", memo: "하늘상사 인터뷰 메모", tabs: ["요약", "회의록", "택트", "메모"], record: "녹음", stop: "녹음 종료", settings: "설정", checkup: "시작 점검", find: "노트 검색", noteMenu: "3분기 예산 계획 회의 노트 메뉴", del: "삭제…", warn: "함께 삭제됩니다", cancel: "취소" },
+  en: { note: "Q3 budget planning", memo: "Skyline Trading interview notes", tabs: ["Summary", "Minutes", "Tact", "Memo"], record: "Record", stop: "Stop recording", settings: "Settings", checkup: "Setup check", find: "Search notes", noteMenu: "Q3 budget planning note menu", del: "Delete…", warn: "deleted with it", cancel: "Cancel" },
 };
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });

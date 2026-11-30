@@ -238,7 +238,7 @@ function aiRows(keySaved: boolean | null): CheckupRow[] {
   return [
     keySaved
       ? { id: "key", label: t("API 키"), status: "ok", detail: t("API 키가 등록되어 있습니다") }
-      : { id: "key", label: t("API 키"), status: "warn", detail: t("키가 없으면 요약과 AI 질문을 쓸 수 없습니다. 텍스트 변환과 검색은 키 없이 됩니다."), fix: KEY_FIX },
+      : { id: "key", label: t("API 키"), status: "warn", detail: t("키가 없으면 요약과 택트를 쓸 수 없습니다. 텍스트 변환과 검색은 키 없이 됩니다."), fix: KEY_FIX },
   ];
 }
 

@@ -40,7 +40,7 @@ Speech recognition, speaker detection and search run on your Mac (Apple Silicon,
 - **Word sync** — the spoken word highlights during playback; click any word to jump there
 - **Enhanced notes** — write rough memos while recording, and Tractus fills in the details from the transcript
 - **Summaries** — meeting minutes, brief, to-dos, lecture, interview, ideas, or your own instructions
-- **Ask AI** — ask one note or all of your notes; answers cite the lines they're based on
+- **Tact** — ask one note or all of your notes; answers cite the lines they're based on
 - **Smart search** — word match plus similar-meaning search across every note (⌘K)
 - **Organize and export** — favorites, tags, folders; TXT, Markdown, SRT, VTT, CSV, DOCX, PDF, full backup (ZIP), and Send to Obsidian
 - **Calendar** — upcoming events from macOS Calendar appear on Home; record with the event title, and attendee names help recognition
@@ -65,9 +65,9 @@ Speech recognition, speaker detection and search run on your Mac (Apple Silicon,
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/ask-dark.png">
-        <img src="docs/images/en/ask-light.png" alt="Ask AI: answers cite the lines they come from">
+        <img src="docs/images/en/ask-light.png" alt="Tact: answers cite the lines they come from">
       </picture>
-      <p align="center"><b>Ask AI</b> — every answer cites the transcript</p>
+      <p align="center"><b>Tact</b> — every answer cites the transcript</p>
     </td>
   </tr>
   <tr>
@@ -97,7 +97,7 @@ Speech recognition, speaker detection and search run on your Mac (Apple Silicon,
    ```bash
    brew install ffmpeg
    ```
-3. Open the app. The **setup check** walks you through downloading the on-device models and (optionally) adding an AI service key for summaries and Ask AI.
+3. Open the app. The **setup check** walks you through downloading the on-device models and (optionally) adding an AI service key for summaries and Tact.
 
 > [!NOTE]
 > This build isn't signed or notarized by Apple yet. If macOS says the developer can't be verified, go to System Settings › Privacy & Security and click `Open Anyway`. Building from source and troubleshooting are covered in [Setup](docs/en/setup.md).
@@ -126,7 +126,7 @@ The plugin bundles the MCP tools (search, transcripts, summaries, to-dos), a mee
 | --- | --- |
 | Audio, speaker voice profiles | Stays on your Mac. Never uploaded. |
 | Notes, metadata, search data | Local files (`~/Tractus/meetings/`) and a local SQLite database |
-| Summaries and Ask AI | Only the needed text is sent to the AI service you choose (Upstage, OpenAI, Claude, Gemini, or any OpenAI-compatible API — including one running on your Mac) |
+| Summaries and questions to Tact | Only the needed text is sent to the AI service you choose (Upstage, OpenAI, Claude, Gemini, or any OpenAI-compatible API — including one running on your Mac) |
 
 Without any AI key you can still record, transcribe, detect speakers, search and export. Details: [How it works](docs/en/how-it-works.md).
 
@@ -144,7 +144,7 @@ Without any AI key you can still record, transcribe, detect speakers, search and
 
 <br>
 
-> Yes. Recording, transcription, speaker detection, word sync, search and export run on your Mac and work offline once the models are downloaded. Only summaries, minutes, enhanced notes and Ask AI need an AI service, and you can point those at a model running on your own Mac (any OpenAI-compatible server such as Ollama or LM Studio).
+> Yes. Recording, transcription, speaker detection, word sync, search and export run on your Mac and work offline once the models are downloaded. Only summaries, minutes, enhanced notes and Tact need an AI service, and you can point those at a model running on your own Mac (any OpenAI-compatible server such as Ollama or LM Studio).
 
 </details>
 
@@ -203,7 +203,7 @@ User guides are in English; the developer docs (CLI, models, benchmark, architec
 | Doc | What's in it |
 | --- | --- |
 | [Setup](docs/en/setup.md) | Installer, building from source, permissions, updates, troubleshooting |
-| [Usage](docs/en/usage.md) | Creating notes, speakers and editing, summaries and Ask AI, shortcuts |
+| [Usage](docs/en/usage.md) | Creating notes, speakers and editing, summaries and Tact, shortcuts |
 | [AI services and keys](docs/en/ai-services.md) | Configuring AI services, default models, smart search options |
 | [Models and licenses](docs/models.md) (Korean) | Model downloads, list and licenses, why these models |
 | [CLI](docs/cli.md) (Korean) | The `tractus` command line: transcribe, summarize, ask, search, export |
