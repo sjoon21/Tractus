@@ -267,6 +267,7 @@ export default {
   "스마트 교정": "Smart fix",
   "스마트 교정 중… {done}/{total}": "Smart fixing… {done}/{total}",
   "스마트 교정 중…": "Smart fixing…",
+  "다시 교정하면 지금 남은 제안은 새 제안으로 바뀝니다": "Running Smart fix again replaces the suggestions still waiting",
   "수락": "Accept",
   "거절": "Dismiss",
   "모두 수락": "Accept all",
@@ -310,6 +311,7 @@ export default {
   "요약 쓰는 중": "Summarizing",
   "회의록 쓰는 중": "Writing minutes", // words-ok: 회의록은 문서 이름
   "노트 완성 중": "Enhancing",
+  "택트 · {busy}": "Tact · {busy}",
   // 도크 자리 (NoteDock.tsx 손잡이)
   "도구 막대 옮기기": "Move toolbar",
   "도구 막대 자리": "Toolbar position",

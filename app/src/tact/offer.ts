@@ -21,6 +21,9 @@ export interface OfferInput {
 
 export const INTRO = t("안녕하세요, 택트예요. 이 노트에 대해 묻거나 요약을 맡겨 주세요.");
 
+/** 녹음 중 메모 개수: 북마크(kind "bookmark")는 세지 않는다 */
+export const recordingMemos = (marks: { kind: string }[]) => marks.filter((m) => m.kind === "memo").length;
+
 export const offerKey = (kind: OfferKind, noteId: string) => `tractus.hint.tact.${kind}.${noteId}`;
 
 export function tactOffer(i: OfferInput): { kind: OfferKind; text: string; action: string } | null {

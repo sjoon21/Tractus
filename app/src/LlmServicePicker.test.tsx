@@ -24,3 +24,10 @@ test("한 곳에서 고른 공급자를 다른 인스턴스도 따른다", async
   expect(polish.result.current.provider).toBe("gemini");
   expect(ask.result.current.provider).toBe("upstage"); // 질문은 따로 기억한다
 });
+
+test("환경이 공급자를 정하면 목록은 비어도 쓸 수 있다고 알린다", async () => {
+  api.llmSettings.mockResolvedValue({ registered: ["upstage"], default: "upstage", provider_fixed: true, profiles: {} });
+  const s = renderHook(() => useLlmServices("summary"));
+  await act(async () => {});
+  expect(s.result.current).toMatchObject({ registered: [], fixed: true, provider: null });
+});

@@ -49,7 +49,7 @@ export function NoteRail({
             </div>
           )}
           {askSeen && (
-            <div id="panel-ask" role="tabpanel" aria-labelledby="rail-title" className="rail-ask flex flex-1 flex-col" hidden={tabNow !== "ask"}>
+            <div id="panel-ask" role="region" aria-labelledby="rail-title" className="rail-ask flex flex-1 flex-col" hidden={tabNow !== "ask"}>
               <AskTab onCite={onCite} />
             </div>
           )}

@@ -54,7 +54,7 @@ import { useRail } from "./note/useRail";
 import { useTactShortcuts } from "./tact/useTact";
 import { pushRunning, tactActions, tactBusy, type TactJob } from "./tact/actions";
 import { effectiveDockPos, readDockPos, readTalk, writeDockPos, type DockPos } from "./tact/prefs";
-import { INTRO, offerKey, tactOffer } from "./tact/offer";
+import { INTRO, offerKey, recordingMemos, tactOffer } from "./tact/offer";
 import { useLlmServices } from "./LlmServicePicker";
 import { NotePlayer } from "@/components/note/NotePlayer";
 import { NoteDock } from "@/components/note/NoteDock";
@@ -262,17 +262,17 @@ export function MeetingView({
       justConverted: fresh,
       talk: readTalk(),
       recording,
-      hasProvider: llm.registered.length > 0,
+      hasProvider: llm.registered.length > 0 || llm.fixed,
       segments: detail.segments.length,
       speakers: speakerStats(detail.segments, detail.speakers ?? {}).length,
-      memos: detail.memos.length,
+      memos: recordingMemos(detail.memos),
       offered: (k) => isDismissed(offerKey(k, id)),
     });
     if (!o) return;
     talked.current = true;
     dismiss(offerKey(o.kind, id)); // 띄우는 순간 기록한다: 같은 노트에 같은 제안은 한 번
     setBubble(o);
-  }, [detail, llm.loaded, llm.registered.length, fresh, recording, id]);
+  }, [detail, llm.loaded, llm.registered.length, llm.fixed, fresh, recording, id]);
   const closeBubble = () => {
     if (bubble?.kind === "intro") markOnboard("tactIntro");
     setBubble(null);
@@ -389,7 +389,18 @@ export function MeetingView({
   const deleteWhy = convertBlock ?? (align.job.running || summaryRunning || enhanceRunning || minutesRunning || polish.running || attach?.lock ? t("작업이 끝난 뒤에 삭제할 수 있습니다") : null);
   const polishOff = recorded ? CONVERT_FIRST : editing || memoBusy ? t("저장이 끝난 뒤에 교정할 수 있습니다") : null;
   const hasSegments = segments.length > 0;
-  const tactMenu = tactActions({ memoNote, recorded, hasSegments, polishOff, minutesOff: makeBlockedReason({ recorded, hasSegments, busy: editing || memoBusy }, t("저장이 끝난 뒤에 만들 수 있습니다")) });
+  // 메뉴 줄의 잠금은 패널이 시작을 거절하는 조건과 같다 (SummaryTab blocked, MinutesTab·MemoTab disabled)
+  const saving = editing || memoBusy;
+  const tactMenu = tactActions({
+    memoNote,
+    recorded,
+    hasSegments,
+    polishOff,
+    polishAgain: (detail.polish?.length ?? 0) > 0,
+    summaryOff: saving || attach?.lock ? t("저장이 끝난 뒤에 요약할 수 있습니다") : null,
+    minutesOff: makeBlockedReason({ recorded, hasSegments, busy: saving }, t("저장이 끝난 뒤에 만들 수 있습니다")),
+    enhanceOff: makeBlockedReason({ recorded, hasSegments, busy: saving }, t("저장이 끝난 뒤에 완성할 수 있습니다")),
+  });
   const busy = tactBusy(jobs, { polish, ask: tact.askPhase });
 
   // 오른쪽 패널의 탭들이 함께 쓰는 노트 단위의 값 (note/NoteViewContext)

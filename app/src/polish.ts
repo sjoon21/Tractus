@@ -14,6 +14,7 @@ export interface PolishSuggestion {
 }
 
 export const POLISH_LABEL = t("스마트 교정");
+export const POLISH_AGAIN_TITLE = t("다시 교정하면 지금 남은 제안은 새 제안으로 바뀝니다");
 export const polishRunning = (done: number, total: number) => (total ? t("스마트 교정 중… {done}/{total}", { done, total }) : t("스마트 교정 중…"));
 export const ACCEPT = t("수락");
 export const REJECT = t("거절");

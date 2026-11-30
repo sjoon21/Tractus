@@ -15,6 +15,8 @@ export interface LlmServices {
   /** 이번에 쓸 서비스. 환경이 서비스를 정하거나 아직 못 읽었으면 null (코어에 맡긴다) */
   provider: string | null;
   registered: string[];
+  /** 환경이 공급자를 정했다 (registered는 비지만 AI를 쓸 수 있다) */
+  fixed: boolean;
   /** 서비스마다 설정에 저장한 AI 모델 (비면 서비스 기본값) */
   models: Record<string, string>;
   show: boolean;
@@ -54,8 +56,8 @@ export function useLlmServices(feature: LlmFeature): LlmServices {
     },
     [feature],
   );
-  if (!info || info.fixed) return { provider: null, registered: [], models: {}, show: false, loaded, choose };
-  return { provider: pickService(info.registered, info.def, remembered), registered: info.registered, models: info.models, show: showServicePicker(info.registered, info.fixed), loaded, choose };
+  if (!info || info.fixed) return { provider: null, registered: [], fixed: !!info?.fixed, models: {}, show: false, loaded, choose };
+  return { provider: pickService(info.registered, info.def, remembered), registered: info.registered, fixed: false, models: info.models, show: showServicePicker(info.registered, info.fixed), loaded, choose };
 }
 
 const label = (p: string) => PROVIDERS[p]?.label ?? p;

@@ -16,6 +16,7 @@ export function Popover({
   label,
   role = "menu",
   align = "end",
+  side = "below",
   onClose,
   children,
 }: {
@@ -24,6 +25,8 @@ export function Popover({
   role?: "menu" | "group" | "dialog";
   /** 단추의 어느 끝에 맞출지: end(오른쪽, 기본) | start(왼쪽) */
   align?: "start" | "end";
+  /** 어느 쪽에 열지: below(아래, 모자라면 위) | left(왼쪽, 위 끝을 맞춘다: 오른쪽 세로 Dock) */
+  side?: "below" | "left";
   onClose: () => void;
   children: (close: Close) => ReactNode;
 }) {
@@ -41,9 +44,15 @@ export function Popover({
     const r = anchor.getBoundingClientRect();
     const w = box.current?.offsetWidth ?? 220;
     const h = box.current?.offsetHeight ?? 0;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, align === "start" ? r.left : r.right - w));
-    const below = r.bottom + 4;
-    const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - 4 - h) : below;
+    let left: number, top: number;
+    if (side === "left") {
+      left = Math.max(8, r.left - 4 - w);
+      top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top));
+    } else {
+      left = Math.max(8, Math.min(window.innerWidth - w - 8, align === "start" ? r.left : r.right - w));
+      const below = r.bottom + 4;
+      top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - 4 - h) : below;
+    }
     // 같은 자리면 상태를 바꾸지 않는다: 이 효과는 매 렌더 뒤에 돌므로, 새 객체를 그대로 넣으면 끝없이 다시 그린다
     setPos((p) => (p && p.left === left && p.top === top ? p : { left, top }));
   });
@@ -59,7 +68,10 @@ export function Popover({
         e.stopPropagation();
         closeRef.current(true);
       } else if (e.key === "Tab" && role === "dialog") {
-        closeRef.current(true); // 단추로 초점을 돌려주고 Tab은 거기서 이어진다 (body 끝에 띄운 창이라 안 닫으면 초점만 떠난다)
+        // 창 밖으로 나가는 Tab(끝 칸에서 Tab, 첫 칸에서 Shift+Tab)만 닫는다: 단추로 초점을 돌려주고 Tab은 거기서 이어진다 (body 끝에 띄운 창이라 안 닫으면 초점만 떠난다)
+        const f = box.current?.querySelectorAll<HTMLElement>("button:not(:disabled), textarea:not(:disabled), input:not(:disabled), a[href]") ?? [];
+        const edge = e.shiftKey ? f[0] : f[f.length - 1];
+        if (!edge || document.activeElement === edge || !box.current?.contains(document.activeElement)) closeRef.current(true);
       }
     };
     const away = (e: Event) => {
@@ -77,8 +89,9 @@ export function Popover({
     };
   }, [anchor, role]);
 
+  // 자리를 잡기 전에는 화면 밖에 둔다: visibility:hidden이면 안의 autoFocus가 초점을 받지 못한다
   return createPortal(
-    <div ref={box} className={cn(MENU, "fixed z-50 min-w-[200px] max-w-[320px]")} role={role} aria-label={label} style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden" }}>
+    <div ref={box} className={cn(MENU, "fixed z-50 min-w-[200px] max-w-[320px]")} role={role} aria-label={label} style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}>
       {children(close)}
     </div>,
     document.body,
