@@ -19,7 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CHIP } from "@/components/panel/chip";
 import { CoachMark } from "./CoachMark";
 import { markOnboard } from "./onboarding";
-import { SparklesIcon } from "@/components/ui/sparkles-icon";
+import { Tact } from "@/components/ui/tact";
 import { cn } from "@/components/ui/utils";
 
 const NO_DETAIL = t("대화에서 관련 내용을 찾지 못했습니다"); // 코어 summaries.NO_DETAIL과 같은 문장 (내보낸 문서와 화면이 같게)
@@ -143,7 +143,7 @@ export function EnhancedNote(p: {
             title={p.disabled ?? ENHANCE_HINT}
             onClick={() => void start()}
           >
-            <SparklesIcon className={doc ? "text-muted-foreground" : ""} />
+            <Tact state="idle" size={16} />
             {doc ? REDO_LABEL : ENHANCE_LABEL}
           </button>
         </div>

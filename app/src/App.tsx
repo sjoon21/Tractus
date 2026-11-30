@@ -58,12 +58,12 @@ import { OrganizeContext, useOrganizeState } from "./useOrganize";
 import { PanelResizer, PanelToggle, usePanels } from "./PanelToggle";
 import { PANEL_TEXT, RAIL_REC_LABEL, railPendingLabel, railRecState, toggleLabel } from "./panels";
 import { check } from "@tauri-apps/plugin-updater";
-import { AudioLines, BookA, Box, Download, Folder as FolderIcon, House, Mic, PanelLeft, Settings, Sparkles, SquarePen, Star, Stethoscope, Tag, Upload, X } from "lucide-react";
+import { AudioLines, BookA, Box, Download, Folder as FolderIcon, House, Mic, PanelLeft, Settings, SquarePen, Star, Stethoscope, Tag, Upload, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/components/ui/utils";
 import { SIDE_ITEM } from "@/components/sidebar";
-import { SparklesIcon } from "@/components/ui/sparkles-icon";
+import { Tact } from "@/components/ui/tact";
 import logo from "./assets/logo.png";
 import { markSeen, newVersionToast, noteExcerpt, OPEN_SETTINGS_LABEL, remembered, seenVersion, START_DELAY_MS, updateNotice, updateReduce } from "./update";
 import { UpdateDialog } from "./UpdateDialog";
@@ -694,7 +694,7 @@ export function App() {
     { id: "record", label: t("녹음 시작"), icon: <Mic />, blocked: newNoteBlocked.record, run: () => onNewNote("record") },
     { id: "write", label: t("글쓰기"), keywords: t("새 메모"), icon: <SquarePen />, kbd: "⌘N", blocked: newNoteBlocked.write, run: () => onNewNote("write") },
     { id: "import", label: t("파일 가져오기"), icon: <Upload />, run: () => onNewNote("import") },
-    { id: "ask", label: t("AI 어시스턴트"), icon: <Sparkles />, kbd: "⌘J", run: () => setAskOpen(true) },
+    { id: "ask", label: t("AI 어시스턴트"), icon: <Tact state="idle" size={16} />, kbd: "⌘J", run: () => setAskOpen(true) },
     { id: "home", label: t("홈"), icon: <House />, run: () => void go({ kind: "home" }) },
     { id: "dictionary", label: t("사전"), icon: <BookA />, run: () => void go({ kind: "dictionary" }) },
     { id: "settings", label: t("설정"), icon: <Settings />, run: openSettings },
@@ -857,9 +857,9 @@ export function App() {
             onClick={() => setAskOpen((o) => !o)}
           >
             {/* 가리키면 옅은 보라→하늘색 바탕이 번진다 */}
-            <span className="pointer-events-none absolute inset-0 -z-10 rounded-md bg-gradient-to-r from-violet-500/14 via-sky-500/10 to-transparent opacity-0 transition-opacity duration-300 group-hover/ai:opacity-100" aria-hidden />
-            <SparklesIcon className="text-muted-foreground" />
-            <span className="group-hover/ai:bg-[linear-gradient(90deg,var(--sidebar-foreground)_0%,var(--sidebar-foreground)_35%,#8b5cf6_45%,#0ea5e9_55%,var(--sidebar-foreground)_65%,var(--sidebar-foreground)_100%)] bg-[length:200%_100%] bg-clip-text group-hover/ai:animate-shine group-hover/ai:text-transparent">{t("AI 어시스턴트")}</span>
+            <span className="pointer-events-none absolute inset-0 -z-10 rounded-md bg-gradient-to-r from-tact-glow-1/14 via-tact-glow-2/10 to-transparent opacity-0 transition-opacity duration-300 group-hover/ai:opacity-100" aria-hidden />
+            <Tact state="idle" size={16} />
+            <span className="group-hover/ai:bg-[linear-gradient(90deg,var(--sidebar-foreground)_0%,var(--sidebar-foreground)_35%,var(--tact-glow-1)_45%,var(--tact-glow-2)_55%,var(--sidebar-foreground)_65%,var(--sidebar-foreground)_100%)] bg-[length:200%_100%] bg-clip-text group-hover/ai:animate-shine group-hover/ai:text-transparent">{t("AI 어시스턴트")}</span>
             <Kbd className="ml-auto">⌘J</Kbd>
           </button>
           <button className={SIDE_ITEM} aria-current={view.kind === "dictionary"} title={t("사전: 텍스트로 변환할 때 더 정확하게 알아들을 단어")} onClick={() => void go({ kind: "dictionary" })}>
@@ -946,7 +946,7 @@ export function App() {
       >
         <header data-tauri-drag-region className="sticky top-0 z-10 -mx-5 flex h-[52px] shrink-0 items-center justify-between gap-2 bg-background/90 px-5 backdrop-blur-md">
           <h2 id="ask-drawer-title" className="m-0 flex items-center gap-2 text-[13px] font-semibold">
-            <Sparkles className="size-4 text-muted-foreground" aria-hidden />
+            <Tact state="idle" size={20} />
             {t("AI 어시스턴트")}
           </h2>
           <Button variant="ghost" size="icon-sm" aria-label={t("닫기 (Esc)")} onClick={closeAsk}>

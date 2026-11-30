@@ -16,6 +16,8 @@ import { Empty } from "@/components/ui/empty";
 import { Row, Section } from "@/components/ui/section";
 import { Select } from "@/components/ui/select";
 import { Switch, checkClass } from "@/components/ui/switch";
+import { Tact } from "@/components/ui/tact";
+import type { BotState } from "../tact/types";
 import { Textarea } from "@/components/ui/textarea";
 import { MENU, MENU_ITEM } from "@/components/menu";
 import { resolveTheme, type ThemePref } from "../themePref"; // applyTheme은 Tauri 창 API를 불러 브라우저에서 못 쓴다: data-theme만 직접 정한다
@@ -153,6 +155,22 @@ function Gallery() {
         <div className="flex max-w-sm flex-col gap-3">
           <Progress value={0.35} />
           <Progress value={null} />
+        </div>
+      </Block>
+
+      <Block title="Tact" note="택트 얼굴: 상태 6가지 × 16·36px, 마지막은 animate (docs/design/tact.md)">
+        <div className="flex flex-wrap items-end gap-5">
+          {(["idle", "retrieve", "thinking", "writing", "done", "error"] as BotState[]).map((s) => (
+            <Cell key={s} label={s}>
+              <div className="flex items-end gap-2">
+                <Tact state={s} size={16} />
+                <Tact state={s} size={36} />
+              </div>
+            </Cell>
+          ))}
+          <Cell label="animate">
+            <Tact state="idle" size={36} animate label="택트" />
+          </Cell>
         </div>
       </Block>
 

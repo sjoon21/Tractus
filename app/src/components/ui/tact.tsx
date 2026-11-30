@@ -1,0 +1,116 @@
+// 택트(Tact) 얼굴: 앱의 AI 입구·상태를 보이는 봇 캐릭터 (docs/design/tact.md). 엔진은 app/src/tact/.
+// 첫 그림은 time 0 프레임이라 SSR·멈춘 자리에도 몸과 눈이 보인다. `animate`일 때만 rAF로 움직이고,
+// '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.36초 동안 앞 상태와 섞는다
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
+import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, sampleBot } from "@/tact/engine";
+import type { BotFrame, BotState } from "@/tact/types";
+
+const BLEND_SEC = 0.36;
+const FRAME_MS = 33;
+
+type Ids = { ring: string; gloss: string; goo: string };
+
+function layers(frame: BotFrame, ids: Ids): [string, string, string, string] {
+  const pal = getPalette(frame.state);
+  return [renderRingsMarkup(frame, ids.ring), renderMetaballBodyMarkup(frame, pal, ids.goo, ids.gloss), renderEyesMarkup(frame, pal), renderDotsMarkup(frame, pal)];
+}
+
+export function Tact({ state, size, animate = false, label }: { state: BotState; size: number; animate?: boolean; label?: string }) {
+  const uid = useId().replace(/:/g, "");
+  const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
+  const still = useMemo(() => layers(sampleBot({ state, time: 0 }), ids), [state, ids]);
+  const svg = useRef<SVGSVGElement>(null);
+  const gs = useRef<(SVGGElement | null)[]>([]);
+  const anim = useRef({ state, prev: state, changedAt: -1, start: 0, running: false });
+
+  const draw = (now: number) => {
+    const a = anim.current;
+    const blend = a.changedAt < 0 ? 1 : Math.min(1, (now - a.changedAt) / 1000 / BLEND_SEC);
+    const html = layers(sampleBot({ state: a.state, prevState: blend < 1 ? a.prev : undefined, blend, time: (now - a.start) / 1000 }), ids);
+    html.forEach((h, i) => {
+      const g = gs.current[i];
+      if (g) g.innerHTML = h;
+    });
+  };
+
+  // 시간은 0으로 돌리지 않고 앞 상태에서 섞는다. React가 방금 넣은 time 0 그림이 보이지 않게 칠하기 전에 다시 그린다
+  useLayoutEffect(() => {
+    const a = anim.current;
+    if (a.state === state) return;
+    a.prev = a.state;
+    a.state = state;
+    a.changedAt = performance.now();
+    if (a.running) draw(a.changedAt);
+  });
+
+  useEffect(() => {
+    const el = svg.current;
+    if (!animate || !el) return;
+    const a = anim.current;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    a.start = performance.now();
+    let raf = 0;
+    let last = 0;
+    let seen = true;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (now - last < FRAME_MS) return;
+      last = now;
+      draw(now);
+    };
+    const run = () => {
+      cancelAnimationFrame(raf);
+      a.running = seen && !document.hidden && !reduce.matches;
+      if (a.running) raf = requestAnimationFrame(tick);
+    };
+    const io = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      run();
+    });
+    io.observe(el);
+    reduce.addEventListener("change", run);
+    document.addEventListener("visibilitychange", run);
+    run();
+    return () => {
+      cancelAnimationFrame(raf);
+      a.running = false;
+      io.disconnect();
+      reduce.removeEventListener("change", run);
+      document.removeEventListener("visibilitychange", run);
+    };
+    // draw는 ref와 ids만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animate, ids]);
+
+  return (
+    <svg
+      ref={svg}
+      width={size}
+      height={size}
+      viewBox="-100 -100 200 200"
+      fill="none"
+      className="shrink-0 overflow-visible"
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+    >
+      <defs>
+        <linearGradient id={ids.ring} x1="-80" y1="-80" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" style={{ stopColor: "var(--tact-glow-1)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--tact-glow-2)" }} />
+        </linearGradient>
+        <radialGradient id={ids.gloss} cx="35%" cy="28%" r="55%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
+          <stop offset="60%" stopColor="#ffffff" stopOpacity="0.04" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.14" />
+        </radialGradient>
+        <filter id={ids.goo} x="-40%" y="-40%" width="180%" height="180%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
+          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+        </filter>
+      </defs>
+      {still.map((h, i) => (
+        <g key={i} ref={(g) => void (gs.current[i] = g)} dangerouslySetInnerHTML={{ __html: h }} />
+      ))}
+    </svg>
+  );
+}

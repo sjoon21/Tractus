@@ -1,6 +1,7 @@
 // AI 다듬기 화면 부품 (docs/design/transcript-polish.md): 실행(구간별 제안을 그때그때 모은다)·제안 막대(모두 받기·버리기)·줄 안의 diff.
 import { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Play, Sparkles, X } from "lucide-react";
+import { Tact } from "@/components/ui/tact";
 import { useJob } from "./api";
 import type { Notify } from "./App";
 import { t } from "./i18n";
@@ -92,7 +93,7 @@ export function PolishBar({ live, marks, running, busy, onDecide, onJump }: { li
   const groups = bulkGroups(live);
   return (
     <div className="polish-bar sticky top-[52px] z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/95 px-3 py-2 text-[13px] backdrop-blur-md" role="status">
-      <Sparkles aria-hidden className="size-4 text-muted-foreground" />
+      <Tact state="idle" size={16} />
       <span className="tabular-nums">{suggestionCount(live.size, live.size - bulk.length)}</span>
       <span className="polish-marks relative mr-auto h-3 min-w-20 flex-1 rounded-full bg-muted" aria-hidden>
         {marks.map((m) => (
