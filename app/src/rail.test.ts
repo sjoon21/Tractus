@@ -20,7 +20,8 @@ describe("right panel tabs", () => {
     expect(railKey(t, "ask", "Home")).toBe("summary");
     expect(railKey(t, "ask", "End")).toBe("memo");
     expect(railKey(t, "ask", "Space")).toBeNull();
-    expect(railKey(t, "ask", "ArrowDown")).toBeNull();
+    expect(railKey(t, "summary", "ArrowDown")).toBe("minutes"); // 세로 도크
+    expect(railKey(t, "summary", "ArrowUp")).toBe(railKey(t, "summary", "ArrowLeft"));
   });
   test("with two tabs the arrows toggle", () => {
     const t = railTabs(true);

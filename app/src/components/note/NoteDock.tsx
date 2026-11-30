@@ -1,7 +1,9 @@
-// 노트 화면 아래의 도구 막대 (MeetingView에서 옮김): 택트 단추(메뉴) · 오른쪽 패널 탭 · 찾아 바꾸기 (docs/design/tact.md 3.2).
+// 노트 화면 아래의 도구 막대 (MeetingView에서 옮김): 손잡이 · 택트 단추(메뉴) · 오른쪽 패널 탭 · 찾아 바꾸기 (docs/design/tact.md 3.2).
 // 탭 상태는 useRail이 들고 있고 여기서는 그리기만 한다. 택트 패널은 탭 대신 메뉴의 `대화 보기`로 간다.
-import { useRef, useState } from "react";
-import { TextSearch } from "lucide-react";
+// 손잡이로 끌면 네 자리(아래 가운데·왼쪽·오른쪽, 오른쪽 세로) 중 가까운 곳에 붙는다. 누르거나 Enter·우클릭은 자리 메뉴를 연다.
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { GripHorizontal, GripVertical, TextSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dock, DockGroup } from "@/components/ui/dock";
 import { Tact } from "@/components/ui/tact";
@@ -10,9 +12,31 @@ import { t } from "../../i18n";
 import type { Rail } from "../../note/useRail";
 import { RAIL_LABEL, railKey } from "../../rail";
 import { forOs } from "../../platform";
+import { ItemMenu, Popover } from "../../Popover";
 import type { TactAction, TactMenuAction } from "../../tact/actions";
+import { nearestDockPos, type DockPos } from "../../tact/prefs";
 import type { BotState } from "../../tact/types";
 import { TactMenu } from "./TactMenu";
+
+const POS_LABEL: [DockPos, string][] = [
+  ["center", t("아래 가운데")],
+  ["left", t("아래 왼쪽")],
+  ["right", t("아래 오른쪽")],
+  ["side", t("오른쪽 세로")],
+];
+const ALIGN = { center: "center", left: "start", right: "end", side: "center" } as const;
+
+type Box = { left: number; top: number; width: number; height: number };
+
+/** 끄는 동안 놓을 자리의 점선 윤곽 (화면 기준). 크기는 지금 도크이고 가로↔세로가 바뀌면 너비·높이를 바꿔 어림한다 */
+function ghostBox(target: DockPos, area: Box, dock: Box, vertical: boolean): Box {
+  const toSide = target === "side";
+  const [w, h] = toSide === vertical ? [dock.width, dock.height] : [dock.height, dock.width];
+  if (toSide) return { left: area.left + area.width - 12 - w, top: area.top + (area.height - h) / 2, width: w, height: h };
+  const top = vertical ? area.top + area.height - 8 - h : dock.top;
+  const left = target === "left" ? area.left + 16 : target === "right" ? area.left + area.width - 16 - w : area.left + (area.width - w) / 2;
+  return { left, top, width: w, height: h };
+}
 
 export function NoteDock({
   rail,
@@ -23,6 +47,9 @@ export function NoteDock({
   actions,
   onAction,
   onFind,
+  pos,
+  shown,
+  onMove,
 }: {
   rail: Rail;
   memoNote: boolean;
@@ -35,15 +62,96 @@ export function NoteDock({
   actions: TactMenuAction[];
   onAction: (a: TactAction, question?: string) => void;
   onFind: () => void;
+  /** 고른 자리 (메뉴에 표시) */
+  pos: DockPos;
+  /** 지금 그리는 자리: 좁은 창에서 세로는 아래 가운데다 (tact/prefs.effectiveDockPos) */
+  shown: DockPos;
+  onMove: (p: DockPos) => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const { tabNow, memoSeen, minutesSeen, railCollapsed, showTab, pickTab, openTab } = rail;
   const tabs = rail.tabs.filter((k) => k !== "ask");
   const focusTab = tabNow === "ask" ? tabs[0] : tabNow; // 택트 패널이 열려 있어도 탭 목록에 키보드로 들어올 수 있게
+  const vertical = shown === "side";
+  const grip = useRef<HTMLButtonElement>(null);
+  const [posMenu, setPosMenu] = useState(false);
+  const drag = useRef<{ x: number; y: number; moved: boolean; target: DockPos; area: Box; dock: Box; el: HTMLElement } | null>(null);
+  const dragged = useRef(false); // 끌기 뒤에 오는 click은 메뉴를 열지 않는다
+  const [ghost, setGhost] = useState<{ box: Box; side: boolean } | null>(null);
+  const endDrag = () => {
+    if (drag.current) drag.current.el.style.transform = "";
+    drag.current = null;
+    setGhost(null);
+  };
+  const onGripDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget.closest<HTMLElement>("[role=toolbar]");
+    const col = e.currentTarget.closest(".meeting")?.querySelector(".transcript-col");
+    if (!el || !col) return;
+    const r = col.getBoundingClientRect();
+    // 좁은 창에서는 본문이 길게 늘어나므로 보이는 부분만 잰다
+    const top = Math.max(r.top, 0);
+    const area = { left: r.left, top, width: r.width, height: Math.min(r.bottom, window.innerHeight) - top };
+    const d = el.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragged.current = false;
+    drag.current = { x: e.clientX, y: e.clientY, moved: false, target: shown, area, dock: { left: d.left, top: d.top, width: d.width, height: d.height }, el };
+  };
+  const onGripMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const g = drag.current;
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.moved && Math.hypot(dx, dy) < 4) return;
+    g.moved = true;
+    g.el.style.transform = `translate(${dx}px, ${dy}px)`;
+    g.target = nearestDockPos(e.clientX, e.clientY, g.area);
+    setGhost({ box: ghostBox(g.target, g.area, g.dock, vertical), side: g.target === "side" });
+  };
+  const onGripUp = () => {
+    const g = drag.current;
+    endDrag();
+    if (!g?.moved) return;
+    dragged.current = true;
+    if (g.target !== pos) onMove(g.target);
+  };
   return (
-    <Dock size="md" label={t("도구 막대")}>
+    <Dock size="md" label={t("도구 막대")} align={ALIGN[shown]} vertical={vertical}>
       <DockGroup>
+        <button
+          ref={grip}
+          type="button"
+          aria-label={t("도구 막대 옮기기")}
+          title={t("도구 막대 옮기기")}
+          aria-haspopup="menu"
+          aria-expanded={posMenu}
+          onPointerDown={onGripDown}
+          onPointerMove={onGripMove}
+          onPointerUp={onGripUp}
+          onPointerCancel={endDrag}
+          onClick={() => {
+            if (dragged.current) dragged.current = false;
+            else setPosMenu((o) => !o);
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setPosMenu(true);
+          }}
+          className={cn("grid shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [&_svg]:size-4", vertical ? "h-5 w-10" : "h-10 w-5")}
+        >
+          {vertical ? <GripHorizontal aria-hidden /> : <GripVertical aria-hidden />}
+        </button>
+        {posMenu && grip.current && (
+          <Popover anchor={grip.current} label={t("도구 막대 자리")} align="start" onClose={() => setPosMenu(false)}>
+            {(close) => <ItemMenu close={close} entries={POS_LABEL.map(([p, label]) => ({ id: p, label, checked: p === pos, onSelect: () => p !== pos && onMove(p) }))} />}
+          </Popover>
+        )}
+        {ghost &&
+          createPortal(
+            <div aria-hidden className={cn("pointer-events-none fixed z-50 border-2 border-dashed border-tact/45", ghost.side ? "rounded-[26px]" : "rounded-full")} style={{ left: ghost.box.left, top: ghost.box.top, width: ghost.box.width, height: ghost.box.height }} />,
+            document.body,
+          )}
         <button
           ref={btn}
           type="button"
@@ -51,11 +159,12 @@ export function NoteDock({
           aria-expanded={open}
           aria-label={t("택트")}
           onClick={() => setOpen((o) => !o)}
-          className="relative flex h-10 shrink-0 items-center gap-1.5 rounded-full pr-3.5 pl-[3px] text-[14px] font-medium tabular-nums outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent"
+          className={cn("relative flex h-10 shrink-0 items-center gap-1.5 rounded-full text-[14px] font-medium tabular-nums outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent", vertical ? "w-10 justify-center" : "pr-3.5 pl-[3px]")}
         >
           <Tact state={busy.state} size={36} animate={busy.state !== "idle"} />
-          <span className="whitespace-nowrap">{busy.text ?? t("택트")}</span>
-          {progress !== null && <span aria-hidden className="absolute right-3.5 bottom-1 left-[42px] h-0.5 origin-left rounded-full bg-primary transition-transform" style={{ transform: `scaleX(${progress})` }} />}
+          {/* 세로에서는 글자를 숨긴다: 이름은 aria-label, 진행은 아래 막대 */}
+          {!vertical && <span className="whitespace-nowrap">{busy.text ?? t("택트")}</span>}
+          {progress !== null && <span aria-hidden className={cn("absolute bottom-1 h-0.5 origin-left rounded-full bg-primary transition-transform", vertical ? "right-1.5 left-1.5" : "right-3.5 left-[42px]")} style={{ transform: `scaleX(${progress})` }} />}
         </button>
         {open && btn.current && <TactMenu anchor={btn.current} actions={actions} onAction={onAction} onOpenChat={() => openTab("ask")} onClose={() => setOpen(false)} />}
       </DockGroup>
@@ -63,7 +172,8 @@ export function NoteDock({
         <div
           role="tablist"
           aria-label={t("오른쪽 패널")}
-          className="flex items-center gap-0.5"
+          aria-orientation={vertical ? "vertical" : undefined}
+          className={cn("flex items-center gap-0.5", vertical && "flex-col")}
           onKeyDown={(e) => {
             if (e.metaKey || e.ctrlKey || e.altKey) return; // Shift+←→도 탭을 옮긴다: 막지 않으면 재생 단축키가 큰 폭으로 되감는다
             const next = railKey(tabs, tabNow, e.code);
@@ -83,7 +193,7 @@ export function NoteDock({
               aria-controls={k === "summary" || (k === "minutes" ? minutesSeen : memoSeen) ? `panel-${k}` : undefined}
               tabIndex={focusTab === k ? 0 : -1}
               onClick={() => pickTab(k)}
-              className={cn("h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-[14px] font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-foreground", railCollapsed && "aria-selected:bg-transparent aria-selected:text-muted-foreground aria-selected:hover:bg-accent")}
+              className={cn("shrink-0 whitespace-nowrap rounded-full text-[14px] font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-foreground", vertical ? "w-[34px] px-0 py-3 [text-orientation:upright] [writing-mode:vertical-rl]" : "h-[34px] px-3.5", railCollapsed && "aria-selected:bg-transparent aria-selected:text-muted-foreground aria-selected:hover:bg-accent")}
             >
               {RAIL_LABEL[k]}
             </button>

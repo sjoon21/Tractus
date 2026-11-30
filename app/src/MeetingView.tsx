@@ -53,6 +53,7 @@ import { useReadingHighlights } from "./note/useReadingHighlights";
 import { useRail } from "./note/useRail";
 import { useTactShortcuts } from "./tact/useTact";
 import { pushRunning, tactActions, tactBusy, type TactJob } from "./tact/actions";
+import { effectiveDockPos, readDockPos, writeDockPos, type DockPos } from "./tact/prefs";
 import { NotePlayer } from "@/components/note/NotePlayer";
 import { NoteDock } from "@/components/note/NoteDock";
 import { NoteHeader } from "@/components/note/NoteHeader";
@@ -221,6 +222,16 @@ export function MeetingView({
     const on: Record<TactJob, boolean> = { polish: polish.running, summary: summaryRunning, minutes: minutesRunning, enhance: enhanceRunning, ask: askRunning };
     setJobs((o) => (Object.keys(on) as TactJob[]).reduce((acc, j) => (acc.includes(j) === on[j] ? acc : pushRunning(acc, j, on[j])), o));
   }, [polish.running, summaryRunning, minutesRunning, enhanceRunning, askRunning]);
+  // Dock 자리 (앱 전체에 하나, tact/prefs). 1180px 이하에서는 본문 위 겹치기가 통하지 않아 세로를 아래에 그린다
+  const [dockPos, setDockPos] = useState<DockPos>(() => readDockPos());
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 1180px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1180px)");
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const dockShown = effectiveDockPos(dockPos, narrow);
   const memoSegs = useMemo(() => memoLineSegments(detail?.note_memo), [detail?.note_memo]);
   const onCite = useCallback(
     (_m: string, segId: string, sec: number) => (memoRef.current || isMemoLineId(segId) ? openMemoLine(segId) : seekTo(sec)),
@@ -359,6 +370,25 @@ export function MeetingView({
     doneTact: tact.doneTact,
     setAskPhase: tact.setAskPhase,
   };
+
+  const dock = (
+    <NoteDock
+      rail={railState}
+      memoNote={memoNote}
+      recorded={recorded}
+      busy={busy}
+      progress={jobs.at(-1) === "polish" && polish.total ? polish.done / polish.total : null}
+      actions={tactMenu}
+      onAction={tact.runTact}
+      onFind={() => (findInput.current ? findInput.current.select() : setFind({ q: "", r: "", glossary: false }))}
+      pos={dockPos}
+      shown={dockShown}
+      onMove={(p) => {
+        setDockPos(p);
+        writeDockPos(p);
+      }}
+    />
+  );
 
   return (
     <div className={cn("meeting grid h-full max-[1180px]:block max-[1180px]:overflow-y-auto", railCollapsed ? "is-rail-collapsed grid-cols-[minmax(0,1fr)_52px]" : "grid-cols-[minmax(0,1fr)_var(--rail)]")}>
@@ -513,7 +543,7 @@ export function MeetingView({
         </div>
 
         <div className="sticky bottom-0 z-10 mt-auto bg-background/90 backdrop-blur-md">
-        <NoteDock rail={railState} memoNote={memoNote} recorded={recorded} busy={busy} progress={jobs.at(-1) === "polish" && polish.total ? polish.done / polish.total : null} actions={tactMenu} onAction={tact.runTact} onFind={() => (findInput.current ? findInput.current.select() : setFind({ q: "", r: "", glossary: false }))} />
+        {dockShown !== "side" && dock}
         {!memoNote && <NotePlayer pb={pb} audioPath={detail.audio_path} marks={detail.memos} visible={visible} filter={filter} editing={editing} editError={editError} />}
         {/* 도크와 같은 아래 묶음 안: 따로 sticky이면 좁은 창에서 도크를 덮는다 */}
         <RecordPill memoNote={memoNote} attach={attach} target={{ id, title: info.title }} />
@@ -533,6 +563,12 @@ export function MeetingView({
         )}
       </article>
       {polish.running && <div aria-hidden className="polish-frame pointer-events-none col-start-1 row-start-1 max-[1180px]:hidden" />}
+      {/* 오른쪽 세로 Dock: 본문 칸 오른쪽 끝에 글 위로 겹친다 (사용자가 고른 자리, docs/design/tact.md 3.2) */}
+      {dockShown === "side" && (
+        <div className="pointer-events-none relative z-20 col-start-1 row-start-1 max-[1180px]:hidden">
+          <div className="absolute inset-y-3 right-3 flex items-center [&_[role=toolbar]]:pointer-events-auto">{dock}</div>
+        </div>
+      )}
 
       <NoteViewProvider value={noteView}>
         <NoteRail

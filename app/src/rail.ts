@@ -13,15 +13,17 @@ export const railTabs = (memoNote: boolean): RailTab[] => (memoNote ? ["summary"
 export const validTab = (tabs: RailTab[], tab: RailTab): RailTab => (tabs.includes(tab) ? tab : tabs[0]);
 
 /**
- * 탭 목록에서 키를 누르면 이동할 탭. ←→는 끝에서 돌고, Home·End는 처음·끝. 그 밖의 키는 null (건드리지 않는다).
+ * 탭 목록에서 키를 누르면 이동할 탭. ←→(세로 도크는 ↑↓)는 끝에서 돌고, Home·End는 처음·끝. 그 밖의 키는 null (건드리지 않는다).
  * e.code로 본다: 한글 입력 상태에서도 방향키는 같다. 부르는 쪽이 preventDefault를 해서 재생 단축키(←→ 5초 이동)가 이 키를 다시 쓰지 않게 한다
  */
 export function railKey(tabs: RailTab[], current: RailTab, code: string): RailTab | null {
   const at = Math.max(0, tabs.indexOf(current));
   switch (code) {
     case "ArrowRight":
+    case "ArrowDown":
       return tabs[(at + 1) % tabs.length];
     case "ArrowLeft":
+    case "ArrowUp":
       return tabs[(at - 1 + tabs.length) % tabs.length];
     case "Home":
       return tabs[0];

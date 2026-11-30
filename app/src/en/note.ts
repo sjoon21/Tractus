@@ -310,4 +310,11 @@ export default {
   "요약 쓰는 중": "Summarizing",
   "회의록 쓰는 중": "Writing minutes", // words-ok: 회의록은 문서 이름
   "노트 완성 중": "Enhancing",
+  // 도크 자리 (NoteDock.tsx 손잡이)
+  "도구 막대 옮기기": "Move toolbar",
+  "도구 막대 자리": "Toolbar position",
+  "아래 가운데": "Bottom center",
+  "아래 왼쪽": "Bottom left",
+  "아래 오른쪽": "Bottom right",
+  "오른쪽 세로": "Right, vertical",
 } satisfies Dict;
