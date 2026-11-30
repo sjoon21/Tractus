@@ -4,7 +4,7 @@
 #   - LGPL-2.1+ 만: --enable-gpl·--enable-nonfree·--enable-version3 를 쓰지 않고, exe 안의 configure 문자열로 다시 확인한다.
 #   - 음성 디코더는 손으로 고르지 않는다: libavcodec/allcodecs.c 의 audio·PCM·DPCM·ADPCM 절 전부(외부 라이브러리 절 제외), 디먹서 전부,
 #     음성 코덱 ID 를 하나라도 다루는 파서 전부. 동영상 디코더·인코더, avdevice, swscale, 네트워크, ffplay·ffprobe 는 없다.
-#   - 먹서·필터·인코더는 코어가 쓰는 인수(src/tractus/audio.py)만큼: f32le(-f f32le)·ogg(audio.ogg, libopus), amix(여러 트랙),
+#   - 먹서·필터·인코더는 코어가 쓰는 인수(src/tractus/audio.py)만큼: pcm_f32le(-f f32le)·ogg(audio.ogg, libopus), amix(여러 트랙),
 #     aresample(-ar·-ac, libopus 48kHz)·aformat·anull·atrim(ffmpeg 프로그램이 넣는 것), pcm_f32le·libopus 인코더, file·pipe 프로토콜.
 # 결과(<out>): ffmpeg.exe, licenses/(LGPL-2.1 전문·FFmpeg LICENSE.md·libopus COPYING·BUILD.txt), source/(같은 판 소스 tarball 둘 + 이 스크립트).
 # source/ 는 설치본에 넣지 않고 같은 GitHub 릴리스에 올린다(LGPL 2.1 §6, 릴리스 단계 몫).
@@ -82,10 +82,17 @@ CONFIGURE=(--target-os=mingw32 --arch=x86_64 --cross-prefix="$HOST-" --cc="$CC" 
   --disable-ffplay --disable-ffprobe --disable-doc --disable-debug
   --enable-libopus
   --enable-decoder="$DECODERS" --enable-demuxers --enable-parser="$PARSERS"
-  --enable-encoder=pcm_f32le,libopus --enable-muxer=f32le,ogg
+  --enable-encoder=pcm_f32le,libopus --enable-muxer=pcm_f32le,ogg
   --enable-filter=amix,aresample,aformat,anull,atrim --enable-protocol=file,pipe)
 (cd "$WORK/ffmpeg-$FFMPEG_VER" && PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure "${CONFIGURE[@]}" >"$WORK/configure.log" \
    || { tail -30 ffbuild/config.log >&2; exit 1; })
+# configure 는 모르는 구성 요소 이름을 말없이 넘긴다: 코어가 쓰는 것이 실제로 켜졌는지 생성된 목록에서 본다
+for want in libavformat/muxer_list.c:ff_pcm_f32le_muxer libavformat/muxer_list.c:ff_ogg_muxer \
+            libavcodec/codec_list.c:ff_pcm_f32le_encoder libavcodec/codec_list.c:ff_libopus_encoder \
+            libavfilter/filter_list.c:ff_af_amix libavfilter/filter_list.c:ff_af_aresample libavfilter/filter_list.c:ff_af_aformat \
+            libavformat/protocol_list.c:ff_file_protocol libavformat/protocol_list.c:ff_pipe_protocol; do
+  grep -q "${want#*:}" "$WORK/ffmpeg-$FFMPEG_VER/${want%%:*}" || { echo "configure 가 ${want#*:} 를 켜지 않았습니다" >&2; exit 1; }
+done
 (cd "$WORK/ffmpeg-$FFMPEG_VER" && make -j"$JOBS" ffmpeg.exe >"$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log" >&2; exit 1; })
 cp "$WORK/ffmpeg-$FFMPEG_VER/ffmpeg.exe" "$OUT/"
 "$HOST-strip" "$OUT/ffmpeg.exe"

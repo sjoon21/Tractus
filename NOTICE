@@ -29,7 +29,7 @@ include FFmpeg (users install it with Homebrew).
                        listed in libavcodec/allcodecs.c>
      --enable-demuxers
      --enable-parser=<every parser that handles an audio codec>
-     --enable-encoder=pcm_f32le,libopus --enable-muxer=f32le,ogg
+     --enable-encoder=pcm_f32le,libopus --enable-muxer=pcm_f32le,ogg
      --enable-filter=amix,aresample,aformat,anull,atrim
      --enable-protocol=file,pipe
    The installer puts the full license text, the verbatim configure line
