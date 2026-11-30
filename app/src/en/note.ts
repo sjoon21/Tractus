@@ -299,9 +299,9 @@ export default {
   // 택트 메뉴 (TactMenu.tsx, tact/actions.ts)
   "무엇을 도와줄까요?": "What can I help with?",
   "이 노트에 대해 물어보세요…": "Ask about this note…",
-  "대화 보기": "Open chat",
+  "대화 보기": "Open question history",
   "⌘J 전체 노트에 묻기": "⌘J to ask across all notes",
-  "핵심·할 일을 근거와 함께": "Key points and to-dos, with sources",
+  "핵심·할 일을 근거와 함께": "Key points and to-dos, with supporting lines",
   "잘못 알아들은 말을 고치자고 제안해요": "Suggests fixes for misheard words",
   "결정·담당·기한 칸 채우기": "Fills in decisions, owners and due dates",
   "내 메모를 뼈대로 정리": "Builds on your memo",
@@ -320,7 +320,7 @@ export default {
   // 택트가 먼저 거는 말 (tact/offer.ts, TactBubble.tsx, WORDS.md §4.33)
   "안녕하세요, 택트예요. 이 노트에 대해 묻거나 요약을 맡겨 주세요.": "Hi, I’m Tact. Ask me about this note, or let me summarize it.",
   "녹음 중 메모가 {n}개 있네요. 노트 완성으로 정리해 볼까요?": ["You left {n} memo while recording. Want me to enhance the note with it?", "You left {n} memos while recording. Want me to enhance the note with them?"],
-  "변환 끝났어요. 대화 {n}개, 참석자 {m}명이에요. 요약해 둘까요?": ["Transcription’s done: {n} line, participants: {m}. Want a summary?", "Transcription’s done: {n} lines, participants: {m}. Want a summary?"],
+  "변환 끝났어요. 대화 {n}개, 참석자 {m}명이에요. 요약해 둘까요?": ["Transcription’s done: {n} line, speakers: {m}. Want a summary?", "Transcription’s done: {n} lines, speakers: {m}. Want a summary?"],
   "변환 끝났어요. 대화 {n}개예요. 요약해 둘까요?": ["Transcription’s done: {n} line. Want a summary?", "Transcription’s done: {n} lines. Want a summary?"],
   "괜찮아요": "No thanks",
 } satisfies Dict;

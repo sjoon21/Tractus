@@ -151,8 +151,8 @@ export function AskPanel({
       setTurns((ts) => ts.map((x) => (x.id === job ? { ...x, state: { ...x.state, phase: "error", error: errFull(e), errorCode: APP_ERROR } } : x)));
     }
   };
-  // 택트 메뉴에서 보낸 질문: 공급자를 읽은 뒤 한 번만 보낸다
-  useTactRequest(request ? { action: "ask", ...request } : null, onRequestDone, "ask", services.loaded, false, (r) => void send(r.question));
+  // 택트 메뉴에서 보낸 질문: 공급자를 읽은 뒤, 답하는 중이면 그 답이 끝난 뒤 한 번만 보낸다 (send가 버리지 않게)
+  useTactRequest(request ? { action: "ask", ...request } : null, onRequestDone, "ask", services.loaded && !running && !flushing.current, false, (r) => void send(r.question));
 
   const cancel = () => {
     if (!running) return;

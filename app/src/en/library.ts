@@ -54,7 +54,7 @@ export default {
   "노트 {m}개에서 {k}곳을 찾았어요": "Found {k} in {m} of your notes",
   "찾은 {k}곳을 바탕으로 정리할게요": "Putting together what I found ({k})",
   "정리하는 중이에요": "Putting it together",
-  "근거 {n}곳에서 확인했어요": ["Checked against {n} source", "Checked against {n} sources"],
+  "근거 {n}곳에서 확인했어요": ["Checked against {n} cited line", "Checked against {n} cited lines"],
   "노트에서 근거를 찾지 못했어요": "Couldn’t find support in your notes",
   "질문이 꽤 넓네요, 조금만 더 볼게요": "That’s a broad question, looking a bit more",
   "거의 다 왔어요": "Almost there",
