@@ -1,4 +1,4 @@
-//! AI 서비스 설정과 API 키 (docs/desktop.md §2.14). 서비스마다 주소·AI 모델(`llm_profiles`)과 키가 따로 있고, 요약·질문은 그때그때 서비스를 고른다. 키는 앱 설정 폴더에만 둔다: Upstage는 `llm_key`(예전 그대로), 나머지는 `llm_key.<서비스>`.
+//! AI 공급자 설정과 API 키 (docs/desktop.md §2.14). 서비스마다 주소·AI 모델(`llm_profiles`)과 키가 따로 있고, 요약·질문은 그때그때 서비스를 고른다. 키는 앱 설정 폴더에만 둔다: Upstage는 `llm_key`(예전 그대로), 나머지는 `llm_key.<서비스>`.
 //! 노트 폴더($TRACTUS_HOME)는 동기화될 수 있어 쓰지 않는다. 키는 webview·settings.json·인수·로그·오류 문구로 나가지 않고,
 //! 요약·질문·연결 테스트를 돌리는 tractus 프로세스의 환경변수로만 들어간다 (Settings::tractus_llm). 고른 서비스·주소·AI 모델은 settings.json에 둔다.
 
@@ -18,7 +18,7 @@ use tauri::State;
 const PROVIDER_ENV: &str = "TRACTUS_LLM_PROVIDER";
 const BASE_URL_ENV: &str = "TRACTUS_LLM_BASE_URL";
 const MODEL_ENV: &str = "TRACTUS_LLM_MODEL";
-/// 고를 수 있는 AI 서비스 (코어 PROVIDERS의 이름) → (키를 싣는 환경변수, 기본 주소). 목록에 있는 이름만 파일 이름에 쓴다 (^[a-z0-9-]+$).
+/// 고를 수 있는 AI 공급자 (코어 PROVIDERS의 이름) → (키를 싣는 환경변수, 기본 주소). 목록에 있는 이름만 파일 이름에 쓴다 (^[a-z0-9-]+$).
 /// 기본 주소는 코어 llm.PROVIDERS와 같아야 한다 (끝의 `/`는 뗀다). 직접 입력은 기본 주소가 없다
 const PROVIDERS: [(&str, &str, &str); 5] = [
     ("upstage", "UPSTAGE_API_KEY", "https://api.upstage.ai/v1"),
@@ -118,7 +118,7 @@ fn check_provider(id: &str) -> Result<&str, String> {
     if is_provider(id) {
         Ok(id)
     } else {
-        Err(tv("알 수 없는 AI 서비스입니다: {id}", &[("id", id.to_string())]))
+        Err(tv("알 수 없는 AI 공급자입니다: {id}", &[("id", id.to_string())]))
     }
 }
 
@@ -242,11 +242,11 @@ pub fn normalize_base_url(raw: &str) -> Result<String, String> {
         return Ok(String::new());
     }
     if has_userinfo(raw) {
-        return Err(t("서비스 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요."));
+        return Err(t("공급자 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요."));
     }
     match parse_url(raw) {
         Some(_) => Ok(raw.trim_end_matches('/').to_string()),
-        None => Err(t("서비스 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다.")),
+        None => Err(t("공급자 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다.")),
     }
 }
 
@@ -268,9 +268,9 @@ pub struct Choice<'a> {
 
 /// LLM을 부르는 tractus 프로세스에만 덧붙이는 환경변수. 선택한 서비스의 키만 그 서비스의 환경변수로 싣는다.
 /// 앱 프로세스(셸)에 이미 있는 키 환경변수는 덮어쓰지 않는다.
-/// 앱이 서비스를 정할 때는 서비스(TRACTUS_LLM_PROVIDER)와 주소를 키와 함께 늘 싣는다: 셸·.env의 값이 이 서비스의 키와 대화 내용을 엉뚱한 서비스·주소로 받지 못하게
+/// 앱이 서비스를 정할 때는 서비스(TRACTUS_LLM_PROVIDER)와 주소를 키와 함께 늘 싣는다: 셸·.env의 값이 이 공급자의 키와 대화 내용을 엉뚱한 서비스·주소로 받지 못하게
 /// (입력칸이 비어 있으면 서비스 기본 주소). 주소가 없는 직접 입력은 키를 싣지 않는다. AI 모델은 입력칸이 비었을 때 환경 것이 쓰이지만,
-/// 환경이 다른 서비스를 정해 놓았으면 그 서비스의 모델이므로 이 서비스의 기본 모델을 싣는다 (ponytail: 기본 모델이 없는 OpenAI·직접 입력은 입력이 필수라 겹치지 않는다).
+/// 환경이 다른 서비스를 정해 놓았으면 그 서비스의 모델이므로 이 공급자의 기본 모델을 싣는다 (ponytail: 기본 모델이 없는 OpenAI·직접 입력은 입력이 필수라 겹치지 않는다).
 /// 환경이 앱 밖의 서비스(gemma-local 등)를 정했거나, 고른 서비스를 쓸 수 없는 채 환경이 서비스를 정했으면 아무것도 싣지 않는다 (환경 것).
 /// 아무것도 설정하지 않은 처음 상태(Upstage, 키 없음)도 지금까지와 똑같이 아무것도 싣지 않는다
 pub fn env(c: &Choice, key: Option<&str>, process_env: impl Fn(&str) -> Option<String>, set: &ask::LlmConfig) -> Vec<(String, String)> {
@@ -393,7 +393,7 @@ fn with_profile(v: &mut Value, provider: &str, base_url: &str, model: &str) {
     v["llm_profiles"][provider] = serde_json::json!({ "base_url": base_url, "model": model });
 }
 
-/// 설정 파일을 읽어 (예전 AI 서비스 설정은 옮기고) 고친 뒤 쓴다. 파일이 없거나 깨졌으면 고친 항목만 쓴다:
+/// 설정 파일을 읽어 (예전 AI 공급자 설정은 옮기고) 고친 뒤 쓴다. 파일이 없거나 깨졌으면 고친 항목만 쓴다:
 /// 환경변수에서 온 home 같은 기본값이 파일에 굳지 않게 (merge_rec_mode와 같은 방식)
 fn patch_file(state: &AppState, edit: impl FnOnce(&mut Value)) -> Result<(), String> {
     crate::patch_settings(&state.config_path, |raw| {
@@ -415,7 +415,7 @@ pub fn llm_settings_save(state: State<'_, AppState>, provider: String, base_url:
     Ok(())
 }
 
-/// 요약·질문의 기본 서비스를 바꾼다
+/// 요약·질문의 기본 공급자를 바꾼다
 #[tauri::command]
 pub fn llm_default_save(state: State<'_, AppState>, provider: String) -> Result<(), String> {
     let provider = check_provider(&provider)?.to_string();
@@ -508,7 +508,7 @@ fn run_llm_sub(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, 
     let set = ask::llm_config(&[&s.tractus_cwd(), &s.home()], &env);
     let c = s.llm_choice(provider)?;
     if set.provider.is_none() && custom_needs_key(&c, config_dir.and_then(|d| load(d, c.provider)).as_deref()) {
-        return Ok(Err(("llm_config", t("직접 입력한 서비스는 이 Mac이 아니면 API 키가 필요합니다"))));
+        return Ok(Err(("llm_config", t("직접 입력한 공급자는 이 Mac이 아니면 API 키가 필요합니다"))));
     }
     let mut cmd = s.tractus_llm_with(&["llm", sub], config_dir, provider, env)?;
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -523,7 +523,7 @@ pub fn run_test_for(s: &Settings, config_dir: Option<&Path>, provider: Option<&s
     })
 }
 
-/// 저장된 선택과 키로 `tractus llm test`를 돌린다. 한 번에 하나만, 노트는 잠그지 않는다. provider가 없으면 기본 서비스
+/// 저장된 선택과 키로 `tractus llm test`를 돌린다. 한 번에 하나만, 노트는 잠그지 않는다. provider가 없으면 기본 공급자
 #[tauri::command]
 pub async fn llm_test(state: State<'_, AppState>, provider: Option<String>) -> Result<TestResult, String> {
     if crate::is_busy(&state.busy, TEST_TARGET) {
@@ -720,7 +720,7 @@ mod tests {
         assert!(env(&up, None, none, &cfg(None)).is_empty()); // 처음 상태: 지금과 똑같이
         let both = kv(&[("UPSTAGE_API_KEY", KEY), ("TRACTUS_LLM_PROVIDER", "upstage"), ("TRACTUS_LLM_BASE_URL", "https://api.upstage.ai/v1")]);
         assert_eq!(pairs(env(&up, Some(KEY), none, &cfg(None))), both);
-        // 환경이 다른 서비스(openai)를 정해 두어도 앱이 고른 서비스가 이긴다: 서비스·주소를 키와 함께 싣는다. 환경 모델은 이 서비스에 가지 않게 기본 모델을 싣는다
+        // 환경이 다른 서비스(openai)를 정해 두어도 앱이 고른 서비스가 이긴다: 서비스·주소를 키와 함께 싣는다. 환경 모델은 이 공급자에 가지 않게 기본 모델을 싣는다
         let with_env = |p: &str, model: &str| ask::LlmConfig { model: Some(model.into()), ..cfg(Some(p)) };
         let e = env(&up, Some(KEY), none, &with_env("openai", "gpt-env"));
         assert_eq!(e, kv(&[("UPSTAGE_API_KEY", KEY), ("TRACTUS_LLM_PROVIDER", "upstage"), ("TRACTUS_LLM_BASE_URL", "https://api.upstage.ai/v1"), ("TRACTUS_LLM_MODEL", "solar-pro4")]));

@@ -40,7 +40,7 @@ export function Checkup({ onClose }: { onClose: () => void }) {
     return () => d.close();
   }, []);
 
-  // 쓸 수 있는 AI 서비스(키가 등록돼 있거나 이 Mac 주소의 직접 입력)가 하나라도 있는가
+  // 쓸 수 있는 AI 공급자(키가 등록돼 있거나 이 Mac 주소의 직접 입력)가 하나라도 있는가
   // 마이크 권한: 열 때, 다시 확인할 때, 시스템 설정에서 돌아올 때(창이 초점을 받을 때) 다시 읽는다
   const [mic, setMic] = useState<MicPermission | null>(null);
   const loadMic = useCallback(() => api.micPermission().then(setMic, () => setMic(null)), []);

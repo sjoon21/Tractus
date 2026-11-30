@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn windows_words_change_only_mac_terms() {
-        assert_eq!(windows_words("직접 입력한 서비스는 이 Mac이 아니면 API 키가 필요합니다"), "직접 입력한 서비스는 이 컴퓨터가 아니면 API 키가 필요합니다");
+        assert_eq!(windows_words("직접 입력한 공급자는 이 Mac이 아니면 API 키가 필요합니다"), "직접 입력한 공급자는 이 컴퓨터가 아니면 API 키가 필요합니다");
         assert_eq!(windows_words("Couldn’t move to Trash\n{e}"), "Couldn’t move to Recycle Bin\n{e}");
         assert_eq!(windows_words("unless it runs on this Mac"), "unless it runs on this computer");
         assert_eq!(windows_words("휴지통으로 옮기지 못했습니다"), "휴지통으로 옮기지 못했습니다");

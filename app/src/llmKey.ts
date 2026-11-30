@@ -1,4 +1,4 @@
-// AI 서비스 설정: 서비스·주소·AI 모델·API 키 (docs/desktop.md §2.14). 키는 Rust(llm_key.rs)만 읽고, 화면은 등록 여부만 안다.
+// AI 공급자 설정: 서비스·주소·AI 모델·API 키 (docs/desktop.md §2.14). 키는 Rust(llm_key.rs)만 읽고, 화면은 등록 여부만 안다.
 import { isLoopbackHost, PROVIDERS } from "./ask";
 import { errorView, JOB_ERROR } from "./lib";
 import { t } from "./i18n";
@@ -24,7 +24,7 @@ export function keyProblem(raw: string): string | null {
 
 export const keyStatusText = (saved: boolean | null): string => (saved === null ? t("확인 중…") : saved ? t("키가 등록되어 있습니다") : t("등록된 키가 없습니다"));
 
-/** 코어가 AI 서비스 설정이 없다고 알리는 오류 코드: 이 앱에서는 키를 등록하면 풀린다 */
+/** 코어가 AI 공급자 설정이 없다고 알리는 오류 코드: 이 앱에서는 키를 등록하면 풀린다 */
 export const KEY_ERROR_CODE = "llm_config";
 
 /** 설정 화면에서 고치는 오류 코드: 옆에 `설정 열기`가 붙는다 (키가 없다 / 키가 맞지 않다 / AI 모델이 없다) */
@@ -43,7 +43,7 @@ export function llmErrorView(kind: keyof typeof KEY_MISSING, message: string | n
   return code === KEY_ERROR_CODE ? { ...v, text: KEY_MISSING[kind], settings } : { ...v, settings };
 }
 
-/** 키·서비스 설정을 저장·삭제했다 (등록된 서비스·기본 서비스가 바뀌었을 수 있다): 보내기 전 안내와 AI 서비스 고르는 칸을 새로 읽어야 하는 화면에 알린다 */
+/** 키·서비스 설정을 저장·삭제했다 (등록된 서비스·기본 공급자가 바뀌었을 수 있다): 보내기 전 안내와 AI 공급자 고르는 칸을 새로 읽어야 하는 화면에 알린다 */
 export const KEY_CHANGED = "tractus:llm-key-changed";
 
 /** 설정 화면 열기 요청 (깊은 화면에서 App으로) */
@@ -59,8 +59,8 @@ export const defaultBaseUrl = (provider: string): string => PROVIDERS[provider]?
 /** 서비스 기본 AI 모델 (없으면 직접 입력해야 한다) */
 export const defaultModel = (provider: string): string => PROVIDERS[provider]?.model ?? "";
 
-export const URL_BAD = t("서비스 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다.");
-export const URL_CREDENTIALS = t("서비스 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요.");
+export const URL_BAD = t("공급자 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다.");
+export const URL_CREDENTIALS = t("공급자 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요.");
 
 /** 입력한 주소 → 정리한 주소(끝의 `/` 없음, 빈 값은 빈 값). 올바르지 않으면 문장. Rust llm_key::normalize_base_url과 같은 규칙 */
 export function normalizeBaseUrl(raw: string): { url: string } | { problem: string } {
@@ -94,7 +94,7 @@ export function baseUrlWarning(url: string): string | null {
   return /^http:\/\//i.test(url) && !isLoopbackUrl(url) ? HTTP_WARNING : null;
 }
 
-export const URL_REQUIRED = t("서비스 주소를 입력하세요.");
+export const URL_REQUIRED = t("공급자 주소를 입력하세요.");
 export const MODEL_REQUIRED = t("AI 모델 이름을 입력하세요.");
 export const MODEL_BAD = t("AI 모델 이름에는 공백이나 줄바꿈을 넣을 수 없고 200자까지 쓸 수 있습니다.");
 
@@ -106,7 +106,7 @@ export interface LlmForm {
 
 /** 저장·테스트 전 검사. 문제가 없으면 null. 기본 AI 모델이 없는 서비스(OpenAI·직접 입력)는 모델 이름이 필요하고 (`needModel`이 false면 묻지 않는다: AI 모델 목록은 이름 없이 불러온다), 직접 입력은 주소도 필요하다 */
 export function formProblem(f: LlmForm, needModel = true): string | null {
-  if (!isLlmChoice(f.provider)) return t("알 수 없는 AI 서비스입니다: {name}", { name: f.provider });
+  if (!isLlmChoice(f.provider)) return t("알 수 없는 AI 공급자입니다: {name}", { name: f.provider });
   const url = normalizeBaseUrl(f.baseUrl);
   if ("problem" in url) return url.problem;
   if (f.provider === "custom" && !url.url) return URL_REQUIRED;
@@ -127,7 +127,7 @@ export function toStored(f: LlmForm): { baseUrl: string; model: string } {
 /** 저장된 값 → 입력칸. 주소 칸은 기본 주소를 미리 채운다 (모델 칸은 비워 두고 placeholder가 기본값을 보인다) */
 export const toForm = (provider: string, storedBase: string, storedModel: string): LlmForm => ({ provider, baseUrl: storedBase || defaultBaseUrl(provider), model: storedModel });
 
-/** 이 서비스를 지금 쓸 수 있는 키 상태인가: 키가 등록돼 있거나, 이 Mac 주소의 직접 입력 (키 없이 쓴다) */
+/** 이 공급자를 지금 쓸 수 있는 키 상태인가: 키가 등록돼 있거나, 이 Mac 주소의 직접 입력 (키 없이 쓴다) */
 export const keyReady = (provider: string, baseUrl: string, saved: boolean): boolean => saved || (provider === "custom" && isLoopbackUrl(baseUrl));
 
 export const PROVIDER_NOTE: Record<LlmChoice, string> = {
@@ -135,7 +135,7 @@ export const PROVIDER_NOTE: Record<LlmChoice, string> = {
   openai: t("키는 platform.openai.com에서 받을 수 있습니다."),
   claude: t("키는 console.anthropic.com에서 받을 수 있습니다."),
   gemini: t("키는 aistudio.google.com에서 받을 수 있습니다."),
-  custom: t("OpenAI 호환 서비스(OpenRouter, Ollama 등)의 주소와 키를 입력합니다."),
+  custom: t("OpenAI 호환 공급자(OpenRouter, Ollama 등)의 주소와 키를 입력합니다."),
 };
 
 /** 서비스가 돌려준 AI 모델 이름에서 대화용이 아닌 것(검색용·음성·이미지·영상)을 뺀다. 다 빠지면 그대로 둔다. 제안 목록일 뿐이라 이름으로 어림한다 */
@@ -145,16 +145,16 @@ export const chatModels = (ids: readonly string[]): string[] => {
   return chat.length > 0 ? chat : [...ids];
 };
 
-export const PRIVACY_NOTE = t("요약·질문할 때 노트 내용이 선택한 AI 서비스로 전송됩니다. 키는 이 Mac에만 저장됩니다.");
+export const PRIVACY_NOTE = t("요약·질문할 때 노트 내용이 선택한 AI 공급자로 전송됩니다. 키는 이 Mac에만 저장됩니다.");
 export const ENV_OVERRIDE_NOTE = t("셸이나 .env의 설정이 이 화면보다 먼저 적용되고 있습니다.");
 export const TEST_HINT = t("연결 테스트는 입력한 내용을 먼저 저장합니다.");
 
 /** 연결 테스트 결과 한 줄. 응답이 비어 와도 연결은 된 것이다 */
 export const testOkText = (r: { host: string | null; latency_ms: number | null; empty?: boolean }): string => (r.empty ? t("응답을 받았습니다") : t("연결되었습니다")) + `${r.host ? ` (${r.host}${r.latency_ms !== null ? `, ${r.latency_ms}ms` : ""})` : ""}`;
 
-// ── 요약·질문마다 AI 서비스 고르기 ──
+// ── 요약·질문마다 AI 공급자 고르기 ──
 
-/** 고른 서비스를 기능마다 따로 기억한다 (이 화면에서만의 편의: 저장하지 못해도 기본 서비스로 쓴다) */
+/** 고른 서비스를 기능마다 따로 기억한다 (이 화면에서만의 편의: 저장하지 못해도 기본 공급자로 쓴다) */
 export type LlmFeature = "summary" | "ask";
 const choiceKey = (f: LlmFeature) => `tractus:llm-choice:${f}`;
 
@@ -174,7 +174,7 @@ export function writeChoice(f: LlmFeature, provider: string): void {
   }
 }
 
-/** 이번에 쓸 서비스: 기억한 서비스가 지금도 등록돼 있으면 그것, 아니면 기본 서비스 */
+/** 이번에 쓸 서비스: 기억한 서비스가 지금도 등록돼 있으면 그것, 아니면 기본 공급자 */
 export const pickService = (registered: readonly string[], def: string, remembered: string | null): string => (remembered && registered.includes(remembered) ? remembered : def);
 
 /** 등록된 서비스가 둘 이상일 때만 고르는 칸을 보인다 (하나뿐이면 고를 것이 없다). 환경이 서비스를 정했으면 고를 수 없다 */

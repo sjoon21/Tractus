@@ -6,7 +6,7 @@ export default {
   "사전: 텍스트로 변환할 때 더 정확하게 알아들을 단어": "Vocabulary: words to recognize more accurately when transcribing",
   "이름·제품명·전문 용어처럼 잘못 알아듣기 쉬운 단어를 적어 두면, 다음 녹음부터 텍스트로 변환할 때 더 정확하게 알아듣습니다.":
     "Add words that are easy to mishear, like names, product names and jargon. Future recordings will transcribe them more accurately.",
-  "회의록·스마트 교정을 쓰면 사전 단어도 함께 AI 서비스로 보냅니다.": "Minutes and Smart fix also send these words to your AI service.", // words-ok: 탭 이름 `회의록`
+  "회의록·스마트 교정을 쓰면 사전 단어도 함께 AI 공급자로 보냅니다.": "Minutes and Smart fix also send these words to your AI provider.", // words-ok: 탭 이름 `회의록`
   "지금 고른 변환 엔진은 사전 단어를 쓰지 않습니다.": "The transcription engine you chose doesn’t use custom vocabulary.",
   "단어를 적고 Enter": "Type a word and press Enter",
   "사전에 단어 추가": "Add a word to custom vocabulary",

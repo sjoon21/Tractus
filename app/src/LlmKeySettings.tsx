@@ -1,4 +1,4 @@
-// 설정 › AI 요약·질문: 서비스(Upstage·OpenAI·Claude·Gemini·직접 입력)마다 주소·API 키·AI 모델을 따로 두고(등록됨/미등록), 연결 테스트와 기본 서비스를 고른다 (docs/desktop.md §2.14).
+// 설정 › AI 요약·질문: 서비스(Upstage·OpenAI·Claude·Gemini·직접 입력)마다 주소·API 키·AI 모델을 따로 두고(등록됨/미등록), 연결 테스트와 기본 공급자를 고른다 (docs/desktop.md §2.14).
 // 키는 입력창에서 Rust로 한 번 가고, 화면에 다시 채우지 않는다. 서비스마다 키를 따로 보관한다. 요약·질문은 등록된 서비스 중에서 그때그때 고른다 (LlmServicePicker).
 import { ProviderLogo } from "@/components/ui/provider-logo";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -125,7 +125,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   const onSave = async () => {
     setBusy(true);
     setMsg(null);
-    if (await save()) setMsg({ text: t("AI 서비스 설정을 저장했습니다."), detail: null, ok: true });
+    if (await save()) setMsg({ text: t("AI 공급자 설정을 저장했습니다."), detail: null, ok: true });
     setBusy(false);
   };
 
@@ -172,7 +172,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     setBusy(true);
     try {
       await api.llmDefaultSave(form.provider);
-      setMsg({ text: t("기본 AI 서비스를 {name}(으)로 바꿨습니다.", { name: info?.label ?? form.provider }), detail: null, ok: true });
+      setMsg({ text: t("기본 AI 공급자를 {name}(으)로 바꿨습니다.", { name: info?.label ?? form.provider }), detail: null, ok: true });
       changed();
       await load();
     } catch (e) {
@@ -224,7 +224,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
           }}
         >
           <div className="px-4 py-3">
-            <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={t("AI 서비스")}>
+            <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={t("AI 공급자")}>
               {LLM_CHOICES.map((p) => {
                 const on = cfg.registered.includes(p);
                 return (
@@ -247,7 +247,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
             {choice && <p className="m-0 mt-2 text-xs leading-relaxed text-muted-foreground">{PROVIDER_NOTE[choice]}</p>}
           </div>
           <Row
-            label={t("서비스 주소")}
+            label={t("공급자 주소")}
             htmlFor={ids.url}
             hint={warning && <span className="text-memo">{warning}</span>}
             control={
@@ -354,7 +354,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
       {asking && (
         <ConfirmDialog
           title={t("API 키를 삭제할까요?")}
-          body={t("이 Mac에 저장된 {name} 키를 지웁니다. 키를 다시 등록하기 전에는 이 서비스로 요약과 질문을 쓸 수 없습니다.", { name: info?.label ?? "" })}
+          body={t("이 Mac에 저장된 {name} 키를 지웁니다. 키를 다시 등록하기 전에는 이 공급자로 요약과 질문을 쓸 수 없습니다.", { name: info?.label ?? "" })}
           cancelLabel={t("취소")}
           confirmLabel={t("삭제")}
           busy={busy}

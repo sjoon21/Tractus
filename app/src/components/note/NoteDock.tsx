@@ -1,4 +1,4 @@
-// 노트 화면 아래의 도구 막대 (MeetingView에서 옮김, 동작 그대로): 오른쪽 패널 탭 · 스마트 교정(AI 서비스 선택) · 찾아 바꾸기.
+// 노트 화면 아래의 도구 막대 (MeetingView에서 옮김, 동작 그대로): 오른쪽 패널 탭 · 스마트 교정(AI 공급자 선택) · 찾아 바꾸기.
 // 탭 상태는 useRail이 들고 있고 여기서는 그리기만 한다.
 import { TextSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";

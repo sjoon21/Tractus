@@ -239,12 +239,12 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 export function sendNotice(c: LlmConfig): { text: string; warn: boolean } {
-  if (!c.provider) return { text: t("AI 서비스가 설정되지 않았습니다. 설정에서 API 키를 등록하세요"), warn: true };
+  if (!c.provider) return { text: t("AI 공급자가 설정되지 않았습니다. 설정에서 API 키를 등록하세요"), warn: true };
   const p = PROVIDERS[c.provider];
-  if (!p) return { text: t("알 수 없는 AI 서비스입니다: {provider}", { provider: c.provider }), warn: true };
+  if (!p) return { text: t("알 수 없는 AI 공급자입니다: {provider}", { provider: c.provider }), warn: true };
   const host = c.host ?? (p.url ? new URL(p.url).host : null);
   const local = host !== null ? isLoopbackHost(host) : !!p.local; // 주소가 있으면 주소로 본다 (이 Mac의 AI라도 환경변수 주소가 원격이면 원격)
-  if (c.local_only && !local) return { text: t("로컬 전용 모드라 외부 AI 서비스({service})로 보내지 않습니다", { service: p.label }), warn: true };
+  if (c.local_only && !local) return { text: t("로컬 전용 모드라 외부 AI 공급자({service})로 보내지 않습니다", { service: p.label }), warn: true };
   const model = c.model || p.model;
   if (!model) return { text: t("설정에서 {service}의 AI 모델을 지정하세요", { service: p.label }), warn: true };
   return local

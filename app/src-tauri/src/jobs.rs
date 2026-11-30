@@ -43,7 +43,7 @@ fn job_args(home: &Path, kind: &str, target: &str) -> Result<Vec<String>, String
 pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, target: String, job: String, append_to: Option<String>, provider: Option<String>) -> Result<(), String> {
     let s = state.settings();
     let args = s.with_asr_engine(attach::with_target(job_args(&s.home(), &kind, &target)?, &kind, append_to.as_deref(), &s.home(), |t| is_busy(&state.busy, t))?);
-    // provider: 요약에서 고른 AI 서비스 (없으면 기본 서비스). 다른 작업은 쓰지 않는다
+    // provider: 요약에서 고른 AI 공급자 (없으면 기본 공급자). 다른 작업은 쓰지 않는다
     let cmd = match kind.as_str() {
         "summarize" => state.llm_cmd(&args, provider.as_deref())?,
         "transcribe" | "import" => s.tractus_embed(&args), // 끝나면 색인한다

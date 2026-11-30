@@ -82,7 +82,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
         <img src="docs/images/settings-light.png" alt="설정 화면">
       </picture>
-      <p align="center"><b>설정</b> — 테마, 녹음, AI 서비스 및 모델 설정</p>
+      <p align="center"><b>설정</b> — 테마, 녹음, AI 공급자 및 모델 설정</p>
     </td>
   </tr>
 </table>
@@ -96,7 +96,7 @@
    ```bash
    brew install ffmpeg
    ```
-3. 앱을 실행하면 **초기 설정 마법사(Setup Doctor)**가 온디바이스 모델 다운로드 및 AI 서비스 설정을 안내합니다.
+3. 앱을 실행하면 **초기 설정 마법사(Setup Doctor)**가 온디바이스 모델 다운로드 및 AI 공급자 설정을 안내합니다.
 
 > [!NOTE]
 > 아직 Apple 서명 및 공증을 받지 않은 빌드입니다. 처음 실행 시 "확인되지 않은 개발자" 경고가 나타나면 시스템 설정 › 개인정보 보호 및 보안 › `그래도 열기`를 클릭하세요. 소스 코드 직접 빌드 방법과 문제 해결은 [설치 안내](docs/setup.md)에서 확인할 수 있습니다.
@@ -124,9 +124,9 @@
 | --- | --- |
 | 음성 오디오, 화자 음성 프로필 | 로컬 기기 내에서만 처리 및 보관 (외부 전송 없음) |
 | 노트 원본, 메타데이터, 검색 색인 | 로컬 파일 시스템(`~/Tractus/meetings/`) 및 SQLite DB |
-| 요약 및 택트에게 하는 질문 | 사용자가 설정한 AI 서비스로 필요한 텍스트만 전송 (Upstage·OpenAI·Claude·Gemini·OpenAI 호환 API) |
+| 요약 및 택트에게 하는 질문 | 사용자가 설정한 AI 공급자로 필요한 텍스트만 전송 (Upstage·OpenAI·Claude·Gemini·OpenAI 호환 API) |
 
-외부 AI 서비스 API 키가 없어도 녹음, 음성 인식(STT), 화자 분리, 로컬 검색, 파일 내보내기 등 핵심 기능은 온디바이스에서 완전히 동작합니다. 자세한 데이터 흐름은 [동작 방식](docs/how-it-works.md#무엇이-이-mac에-남고-무엇이-나가는가)에서 확인하실 수 있습니다.
+외부 AI 공급자 API 키가 없어도 녹음, 음성 인식(STT), 화자 분리, 로컬 검색, 파일 내보내기 등 핵심 기능은 온디바이스에서 완전히 동작합니다. 자세한 데이터 흐름은 [동작 방식](docs/how-it-works.md#무엇이-이-mac에-남고-무엇이-나가는가)에서 확인하실 수 있습니다.
 
 ## 자주 묻는 질문
 
@@ -142,7 +142,7 @@
 
 <br>
 
-> 네. 녹음, 텍스트 변환, 참석자 구분, 단어 싱크, 검색, 내보내기는 모두 Mac에서 돌고 모델을 받은 뒤에는 인터넷 없이 됩니다. 요약·회의록·노트 완성·택트만 AI 서비스가 필요하고, 이것도 내 Mac에서 도는 모델(Ollama·LM Studio 같은 OpenAI 호환 서버)로 돌릴 수 있습니다.
+> 네. 녹음, 텍스트 변환, 참석자 구분, 단어 싱크, 검색, 내보내기는 모두 Mac에서 돌고 모델을 받은 뒤에는 인터넷 없이 됩니다. 요약·회의록·노트 완성·택트만 AI 공급자가 필요하고, 이것도 내 Mac에서 도는 모델(Ollama·LM Studio 같은 OpenAI 호환 서버)로 돌릴 수 있습니다.
 
 </details>
 
@@ -166,7 +166,7 @@
 
 <br>
 
-> `~/Tractus/meetings/` 아래 노트마다 폴더 하나입니다: 압축한 오디오, `transcript.json`, Markdown, 자막, 요약. 모델은 따로 고르지 않으면 앱 설정 폴더(`~/Library/Application Support/dev.tractus.app/models`)에 있습니다. API 키는 같은 폴더의 서비스별 파일(권한 `0600`)에만 두고 노트 폴더에는 두지 않습니다.
+> `~/Tractus/meetings/` 아래 노트마다 폴더 하나입니다: 압축한 오디오, `transcript.json`, Markdown, 자막, 요약. 모델은 따로 고르지 않으면 앱 설정 폴더(`~/Library/Application Support/dev.tractus.app/models`)에 있습니다. API 키는 같은 폴더의 공급자별 파일(권한 `0600`)에만 두고 노트 폴더에는 두지 않습니다.
 
 </details>
 
@@ -174,7 +174,7 @@
 
 <br>
 
-> MCP 서버와 Claude Code 플러그인은 내 Mac에서 돌고 노트 폴더만 읽습니다. 도구 여섯 개는 읽기만 하고(상태, 검색, 목록, 대화 내용, 요약, 할 일), `save_summary` 하나만 검사를 거쳐 요약을 저장합니다. MCP 서버는 AI 모델을 부르지 않고 API 키도 받지 않습니다. 에이전트가 읽은 내용은 그 에이전트의 AI 서비스로 갈 수 있습니다.
+> MCP 서버와 Claude Code 플러그인은 내 Mac에서 돌고 노트 폴더만 읽습니다. 도구 여섯 개는 읽기만 하고(상태, 검색, 목록, 대화 내용, 요약, 할 일), `save_summary` 하나만 검사를 거쳐 요약을 저장합니다. MCP 서버는 AI 모델을 부르지 않고 API 키도 받지 않습니다. 에이전트가 읽은 내용은 그 에이전트의 AI 공급자로 갈 수 있습니다.
 
 </details>
 
@@ -200,7 +200,7 @@
 | --- | --- |
 | [설치 안내](docs/setup.md) | 설치 프로그램 배포판, 소스 빌드, 시스템 권한, 자동 업데이트, 문제 해결 |
 | [사용법](docs/usage.md) | 노트 생성, 화자 관리 및 대화 편집, 요약·AI 질의응답, 단축키 |
-| [AI 서비스와 키](docs/ai-services.md) | AI 서비스 설정, 서비스별 기본 모델, 검색 임베딩 설정 |
+| [AI 공급자와 키](docs/ai-services.md) | AI 공급자 설정, 공급자별 기본 모델, 검색 임베딩 설정 |
 | [모델과 라이선스](docs/models.md) | 모델 다운로드, 모델 목록 및 라이선스, 기술 선정 근거 |
 | [CLI](docs/cli.md) | 터미널 CLI 도구(변환·요약·질문·검색·내보내기) 사용법 |
 | [음성 인식 벤치마크](docs/benchmark.md) | Mac에서 한국어 회의를 받아 적는 모델 비교 (Qwen3-ASR · Whisper · Nemotron) |

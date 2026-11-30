@@ -40,7 +40,7 @@ import { isImeKey } from "./lib";
 
 /** 실행 상태: 돌아가는 동안 끝난 구간의 제안(live)과 범위(ranges)를 모은다. 끝나면 onDone(노트를 다시 읽는다: polish.json이 원본). 실패는 알림으로 */
 export function usePolish(id: string, notify: Notify, onDone: () => Promise<void>) {
-  const services = useLlmServices("summary"); // 요약과 같은 AI 서비스 선택 (요약 탭에서 고른 것)
+  const services = useLlmServices("summary"); // 요약과 같은 AI 공급자 선택 (요약 탭에서 고른 것)
   const [live, setLive] = useState<PolishSuggestion[]>([]);
   const [ranges, setRanges] = useState<[string, string][]>([]);
   const clear = () => {
