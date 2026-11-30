@@ -61,6 +61,7 @@ jobs:
           retention-days: 30
       - name: 형식 견본 만들기 (시험용, 러너의 시스템 ffmpeg)
         run: |
+          sudo apt-get update -qq  # 캐시가 맞으면 빌드 단계(apt-get update)를 건너뛴다
           sudo apt-get install -y -qq ffmpeg >/dev/null
           mkdir samples && cd samples
           tone() { ffmpeg -nostdin -v error -f lavfi -i "sine=frequency=440:duration=3" "$@"; }
