@@ -33,7 +33,7 @@
 | 화자 분리 | Nemotron-3 ONNX(8명까지, parakeet-rs 방식) | pyannote segmentation-3.0 ONNX(MIT) + CAM++ 군집화(9명 이상·실패 시) | M | 커뮤니티 이식본, DER 다시 재기 |
 | 검색 임베딩 | Qwen3-Embedding-0.6B ONNX int8(onnxruntime 1.23 이상) | GGUF + llama.cpp | S | `MODEL_ID`가 바뀌어 다시 색인, 검색 평가 둘 다 다시 |
 | 녹음 | Rust `wasapi` 크레이트(MIT)로 `tractus-rec.exe`: 마이크 + loopback, 트랙 따로 | Windows 10은 endpoint loopback | M~L | 앱별 loopback은 Windows 11 전용, 블루투스·장치 전환 |
-| ffmpeg | 사용자가 `winget install`(지금 Homebrew와 같은 정책, 번들 안 함) | 녹음 WAV는 표준 `wave`로 읽어 ffmpeg 없이 변환 | S | — |
+| ffmpeg | **정함(2026-11-30, v3.157):** 설치본에 직접 빌드한 최소 LGPL `ffmpeg.exe`(음성 디코더·디먹서 전부, 동영상 디코더 없음, `scripts/build_ffmpeg_windows.sh`, README.md 2.9). 처음 권장은 사용자가 `winget install`(Homebrew와 같은 정책)이었다 | 녹음 WAV는 표준 `wave`로 읽어 ffmpeg 없이 변환 | S | FFmpeg 보안 갱신이 우리 몫, 같은 판 소스를 릴리스에 함께 올린다 |
 | 설치·업데이트 | Tauri NSIS `perUser`(관리자 권한 없음), WebView2 bootstrapper, updater `windows-x86_64` | MSI | M | site-packages 경로 260자, Defender 첫 실행 지연 |
 | 코드 서명 | OV 인증서(클라우드 HSM) | Azure Artifact Signing(한국 개인은 가입 불가로 보임) | S(+평판 수 주) | 서명 안 하면 SmartScreen 경고 |
 | 키 보관 | Windows 자격 증명 관리자 또는 DPAPI | 파일 + ACL | S~M | 지금 0600 파일 규칙의 대체 |
