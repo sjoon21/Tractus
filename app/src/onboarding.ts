@@ -28,14 +28,16 @@ export interface OnboardState {
   dismissed: boolean;
   sampleOpened: boolean;
   enhancedSeen: boolean;
+  /** 택트가 처음 보일 때 자기를 소개했다 (docs/design/tact.md 6절 8번) */
+  tactIntro: boolean;
 }
-const EMPTY: OnboardState = { dismissed: false, sampleOpened: false, enhancedSeen: false };
+const EMPTY: OnboardState = { dismissed: false, sampleOpened: false, enhancedSeen: false, tactIntro: false };
 const EVENT = "tractus-onboarding";
 
 export function readOnboard(): OnboardState {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<OnboardState> | null;
-    return { dismissed: v?.dismissed === true, sampleOpened: v?.sampleOpened === true, enhancedSeen: v?.enhancedSeen === true };
+    return { dismissed: v?.dismissed === true, sampleOpened: v?.sampleOpened === true, enhancedSeen: v?.enhancedSeen === true, tactIntro: v?.tactIntro === true };
   } catch {
     return EMPTY;
   }

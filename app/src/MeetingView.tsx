@@ -30,7 +30,7 @@ import { PrintSheet } from "./PrintSheet";
 import type { SummaryDoc } from "./summaries";
 import { SpeakerMenu, SpeakersBar, type MenuTarget, type MergeAsk } from "./Speakers";
 import { CoachMark } from "./CoachMark";
-import { markOnboard } from "./onboarding";
+import { markOnboard, readOnboard } from "./onboarding";
 import { FindBar } from "./TranscriptTools";
 import { MemoEditor, TitleEditor, type MemoTarget } from "./MemoView";
 import { NoteOrganizer } from "./NoteOrganizer";
@@ -53,7 +53,9 @@ import { useReadingHighlights } from "./note/useReadingHighlights";
 import { useRail } from "./note/useRail";
 import { useTactShortcuts } from "./tact/useTact";
 import { pushRunning, tactActions, tactBusy, type TactJob } from "./tact/actions";
-import { effectiveDockPos, readDockPos, writeDockPos, type DockPos } from "./tact/prefs";
+import { effectiveDockPos, readDockPos, readTalk, writeDockPos, type DockPos } from "./tact/prefs";
+import { INTRO, offerKey, tactOffer } from "./tact/offer";
+import { useLlmServices } from "./LlmServicePicker";
 import { NotePlayer } from "@/components/note/NotePlayer";
 import { NoteDock } from "@/components/note/NoteDock";
 import { NoteHeader } from "@/components/note/NoteHeader";
@@ -78,6 +80,8 @@ export function MeetingView({
   convert,
   summaryStale = false,
   exportReq,
+  justConverted = false,
+  recording = false,
 }: {
   id: string;
   seek?: Seek;
@@ -94,6 +98,10 @@ export function MeetingView({
   summaryStale?: boolean;
   /** ⌘K 빠른 실행의 내보내기 요청 (nonce가 바뀌면 새 요청) */
   exportReq?: ExportReq;
+  /** 변환이 끝난 뒤 처음 연다: 택트가 요약·노트 완성을 제안할 수 있다 (tact/offer) */
+  justConverted?: boolean;
+  /** 앱이 녹음 중이다: 택트가 먼저 말하지 않는다 */
+  recording?: boolean;
 }) {
   const note = useNote({ id, summaryStale, notify, onEdited, onChanged });
   const { detail, commit, summaryRev, refresh: refreshNote } = note.data;
@@ -146,9 +154,17 @@ export function MeetingView({
   }, [align.job.running, align.job.error, load]);
   // 변환 전 노트의 변환 (convertJobs.ts): 진행은 앱 저장소가 들고 있다. 끝나면 대화 내용을 다시 읽는다
   const convertJob = useConvertJob(id);
+  // 방금 변환이 끝난 노트 (App이 처음 열 때 한 번 알려 주고 지운다): 이 화면이 떠 있는 동안 기억한다
+  const [fresh, setFresh] = useState(justConverted);
+  useEffect(() => {
+    if (justConverted) setFresh(true);
+  }, [justConverted]);
   const convertWasRunning = useRef(convertJob.running);
   useEffect(() => {
-    if (convertWasRunning.current && !convertJob.running && !convertJob.error) void load();
+    if (convertWasRunning.current && !convertJob.running && !convertJob.error) {
+      void load();
+      setFresh(true); // 열어 둔 채 변환이 끝났다
+    }
     convertWasRunning.current = convertJob.running;
   }, [convertJob.running, convertJob.error, load]);
   const speakers = detail?.speakers ?? {};
@@ -232,6 +248,35 @@ export function MeetingView({
     return () => mq.removeEventListener("change", on);
   }, []);
   const dockShown = effectiveDockPos(dockPos, narrow);
+  // 택트가 먼저 거는 말 (tact/offer, spec 6절 7·8번): 한 화면에 하나. 처음이면 소개, 아니면 변환이 막 끝난 노트에 제안
+  const llm = useLlmServices("summary");
+  const [bubble, setBubble] = useState<{ kind: "intro" | "summary" | "enhance"; text: string; action?: string } | null>(null);
+  const talked = useRef(false);
+  useEffect(() => {
+    if (talked.current || !detail || !llm.loaded || recording) return;
+    if (!readOnboard().tactIntro) {
+      talked.current = true;
+      return setBubble({ kind: "intro", text: INTRO });
+    }
+    const o = tactOffer({
+      justConverted: fresh,
+      talk: readTalk(),
+      recording,
+      hasProvider: llm.registered.length > 0,
+      segments: detail.segments.length,
+      speakers: speakerStats(detail.segments, detail.speakers ?? {}).length,
+      memos: detail.memos.length,
+      offered: (k) => isDismissed(offerKey(k, id)),
+    });
+    if (!o) return;
+    talked.current = true;
+    dismiss(offerKey(o.kind, id)); // 띄우는 순간 기록한다: 같은 노트에 같은 제안은 한 번
+    setBubble(o);
+  }, [detail, llm.loaded, llm.registered.length, fresh, recording, id]);
+  const closeBubble = () => {
+    if (bubble?.kind === "intro") markOnboard("tactIntro");
+    setBubble(null);
+  };
   const memoSegs = useMemo(() => memoLineSegments(detail?.note_memo), [detail?.note_memo]);
   const onCite = useCallback(
     (_m: string, segId: string, sec: number) => (memoRef.current || isMemoLineId(segId) ? openMemoLine(segId) : seekTo(sec)),
@@ -387,6 +432,18 @@ export function MeetingView({
         setDockPos(p);
         writeDockPos(p);
       }}
+      bubble={
+        bubble && {
+          text: bubble.text,
+          action: bubble.action,
+          onAction: bubble.kind === "intro" ? undefined : () => {
+            const kind = bubble.kind;
+            closeBubble();
+            if (kind !== "intro") tact.runTact(kind);
+          },
+          onClose: closeBubble,
+        }
+      }
     />
   );
 

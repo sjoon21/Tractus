@@ -23,6 +23,7 @@ import { ObsidianSection } from "./ObsidianSettings";
 import { CalendarSection } from "./CalendarSettings";
 import { HELP_REPLAY, HELP_REPLAY_BUTTON, HELP_REPLAY_HINT, HELP_SECTION, HELP_TIPS, HELP_TIPS_HINT, resetOnboard } from "./onboarding";
 import { readTips, resetTips, tipsOff } from "./tips";
+import { readTalk, writeTalk } from "./tact/prefs";
 import { TemplatesSection } from "./TemplatesSettings";
 import { isWindows } from "./platform";
 import { TRAY_KEEP_HINT, TRAY_KEEP_LABEL, TRAY_SHOW_HINT, TRAY_SHOW_LABEL } from "./trayText";
@@ -340,6 +341,7 @@ function SettingsNav() {
 
 function HelpSection() {
   const [tipsOn, setTipsOn] = useState(() => !readTips().off);
+  const [talk, setTalk] = useState(readTalk);
   const [msg, setMsg] = useState<string | null>(null);
   return (
     <Section title={HELP_SECTION}>
@@ -372,6 +374,21 @@ function HelpSection() {
             onChange={(e) => {
               tipsOff(!e.target.checked);
               setTipsOn(e.target.checked);
+            }}
+          />
+        }
+      />
+      <Row
+        label={t("택트가 먼저 말 걸기")}
+        hint={t("변환이 끝나면 요약이나 노트 완성을 제안합니다.")}
+        htmlFor="tact-talk"
+        control={
+          <Switch
+            id="tact-talk"
+            checked={talk}
+            onChange={(e) => {
+              writeTalk(e.target.checked);
+              setTalk(e.target.checked);
             }}
           />
         }

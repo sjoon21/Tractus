@@ -16,6 +16,7 @@ export function useImportQueue({
   refresh,
   openMeeting,
   markNoteStale,
+  onConverted,
 }: {
   /** 지금 변환할 수 있는지 (모델·도구가 있는지): 끌어 놓은 파일은 실패하지 않고 이유를 알린다 */
   convertGate: () => Decision;
@@ -26,6 +27,8 @@ export function useImportQueue({
   openMeeting: (id: string) => void;
   /** 열려 있는 노트를 다시 읽게 하고 요약이 낡았다고 알린다 (녹음을 덧붙인 노트) */
   markNoteStale: (id: string) => void;
+  /** 변환이 끝난 노트 (택트가 처음 열 때 제안할 수 있다). 이미 변환한 파일이면 부르지 않는다 */
+  onConverted?: (id: string) => void;
 }) {
   const [queue, setQueue] = useState<string[]>([]);
   const [importing, setImporting] = useState<string | null>(null);
@@ -35,6 +38,7 @@ export function useImportQueue({
     const name = importing ? baseName(importing) : t("파일");
     // 화면은 바꾸지 않는다: 고치던 문장·찾기가 사라진다. 열기는 사용자가 고른다
     const dup = warnings.some((w) => w.code === "duplicate");
+    if (!dup) onConverted?.(meetingId);
     const into = importTarget.current;
     if (into && !dup && into.id === meetingId) {
       markNoteStale(meetingId); // 열려 있는 노트는 녹음 노트로 다시 읽는다

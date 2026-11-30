@@ -228,6 +228,13 @@ export function App() {
 
   // 녹음 정지 → 전사 → 회의 상세. 다음 녹음을 하는 중에 앞 녹음의 변환이 끝났으면(recordBusy.ts) 화면을 바꾸지 않고 알린다: 녹음 화면의 메모·북마크가 끊기지 않게
   const recordingRef = useRef(false);
+  // 변환이 끝났지만 아직 열지 않은 노트: 처음 열 때 택트가 요약·노트 완성을 제안할 수 있다 (tact/offer). 열면 지운다
+  const converted = useRef(new Set<string>());
+  const [convertedRev, setConvertedRev] = useState(0);
+  const markConverted = useCallback((id: string) => {
+    converted.current.add(id);
+    setConvertedRev((n) => n + 1);
+  }, []);
   // 녹음 변환 줄 (useTranscribeQueue.ts): 언제 시작하는가는 아래 useWorkScheduler가 정한다
   const transcribe = useTranscribeQueue({
     notify,
@@ -236,6 +243,7 @@ export function App() {
     markNoteStale: (id) => setNoteEpoch((e) => ({ id, n: e.n + 1, stale: true })),
     isRecording: () => recordingRef.current,
     failureHidden: () => recordingRef.current || viewRef.current.kind !== "record",
+    onConverted: markConverted,
   });
   const waitDir = transcribe.waitDir;
   // 녹음을 변환하지 않고 노트로 저장 (`recording finish`, docs/desktop.md §3.3): 끝나면 변환 전 노트를 연다. 실패하면 녹음 폴더가 남아 `변환 대기 중인 녹음`에 보인다 (녹음은 잃지 않는다)
@@ -260,6 +268,7 @@ export function App() {
     refresh,
     openMeeting,
     isViewing: (noteId) => viewRef.current.kind === "meeting" && viewRef.current.id === noteId,
+    onConverted: markConverted,
   });
   const { converting, running: convertRunning, job: convJob, bulkIds, convertNote, convertAll, slots: convertSlots, title: convTitle, pct: convPct, progress: convProgress } = convert;
   // 녹음 변환을 줄에 세운다. "다시 변환"은 방금 녹음뿐 아니라 사이드바의 남은 녹음에도 쓴다
@@ -359,6 +368,7 @@ export function App() {
     refresh,
     openMeeting,
     markNoteStale: (id) => setNoteEpoch((e) => ({ id, n: e.n + 1, stale: true })),
+    onConverted: markConverted,
   });
   const { imp, queue, importing, importPct, enqueue, startAttach } = importQ;
   // 무거운 작업은 한 번에 하나씩 순서대로 시작한다: 규칙은 jobSchedule.ts(테스트), 시작은 useWorkScheduler가 한다
@@ -657,6 +667,10 @@ export function App() {
   useEffect(() => {
     if (noteEpoch.stale && view.kind === "meeting" && view.id === noteEpoch.id) setNoteEpoch((e) => ({ ...e, stale: false }));
   }, [noteEpoch, view]);
+  // 방금 변환한 노트도 화면이 처음 뜰 때 한 번만 알린다 (노트 화면이 그 동안 기억한다)
+  useEffect(() => {
+    if (view.kind === "meeting") converted.current.delete(view.id);
+  }, [view, convertedRev]);
   // 변환이 끝나면(성공이든 실패든) 흐름을 닫는다. 녹음이 시작되지 못했으면 대상 노트를 풀어 준다
   useEffect(() => {
     if (attach.phase === "converting" && !transcribing && !imp.job.running) dispatchAttach({ type: "finish" });
@@ -922,6 +936,8 @@ export function App() {
             convert={convertControls}
             summaryStale={noteEpoch.stale && noteEpoch.id === view.id}
             exportReq={exportReq?.id === view.id ? exportReq : undefined}
+            justConverted={converted.current.has(view.id)}
+            recording={recording}
           />
         )}
         {view.kind === "search" && <SearchView key={view.q} query={view.q} onOpen={openMeeting} memoIds={memoIds} />}

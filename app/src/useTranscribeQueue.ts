@@ -20,6 +20,7 @@ export function useTranscribeQueue({
   markNoteStale,
   isRecording,
   failureHidden,
+  onConverted,
 }: {
   notify: Notify;
   /** 노트 목록을 새로 읽는다 */
@@ -31,9 +32,12 @@ export function useTranscribeQueue({
   isRecording: () => boolean;
   /** 녹음 화면이 변환 실패를 보여 주지 못하는가 (다음 녹음 중이거나 녹음 화면을 떠났다): 그러면 알림으로 알린다 */
   failureHidden: () => boolean;
+  /** 변환이 끝난 노트 (택트가 처음 열 때 제안할 수 있다) */
+  onConverted?: (id: string) => void;
 }) {
   const current = useRef<WaitItem | null>(null); // 지금(마지막으로) 도는 변환: 다시 변환과 삭제가 본다
   const job = useJob((meetingId) => {
+    onConverted?.(meetingId);
     const target = current.current?.target;
     if (target && target.id === meetingId) markNoteStale(meetingId);
     if (!isRecording()) return void refresh().then(() => openMeeting(meetingId));

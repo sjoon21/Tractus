@@ -169,6 +169,8 @@ export default {
   "다시 보기": "Show again",
   "기능 안내": "Feature tips",
   "기능을 처음 쓸 때 옆에 짧은 안내를 띄웁니다.": "Shows a short tip the first time you use a feature.",
+  "택트가 먼저 말 걸기": "Let Tact speak up",
+  "변환이 끝나면 요약이나 노트 완성을 제안합니다.": "Suggests a summary or note enhancement when transcription finishes.",
   "예시 노트 둘러보기": "Explore the sample note",
   "녹음 없이 대화 내용·요약·완성된 노트를 미리 봅니다.": "Preview a transcript, summary, and enhanced note without recording.",
   "예시 노트 열기": "Open sample note",

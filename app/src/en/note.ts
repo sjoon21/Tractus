@@ -317,4 +317,10 @@ export default {
   "아래 왼쪽": "Bottom left",
   "아래 오른쪽": "Bottom right",
   "오른쪽 세로": "Right, vertical",
+  // 택트가 먼저 거는 말 (tact/offer.ts, TactBubble.tsx, WORDS.md §4.33)
+  "안녕하세요, 택트예요. 이 노트에 대해 묻거나 요약을 맡겨 주세요.": "Hi, I’m Tact. Ask me about this note, or let me summarize it.",
+  "녹음 중 메모가 {n}개 있네요. 노트 완성으로 정리해 볼까요?": ["You left {n} memo while recording. Want me to enhance the note with it?", "You left {n} memos while recording. Want me to enhance the note with them?"],
+  "변환 끝났어요. 대화 {n}개, 참석자 {m}명이에요. 요약해 둘까요?": ["Transcription’s done: {n} line, participants: {m}. Want a summary?", "Transcription’s done: {n} lines, participants: {m}. Want a summary?"],
+  "변환 끝났어요. 대화 {n}개예요. 요약해 둘까요?": ["Transcription’s done: {n} line. Want a summary?", "Transcription’s done: {n} lines. Want a summary?"],
+  "괜찮아요": "No thanks",
 } satisfies Dict;

@@ -16,6 +16,7 @@ import { ItemMenu, Popover } from "../../Popover";
 import type { TactAction, TactMenuAction } from "../../tact/actions";
 import { nearestDockPos, type DockPos } from "../../tact/prefs";
 import type { BotState } from "../../tact/types";
+import { TactBubble } from "./TactBubble";
 import { TactMenu } from "./TactMenu";
 
 const POS_LABEL: [DockPos, string][] = [
@@ -50,6 +51,7 @@ export function NoteDock({
   pos,
   shown,
   onMove,
+  bubble,
 }: {
   rail: Rail;
   memoNote: boolean;
@@ -67,6 +69,8 @@ export function NoteDock({
   /** 지금 그리는 자리: 좁은 창에서 세로는 아래 가운데다 (tact/prefs.effectiveDockPos) */
   shown: DockPos;
   onMove: (p: DockPos) => void;
+  /** 택트가 먼저 거는 말 (MeetingView가 고른다, tact/offer) */
+  bubble?: { text: string; action?: string; onAction?: () => void; onClose: () => void } | null;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -158,7 +162,10 @@ export function NoteDock({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={t("택트")}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            bubble?.onClose();
+            setOpen((o) => !o);
+          }}
           className={cn("relative flex h-10 shrink-0 items-center gap-1.5 rounded-full text-[14px] font-medium tabular-nums outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent", vertical ? "w-10 justify-center" : "pr-3.5 pl-[3px]")}
         >
           <Tact state={busy.state} size={36} animate={busy.state !== "idle"} />
@@ -166,6 +173,7 @@ export function NoteDock({
           {!vertical && <span className="whitespace-nowrap">{busy.text ?? t("택트")}</span>}
           {progress !== null && <span aria-hidden className={cn("absolute bottom-1 h-0.5 origin-left rounded-full bg-primary transition-transform", vertical ? "right-1.5 left-1.5" : "right-3.5 left-[42px]")} style={{ transform: `scaleX(${progress})` }} />}
         </button>
+        {bubble && !open && btn.current && <TactBubble anchor={btn.current} side={vertical ? "left" : "top"} {...bubble} />}
         {open && btn.current && <TactMenu anchor={btn.current} actions={actions} onAction={onAction} onOpenChat={() => openTab("ask")} onClose={() => setOpen(false)} />}
       </DockGroup>
       <DockGroup>
