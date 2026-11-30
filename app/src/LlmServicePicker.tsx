@@ -23,6 +23,9 @@ export interface LlmServices {
   choose: (provider: string) => void;
 }
 
+/** 한 화면에서 고르면 같은 기능을 쓰는 다른 화면(스마트 교정은 요약 선택을 따른다)도 따라가게 알린다 */
+const CHOICE_CHANGED = "tractus:llm-choice-changed";
+
 /** 등록된 서비스와 기본 공급자를 읽는다. 설정에서 키·기본 공급자를 바꾸면(KEY_CHANGED) 다시 읽는다 */
 export function useLlmServices(feature: LlmFeature): LlmServices {
   const [info, setInfo] = useState<{ registered: string[]; def: string; fixed: boolean; models: Record<string, string> } | null>(null);
@@ -38,10 +41,16 @@ export function useLlmServices(feature: LlmFeature): LlmServices {
     window.addEventListener(KEY_CHANGED, load);
     return () => window.removeEventListener(KEY_CHANGED, load);
   }, []);
+  useEffect(() => {
+    const follow = () => setRemembered(readChoice(feature));
+    window.addEventListener(CHOICE_CHANGED, follow);
+    return () => window.removeEventListener(CHOICE_CHANGED, follow);
+  }, [feature]);
   const choose = useCallback(
     (provider: string) => {
       writeChoice(feature, provider);
       setRemembered(provider);
+      window.dispatchEvent(new Event(CHOICE_CHANGED));
     },
     [feature],
   );
