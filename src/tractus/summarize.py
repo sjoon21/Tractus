@@ -4,8 +4,9 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from tractus import prompts
 from tractus.i18n import ai_prompt, t
@@ -29,21 +30,32 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+_ID = re.compile(r"([sm])0*(\d+)", re.IGNORECASE)
+
+
+def canon_ids(ids: list[str]) -> list[str]:
+    """근거 ID를 노트의 모양(s0004, m0001)으로 맞춘다. solar-pro4가 0을 하나 빼고 s004로 쓴 적이 있다(2026-12-01, 재요청에도 같음)."""
+    return [f"{m[1].lower()}{int(m[2]):04d}" if (m := _ID.fullmatch(i.strip())) else i for i in ids]
+
+
+SegmentIds = Annotated[list[str], AfterValidator(canon_ids)]
+
+
 class Topic(_Strict):
     title: str = Field(description="주제 이름")  # i18n-ok: AI 프롬프트
-    segment_ids: list[str] = Field(description="이 주제를 다룬 세그먼트 ID들")  # i18n-ok: AI 프롬프트
+    segment_ids: SegmentIds = Field(description="이 주제를 다룬 세그먼트 ID들")  # i18n-ok: AI 프롬프트
 
 
 class Decision(_Strict):
     text: str = Field(description="결정 내용")  # i18n-ok: AI 프롬프트
-    segment_ids: list[str]
+    segment_ids: SegmentIds
 
 
 class ActionItem(_Strict):
     task: str = Field(description="할 일")  # i18n-ok: AI 프롬프트
     owner: str | None = Field(description="담당자. 전사에 없으면 null")  # i18n-ok: AI 프롬프트
     due: str | None = Field(description="기한. 전사에 없으면 null")  # i18n-ok: AI 프롬프트
-    segment_ids: list[str]
+    segment_ids: SegmentIds
 
 
 class MeetingSummary(_Strict):

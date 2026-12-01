@@ -18,7 +18,7 @@ from tractus.i18n import ai_prompt, t
 from tractus.llm import Provider, complete_json
 from tractus.store import _write_atomic, memo_lines, seg_text
 from tractus.summaries import SCHEMA_VERSION, paths
-from tractus.summarize import _NOT_OWNER, _suggested_only, build_prompt
+from tractus.summarize import _NOT_OWNER, SegmentIds, _suggested_only, build_prompt
 
 KEY = "minutes"
 NAME = t("회의록")  # words-ok: 문서 종류 이름 (WORDS.md §1). 탭 이름: 만들 때의 화면 언어로 template_name에 저장된다
@@ -39,12 +39,12 @@ class _Strict(BaseModel):
 
 class Line(_Strict):
     text: str = Field(description="한 줄 (개조식)")  # i18n-ok: AI 프롬프트
-    segment_ids: list[str] = Field(description="근거가 되는 입력 줄 ID들 (s0012, m0001)")  # i18n-ok: AI 프롬프트
+    segment_ids: SegmentIds = Field(description="근거가 되는 입력 줄 ID들 (s0012, m0001)")  # i18n-ok: AI 프롬프트
 
 
 class Detail(_Strict):
     text: str
-    segment_ids: list[str]
+    segment_ids: SegmentIds
     children: list[Line] = Field(description="한 단계 아래 세부. 없으면 빈 목록")  # i18n-ok: AI 프롬프트
 
 
@@ -65,7 +65,7 @@ class Topic(_Strict):
 
 class Action(_Strict):
     text: str = Field(description="할 일")  # i18n-ok: AI 프롬프트
-    segment_ids: list[str]
+    segment_ids: SegmentIds
     team: str | None = Field(description="담당 팀. 대화에서 말한 경우에만, 아니면 null")  # i18n-ok: AI 프롬프트
     owner: str | None = Field(description="담당자 이름. 이름이 나온 경우에만, 아니면 null")  # i18n-ok: AI 프롬프트
     due: str | None = Field(description="기한. 말한 경우에만, 아니면 null")  # i18n-ok: AI 프롬프트

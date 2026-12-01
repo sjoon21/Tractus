@@ -20,7 +20,7 @@ from tractus import prompts
 from tractus.i18n import ai_prompt, t
 from tractus.llm import Provider, complete_json
 from tractus.store import _write_atomic, is_memo, memo_lines
-from tractus.summarize import _NOT_OWNER, _suggested_only, _where, build_prompt
+from tractus.summarize import _NOT_OWNER, SegmentIds, _suggested_only, _where, build_prompt
 from tractus.summary_templates import MAX_USER_TEMPLATES, TOO_MANY, builtin_templates, clean_name, clean_prompt, get_template, save_user_template, user_templates
 
 SCHEMA_VERSION = 2
@@ -47,7 +47,7 @@ class _Strict(BaseModel):
 
 class Item(_Strict):
     text: str = Field(description="항목 내용 (한두 문장)")  # i18n-ok: AI 프롬프트
-    segment_ids: list[str] = Field(description="이 항목의 근거가 되는 입력 줄 ID들 (s0012, m0001)")  # i18n-ok: AI 프롬프트
+    segment_ids: SegmentIds = Field(description="이 항목의 근거가 되는 입력 줄 ID들 (s0012, m0001)")  # i18n-ok: AI 프롬프트
     owner: str | None = Field(description="담당자. 입력에 이름이 나온 경우에만, 아니면 null")  # i18n-ok: AI 프롬프트
     due: str | None = Field(description="기한. 입력에 있는 경우에만, 아니면 null")  # i18n-ok: AI 프롬프트
 
