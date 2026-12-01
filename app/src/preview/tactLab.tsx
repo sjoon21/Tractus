@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tact } from "@/components/ui/tact";
 import type { BotState } from "../tact/types";
 import { Tact as TactV1 } from "./tact-v1/tact";
+import { TactV3 } from "./tact-v3";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
 const SIZES = [16, 36, 192];
@@ -26,6 +27,7 @@ function Lab() {
   const [state, setState] = useState<BotState>("idle");
   const [scene, setScene] = useState<{ name: string; until: number } | null>(null);
   const [left, setLeft] = useState(0);
+  const [surprise, setSurprise] = useState(0);
   const timers = useRef<number[]>([]);
 
   useEffect(() => void (document.documentElement.dataset.theme = dark ? "dark" : "light"), [dark]);
@@ -57,9 +59,9 @@ function Lab() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 text-[13px]">
+      <div className="mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-6 text-[13px]">
         <header className="flex flex-wrap items-center gap-2">
-          <h1 className="m-0 mr-auto text-[17px] font-semibold">택트 비교 (v1 ↔ v2)</h1>
+          <h1 className="m-0 mr-auto text-[17px] font-semibold">택트 비교 (v1 ↔ v2 ↔ v3 시안)</h1>
           <Button size="sm" variant="outline" onClick={() => setDark((d) => !d)}>
             {dark ? "라이트로" : "다크로"}
           </Button>
@@ -70,6 +72,9 @@ function Lab() {
               {s}
             </Button>
           ))}
+          <Button size="sm" variant="secondary" onClick={() => setSurprise((n) => n + 1)}>
+            놀람 (v3만)
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {Object.keys(SCENARIOS).map((n) => (
@@ -82,11 +87,12 @@ function Lab() {
             {scene && ` · ${scene.name} · 남은 ${(left / 1000).toFixed(1)}초`}
           </span>
         </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {(
             [
               ["v1 (고정본)", TactV1],
               ["v2 (app/src/tact)", Tact],
+              ["v3 시안 (재질·몸 연기)", TactV3],
             ] as const
           ).map(([title, Face]) => (
             <section key={title} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
@@ -94,19 +100,19 @@ function Lab() {
               <div className="flex items-end gap-6">
                 {SIZES.slice(0, 2).map((n) => (
                   <figure key={n} className="m-0 flex flex-col items-center gap-1.5">
-                    <Face state={state} size={n} animate label={`${title} ${n}px`} />
+                    {Face === TactV3 ? <TactV3 state={state} size={n} surprise={surprise} label={`${title} ${n}px`} /> : <Face state={state} size={n} animate label={`${title} ${n}px`} />}
                     <figcaption className="text-[11px] text-subtle-foreground">{n}px</figcaption>
                   </figure>
                 ))}
               </div>
               <div className="flex h-[280px] items-center justify-center rounded-md bg-muted">
-                {Face === Tact ? <Tact state={state} size={SIZES[2]} animate follow label={`${title} 192px`} /> : <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />}
+                {Face === TactV3 ? <TactV3 state={state} size={SIZES[2]} surprise={surprise} label={`${title} 192px`} /> : Face === Tact ? <Tact state={state} size={SIZES[2]} animate follow label={`${title} 192px`} /> : <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />}
               </div>
             </section>
           ))}
         </div>
         <p className="m-0 font-mono text-xs text-muted-foreground">
-          포인터 따라보기: v2 192px만(follow). v1은 따라보지 않는다
+          포인터 따라보기: v2 192px만(follow). v1은 따라보지 않는다. v3: thinking = 갈라지는 스피너, done = 튀었다 합쳐짐, error = 녹아내림, 상태가 바뀌면 출렁임, 16px thinking = 혜성 꼬리
         </p>
       </div>
     </div>
