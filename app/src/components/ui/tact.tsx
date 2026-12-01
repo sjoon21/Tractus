@@ -25,14 +25,15 @@ const SCALE = 70;
 export function Tact({ state, size, animate = false, label }: { state: BotState; size: number; animate?: boolean; label?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
-  const still = useMemo(() => layers(sampleBot({ state, time: 0, scale: SCALE }), ids), [state, ids]);
+  const still = useMemo(() => layers(sampleBot({ state, time: 0, scale: SCALE, size }), ids), [state, ids, size]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
-  const anim = useRef({ track: startTrack(state), clock: 0, last: 0, running: false });
+  const anim = useRef({ track: startTrack(state), clock: 0, last: 0, running: false, size });
+  anim.current.size = size;
 
   const draw = () => {
     const a = anim.current;
-    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, scale: SCALE }), ids);
+    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, scale: SCALE, size: a.size }), ids);
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;

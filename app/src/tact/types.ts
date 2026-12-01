@@ -23,6 +23,8 @@ export interface SampleOptions {
   reducedMotion?: boolean;
   /** Render radius in SVG viewBox units (viewBox is -100..100) */
   scale?: number;
+  /** 그리는 상자 크기(px). 작은 크기에서 눈 최소 두께를 지키는 데 쓴다 */
+  size?: number;
 }
 
 export interface RenderedEye {

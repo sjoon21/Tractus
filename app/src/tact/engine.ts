@@ -1,5 +1,5 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
-import { blinkOpen, eyePath, lerpEye, projectEyes, type EyeSpec, type HeadGaze } from "./eyes";
+import { blinkOpen, eyeOutline, lerpEye, projectEyes, type EyeSpec, type HeadGaze } from "./eyes";
 import { TAU, clamp, easeOutCubic, lerp, r2, smoothstep } from "./math";
 import {
   applyWave,
@@ -56,7 +56,10 @@ export interface SvgLayerIds {
   gooFilterId: string;
 }
 
-const BASE_EYE: EyeSpec = { w: 0.165, h: 0.34, open: 1, happy: 0, tilt: 0 };
+const BASE_EYE: EyeSpec = { w: 0.165, h: 0.34, open: 1, arc: 0, slit: 0, squint: 0, tilt: 0 };
+
+/** 작은 크기(16~20px)에서도 눈이 사라지지 않게 지키는 최소 두께(px) */
+const MIN_EYE_PX = 1.2;
 
 function buildBase(
   state: BotState,
@@ -113,8 +116,8 @@ function buildBase(
         },
         split: 15.8,
         eyes: [
-          { ...BASE_EYE, h: 0.36, open: 0.95 },
-          { ...BASE_EYE, h: 0.36, open: 0.95 },
+          { ...BASE_EYE, h: 0.36, open: 0.95, slit: 0.2 },
+          { ...BASE_EYE, h: 0.36, open: 0.95, slit: 0.2 },
         ],
         dots: [],
         rings: reducedMotion
@@ -145,12 +148,14 @@ function buildBase(
         gaze: {
           yaw: -8 + Math.sin(mt * 1.3) * 10 * w,
           pitch: 12 + Math.cos(mt * 1.9) * 5 * w,
-          roll: -6 * w,
+          // 고개 기울기는 표정이라 동작 줄이기에서도 남긴다
+          roll: -5,
         },
         split: 16.0,
+        // 두 눈을 다르게 찡그린다
         eyes: [
-          { ...BASE_EYE, h: 0.28, open: 0.85, tilt: -4 },
-          { ...BASE_EYE, h: 0.28, open: 0.85, tilt: 4 },
+          { ...BASE_EYE, h: 0.3, open: 0.85, squint: 0.22, tilt: -4 },
+          { ...BASE_EYE, h: 0.3, open: 0.85, squint: 0.32 + Math.sin(mt * 1.7) * 0.06 * w, tilt: 4 },
         ],
         // Rising metaballs act as organic thinking droplets
         dots: [],
@@ -183,13 +188,14 @@ function buildBase(
         offY: -Math.abs(beat) * 0.055 * w,
         gaze: {
           yaw: Math.sin(mt * 4.2) * 12 * w,
-          pitch: -7 + Math.sin(mt * 5.2) * 4 * w,
+          // 0.6초마다 아래쪽(쓰는 줄)을 훑는다
+          pitch: -7 - Math.sin((mt * Math.PI) / 0.6) ** 2 * 5 * w,
           roll: Math.sin(mt * 2.6) * 4 * w,
         },
         split: 16.5,
         eyes: [
-          { ...BASE_EYE, w: 0.175, h: 0.35, open: 1 },
-          { ...BASE_EYE, w: 0.175, h: 0.35, open: 1 },
+          { ...BASE_EYE, w: 0.175, h: 0.35, open: 1, slit: 0.4 },
+          { ...BASE_EYE, w: 0.175, h: 0.35, open: 1, slit: 0.4 },
         ],
         dots,
         rings: [{ cx: 0, cy: 0, r: 1.18, strokeWidth: 2, opacity: 0.42 }],
@@ -213,8 +219,8 @@ function buildBase(
         gaze: { yaw: 0, pitch: 8, roll: 0 },
         split: 17.5,
         eyes: [
-          { ...BASE_EYE, w: 0.19, h: 0.32, open: 1, happy: 1 },
-          { ...BASE_EYE, w: 0.19, h: 0.32, open: 1, happy: 1 },
+          { ...BASE_EYE, w: 0.19, h: 0.32, open: 1, arc: 1 },
+          { ...BASE_EYE, w: 0.19, h: 0.32, open: 1, arc: 1 },
         ],
         dots: [
           { x: -0.98, y: -0.95, r: 0.065, opacity: 0.85, accent: true },
@@ -248,8 +254,9 @@ function buildBase(
         gaze: { yaw: -6, pitch: -8, roll: -12 },
         split: 16.0,
         eyes: [
-          { ...BASE_EYE, w: 0.18, h: 0.24, open: 0.55, tilt: 14 },
-          { ...BASE_EYE, w: 0.18, h: 0.24, open: 0.55, tilt: -14 },
+          // 가로세로비를 1.7 넘게 두어야 처진 기울기가 읽힌다
+          { ...BASE_EYE, w: 0.2, h: 0.24, open: 0.45, tilt: 14 },
+          { ...BASE_EYE, w: 0.2, h: 0.24, open: 0.45, tilt: -14 },
         ],
         dots: [{ x: 0.85, y: -0.98, r: 0.11, opacity: 0.95, accent: false }],
         rings: [],
@@ -292,12 +299,12 @@ function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number,
   return { ...buildBase(state, shape, t, wobble, reduced), orbs: buildOrbs(state, t, wobble, reduced), lid: 1 };
 }
 
-// 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 바꿔치기가 보이지 않게 섞는 중간에 0.2초 깜빡여 가린다
+// 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 섞는 중간에 0.2초 깜빡여 가린다. 가는 틈(slit)은 작은 변화라 세지 않는다
 function bigEyeChange(a: StatePose, b: StatePose): boolean {
   return [0, 1].some((i) => {
     const x = a.eyes[i]!;
     const y = b.eyes[i]!;
-    return Math.abs(x.h - y.h) / 0.34 + Math.abs(x.open - y.open) + Math.abs(x.happy - y.happy) + Math.abs(x.tilt - y.tilt) / 14 > 0.3;
+    return Math.abs(x.h - y.h) / 0.34 + Math.abs(x.open - y.open) + Math.abs(x.arc - y.arc) + Math.abs(x.squint - y.squint) + Math.abs(x.tilt - y.tilt) / 14 > 0.3;
   });
 }
 
@@ -422,13 +429,14 @@ export function sampleBot(opts: PoseOptions): BotFrame {
 
   const eyeCenters = projectEyes(gaze, scale * 0.92, pose.split * style.eyeGap);
   const lid = reduced ? 1 : Math.min(pose.allowBlink ? blinkOpen(opts.time) : 1, pose.lid);
+  const minThick = opts.size ? (MIN_EYE_PX * 200) / opts.size : 0;
 
   const eyes = eyeCenters.map((ep, i) => {
     const spec = pose.eyes[i]!;
     const depthAlpha = clamp((ep.depth - 0.15) * 2.5, 0, 1);
     const w = spec.w * scale * style.eyeScale;
     const h = spec.h * scale * style.eyeScale;
-    const d = eyePath(w, h, spec.open * lid, spec.happy);
+    const d = eyeOutline(spec, w, h, spec.open * lid, minThick);
     const cx = ep.x + pose.offX * scale;
     const cy = ep.y + pose.offY * scale;
     const rot = (spec.tilt * Math.PI) / 180;
