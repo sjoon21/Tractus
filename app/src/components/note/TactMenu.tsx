@@ -23,7 +23,7 @@ export function TactMenu({ anchor, side, actions, onAction, onOpenChat, onClose 
       {(close) => (
         <div className="flex w-[296px] flex-col gap-1">
           <p className="m-0 flex items-center gap-2 px-2 pt-1 text-[13px] font-medium">
-            <Tact state="idle" size={24} />
+            <Tact state="idle" size={24} animate />
             {t("무엇을 도와줄까요?")}
           </p>
           <Textarea

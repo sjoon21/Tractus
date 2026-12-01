@@ -168,7 +168,7 @@ export function NoteDock({
           }}
           className={cn("relative flex h-10 shrink-0 items-center gap-1.5 rounded-full text-[14px] font-medium tabular-nums outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent", vertical ? "w-10 justify-center" : "pr-3.5 pl-[3px]")}
         >
-          <Tact state={busy.state} size={36} animate={busy.state !== "idle"} />
+          <Tact state={busy.state} size={36} animate />
           {/* 세로에서는 글자를 숨긴다: 이름은 aria-label, 진행은 아래 막대 */}
           {!vertical && <span className="whitespace-nowrap">{busy.text ?? t("택트")}</span>}
           {progress !== null && <span aria-hidden className={cn("absolute bottom-1 h-0.5 origin-left rounded-full bg-primary transition-transform", vertical ? "right-1.5 left-1.5" : "right-3.5 left-[42px]")} style={{ transform: `scaleX(${progress})` }} />}
