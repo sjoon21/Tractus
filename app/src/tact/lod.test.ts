@@ -39,5 +39,5 @@ describe("택트 크기별 단계", () => {
           for (const [x, y] of pairs(e.d)) expect(inside([a * x + c * y + tx, b * x + d * y + ty], body), `${state} ${i}`).toBe(true);
         }
       }
-  });
+  }, 20_000); // 6상태 × 240프레임 × 점 판정이라 부하 높은 CI에서 5초를 넘는다
 });

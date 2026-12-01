@@ -21,7 +21,7 @@ import { WeekStrip } from "./WeekStrip";
 
 const RECENT_MAX = 6;
 
-export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent, onSample, recordGate, recording, work, doneId, onAsk }: { notes: MeetingInfo[]; onOpen: (id: string) => void; onAction: (a: NewNoteAction) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; onSample: () => void; recordGate: Decision; recording: boolean; /** 뒤에서 도는 텍스트 변환 */ work: HomeWork | null; /** 변환이 끝났고 아직 열지 않은 노트 */ doneId: string | null; /** ⌘J 서랍을 연다 */ onAsk: () => void }) {
+export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent, onSample, recordGate, recording, work, doneId, onAsk, askOpen }: { notes: MeetingInfo[]; onOpen: (id: string) => void; onAction: (a: NewNoteAction) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; onSample: () => void; recordGate: Decision; recording: boolean; /** 뒤에서 도는 텍스트 변환 */ work: HomeWork | null; /** 변환이 끝났고 아직 열지 않은 노트 */ doneId: string | null; /** ⌘J 서랍을 연다 */ onAsk: () => void; /** 서랍이 열려 있으면 큰 택트를 멈춘다(움직이는 택트는 하나, tact.md 6절 14번) */ askOpen?: boolean }) {
   const caps = useCapabilities();
   const { openCheckup, openModels } = caps;
   const next = useNextEvent();
@@ -49,7 +49,7 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
       <div data-tauri-drag-region className="h-[52px] shrink-0" />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-10 px-8 pt-10 pb-16">
         <h1 className="sr-only">{t("홈")}</h1>
-        <HomeTact notes={notes} eventsToday={eventsToday} small={checklist} work={work} doneId={doneId} onOpen={onOpen} onAsk={onAsk} tipReady={!checklist} />
+        <HomeTact notes={notes} eventsToday={eventsToday} small={checklist} work={work} doneId={doneId} onOpen={onOpen} onAsk={onAsk} tipReady={!checklist} paused={askOpen} />
         {notes.length === 0 && <p className="m-0 text-[15px] font-medium">{t("녹음하거나 메모를 써서 노트를 만드세요. 녹음은 이 Mac에서 텍스트로 변환되고, 파일로 남습니다.")}</p>}
 
         {next && <NextEventCard ev={next} gate={recordGate} recording={recording} onRecord={() => onRecordEvent(next)} />}

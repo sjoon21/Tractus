@@ -40,7 +40,7 @@ describe("택트 상태 전환", () => {
       for (const b of STATES)
         for (const c of STATES)
           if (a !== b && b !== c) expect(maxJump(a, [[T, b], [T + 0.15, c]], T - 0.1, T + 0.8), `${a}→${b}→${c}`).toBeLessThan(MAX_JUMP);
-  });
+  }, 20_000); // 6×5×5 사슬을 60fps로 돌려 부하 높은 CI에서 5초를 넘는다
   test("0.1초 연타: retrieve→thinking→writing", () => {
     expect(maxJump("idle", [[T, "retrieve"], [T + 0.1, "thinking"], [T + 0.2, "writing"]], T - 0.1, T + 1)).toBeLessThan(MAX_JUMP);
   });

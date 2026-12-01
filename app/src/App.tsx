@@ -909,7 +909,7 @@ export function App() {
       </aside>
 
       <main className={cn("main relative h-screen overflow-hidden bg-background transition-[padding] duration-200", askOpen && view.kind === "record" && "min-[1180px]:pr-[440px]")}>
-        {view.kind === "home" && <Welcome notes={meetings} onOpen={openMeeting} onAction={onNewNote} onRecordEvent={onRecordButton} onPrepareEvent={(ev) => void newMemo(ev)} onSample={() => void openSample()} recordGate={recording || recordBlocked ? OK : recordGate} recording={recording} work={homeWork({ transcribing: transcribe.job.running, waiting: transcribe.waitList.length, converting, convProgress })} doneId={lastConverted && converted.current.has(lastConverted) ? lastConverted : null} onAsk={() => setAskOpen(true)} />}
+        {view.kind === "home" && <Welcome notes={meetings} onOpen={openMeeting} onAction={onNewNote} onRecordEvent={onRecordButton} onPrepareEvent={(ev) => void newMemo(ev)} onSample={() => void openSample()} recordGate={recording || recordBlocked ? OK : recordGate} recording={recording} work={homeWork({ transcribing: transcribe.job.running, waiting: transcribe.waitList.length, converting, convProgress })} doneId={lastConverted && converted.current.has(lastConverted) ? lastConverted : null} onAsk={() => setAskOpen(true)} askOpen={askOpen} />}
         {view.kind === "meeting" && (
           <MeetingView
             key={noteEpoch.id === view.id ? `${view.id}.${noteEpoch.n}` : view.id}

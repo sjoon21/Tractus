@@ -10,7 +10,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Tact } from "@/components/ui/tact";
 
 /** small: 시작하기 목록이 보이는 동안 96px. 아니면 창 폭 900·1280·1600에서 128·160·192px */
-export function HomeTact({ notes, eventsToday, small, work, doneId, onOpen, onAsk, tipReady }: { notes: readonly MeetingInfo[]; eventsToday: number | null; small: boolean; work: HomeWork | null; doneId: string | null; onOpen: (id: string) => void; onAsk: () => void; tipReady: boolean }) {
+export function HomeTact({ notes, eventsToday, small, work, doneId, onOpen, onAsk, tipReady, paused }: { notes: readonly MeetingInfo[]; eventsToday: number | null; small: boolean; work: HomeWork | null; doneId: string | null; onOpen: (id: string) => void; onAsk: () => void; tipReady: boolean; paused?: boolean }) {
   // 끝난 얼굴은 2초 동안만, 그 뒤에는 쉬는 얼굴 (글과 단추는 열 때까지 남는다)
   const [cheer, setCheer] = useState(false);
   useEffect(() => {
@@ -23,7 +23,7 @@ export function HomeTact({ notes, eventsToday, small, work, doneId, onOpen, onAs
   return (
     <section aria-label={t("택트")} className="flex flex-col items-center gap-3 text-center">
       <div data-tip="ask">
-        <Tact state={work ? "writing" : cheer ? "done" : "idle"} size={small ? 96 : 192} animate follow className={small ? "size-24" : "size-32 min-[1280px]:size-40 min-[1600px]:size-48"} />
+        <Tact state={work ? "writing" : cheer ? "done" : "idle"} size={small ? 96 : 192} animate={!paused} follow className={small ? "size-24" : "size-32 min-[1280px]:size-40 min-[1600px]:size-48"} />
       </div>
       <div role="status" className="flex min-h-11 flex-col items-center justify-center gap-1">
         {work ? (

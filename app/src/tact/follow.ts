@@ -1,4 +1,4 @@
-// 포인터 따라보기 (docs/design/tact.md, 개선안 8위): 순수 함수만 둔다. 부품은 프레임마다 stepFollow를 한 번 부르고 followLook을 sampleBot의 look으로 넘긴다
+// 포인터 따라보기 (docs/design/tact.md, 개선안 8위): open-bot-avatar(MIT, NOTICE 13번) follow.ts를 따른 순수 함수만 둔다. 부품은 프레임마다 stepFollow를 한 번 부르고 followLook을 sampleBot의 look으로 넘긴다
 import { clamp, lerp, smoothstep } from "./math";
 import type { BotState } from "./types";
 
