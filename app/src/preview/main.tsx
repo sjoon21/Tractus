@@ -15,6 +15,11 @@ import { isWindows } from "../platform";
 
 const EN = new URLSearchParams(location.search).get("lang") === "en";
 const UPDATE = new URLSearchParams(location.search).get("update") === "1";
+// `?home=converting|done`: 홈 택트의 변환 진행·끝 (docs/design/tact.md "홈 자리"). 뒤쪽 노트 둘을 변환 전으로 두고 `변환 전 노트 모두 변환`을 누른다.
+// converting은 첫 노트가 진행 중에 멈춰 있고, done은 둘 다 곧 끝난다
+const HOME = new URLSearchParams(location.search).get("home");
+const recordedIdx = (i: number) => (HOME === "converting" || HOME === "done") && i >= notes.length - 3 && i < notes.length - 1;
+const convertedIds = new Set<string>();
 const [data, macDoctor, macModels, templates] = EN ? [dataEn, doctorEn, modelsEn, templatesEn] : [dataKo, doctorKo, modelsKo, templatesKo];
 // `?os=windows`: Windows 미리보기 등록 목록 모양 (설계 asr-onnx.md 4.2·4.4: vad·asr-std뿐, 다른 기능은 platform 잠금, 메모리 16 GB 미만)
 const WIN_IDS = ["vad", "asr-std"];
@@ -360,7 +365,22 @@ const handlers: Record<string, (a: T) => unknown> = {
   marks_save: (a) => ((noteMarks = { ...noteMarks, [a.id]: a.marks }), { marks: a.marks }),
   summary_start: fakeSummary,
   // 세 번째 노트는 이번 주 화요일 데일리 스탠드업(calendar_week의 s1)으로 녹음한 노트다: 이번 주 띠에서 일정 아래에 보인다
-  list_meetings: () => notes.map(info).map((m, i) => (i === 2 ? { ...m, event: { id: "s1", title: "", start: standupAt() } } : m)),
+  list_meetings: () =>
+    notes
+      .map(info)
+      .map((m, i) => (i === 2 ? { ...m, event: { id: "s1", title: "", start: standupAt() } } : m))
+      .map((m, i) => (recordedIdx(i) && !convertedIds.has(m.id) ? { ...m, state: "recorded", segments: 0 } : m)),
+  convert_note: (a) => {
+    const job = (payload: T) => void emit("job", { job: a.job, kind: "convert", ...payload });
+    setTimeout(() => job({ event: "stage", stage: "transcribe" }), 50);
+    setTimeout(() => job({ event: "progress", done: 4, total: 10 }), 120);
+    if (HOME !== "done") return;
+    setTimeout(() => {
+      convertedIds.add(a.id);
+      job({ event: "done", meeting_id: a.id });
+      job({ event: "exit", code: 0 });
+    }, 700);
+  },
   note_sample: () => (sampleId = notes.find((n) => n.t.title.includes(Q3))?.t.meeting_id ?? notes[0].t.meeting_id),
   list_recordings: () => [],
   list_folders: () => [{ id: "f1", name: EN ? "Customers" : "고객사", parent: null, order: 0, created_at: "2026-10-01T09:00:00+09:00" }],
@@ -460,3 +480,11 @@ mockIPC(
 );
 
 await import("../main");
+
+if (HOME === "converting" || HOME === "done") {
+  const { CONVERT_ALL_TITLE } = await import("../recorded");
+  const press = setInterval(() => {
+    const b = document.querySelector<HTMLButtonElement>(`button[title="${CONVERT_ALL_TITLE}"]`);
+    if (b) clearInterval(press), b.click();
+  }, 200);
+}

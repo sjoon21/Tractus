@@ -211,7 +211,6 @@ export default {
   "녹음 방식": "Recording mode",
   "녹음 방식: {mode}": "Recording mode: {mode}",
   "노트 검색": "Search notes",
-  "택트 (⌘J)": "Tact (⌘J)",
   "{exts} — 창에 끌어 놓아도 됩니다": "{exts} — or drag files onto the window",
   "가져오기 진행": "Import progress",
   "대기 중": "Waiting",

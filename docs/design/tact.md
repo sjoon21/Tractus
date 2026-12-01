@@ -122,6 +122,31 @@
   - 화면 문구: 앱 TS/TSX 약 42곳(테스트 제외), Rust와 코어 약 25곳, 영어 문구표 약 16곳(2026-11-30 기준 `grep` 개수). 테스트 기대값도 함께 바뀐다.
   - 택트가 생겨서 "택트(캐릭터)"와 "택트가 쓰는 뒤쪽 회사(Upstage·OpenAI 등)"를 또렷이 나눠 부르려는 것이 이유다.
 
+### 3.6 홈 자리 (2026-12-01, 품질 개선안 2절)
+
+홈(`components/home/HomeTact.tsx`, `Welcome.tsx` 맨 위)의 `FlickeringGrid` 가운데에 큰 택트 하나를 둔다. 홈에는 Dock이 없으므로 움직이는 택트는 이것 하나다(6절 14번).
+
+- **크기:** 창 폭 900·1280·1600에서 128·160·192px(CSS `min-[1280px]`·`min-[1600px]`). 시작하기 목록이 보이는 동안은 96px. 단계는 모두 큼(60fps)이다.
+- **아래 줄은 이 기기가 아는 사실만:** 시간대 인사(`좋은 아침이에요` 등, 이 Mac의 시각)와 `이번 주 노트 {n}개 · 오늘 일정 {n}개`. 이번 주 노트는 이번 주 띠와 같이 `created_at`의 날로 세고 예시 노트는 빼며, 오늘 일정은 띠가 이미 읽은 일정 수를 받는다(따로 읽지 않는다). 0개는 말하지 않는다. 규칙은 `tact/home.ts`.
+- **입구:** `노트 전체에 물어보세요 ⌘J` 단추가 기존 ⌘J 서랍을 연다(App이 `onAsk`로 넘긴다). 기능 안내 `CoachMark id="ask"`는 이 택트를 가리킨다(쓰이지 않던 안내를 여기 붙임). ⌘J 서랍이 열려 있으면 큰 택트는 멈춘다(움직이는 택트는 하나, 6절 14번).
+- **뒤에서 도는 일:** 녹음 변환 줄(`useTranscribeQueue`)이나 변환 전 노트 줄(`useConvertQueue`)이 돌면 쓰는 얼굴과 `녹음 {n}개를 텍스트로 변환하는 중`을 함께 보인다. 변환 전 노트만 여러 개 돌 때는 ` · {n}/{total}`을 붙인다. 진행 글은 소유자 요구로 남긴다(얼굴만으로 진행을 말하지 않는다).
+- **끝나면:** 2초 동안 끝 얼굴(한 번 깡충)과 `변환 끝났어요. 열어 볼까요?` + `열기`. 글과 단추는 그 노트를 열 때까지 남는다(App의 `converted` 집합에서 빠지면 사라진다). AI 일은 제안하지 않는다(노트 화면 Dock이 3.4절대로 제안한다).
+- **포인터:** 따라보기(`follow`)를 켠다. 누르면 0.6초 한 번 통 튄다(`pokeAge`, 상태는 그대로).
+- **조용히 하기:** 포인터가 20초 움직이지 않으면 idle의 시선 배회·흔들림을 0.8초 시간 상수로 줄여 숨쉬기와 깜빡임만 남기고 30fps로 내린다(`quiet`, `follow.ts` `stepQuiet`). 포인터가 움직이면 같은 속도로 깨어난다.
+- **동작 줄이기:** 멈춘 얼굴과 글만 보인다(표정은 상태에 따라 바뀐다).
+- **미리보기:** `/preview.html?home=converting`(첫 노트가 진행 중에 멈춤), `?home=done`(둘 다 곧 끝남).
+
+### 3.7 액체 택트 (2026-12-01, 소유자 결정)
+
+홈의 큰 택트(96·128·160·192px)는 액체 택트(`components/ui/tact-liquid.tsx`)다. 작은 택트(Dock·답변 얼굴·만드는 중 줄)는 지금 SVG(`tact.tsx`) 그대로다.
+
+- **몸**: WebGL2 레이마칭(`tact/liquid.ts`). three.js 없이 삼각형 하나와 조각 셰이더로, 타원체 몸과 방울을 smooth-min(k 16, error는 녹을수록 30까지)으로 잇고 감싸는 확산광·넓은·좁은 반사광·프레넬 가장자리(glow 색)·하늘 반사·투과광·바닥 그림자를 계산한다. 캔버스는 상자의 1.5배(방울이 밖으로 나간다)다.
+- **눈·표정**: 엔진 프레임의 눈 위에 SVG로 얹는다. Anki Vector식 시선(옮겨 가는 동안 세로로 눌림, 오른눈이 늦게 따라옴, 큰 이동에 40% 깜빡임), 상태별 위·아래 눈꺼풀(pycozmo 수치), 2차 동역학(t3ssel8r 수식)으로 움직이는 몸 자세와 방울 뒤따라오기, retrieve·thinking 앞 0.16초 멈칫, error 녹아 퍼지기와 떨어지는 방울.
+- **SVG로 돌아가기**: WebGL2를 만들지 못하거나 컨텍스트를 잃으면 SVG 재질(깊이 그라디언트·시선 반사광·테두리 빛·바닥 빛)로 그린다. 액체로 그린 처음 90프레임의 rAF 간격 중앙값이 25ms를 넘으면 SVG로 90프레임 재 보고, SVG가 0.8배 미만으로 빠를 때만 SVG로 남는다(저전력 모드처럼 화면이 30fps인 곳에서 잘못 끄지 않게).
+- **멈춤**: `animate`가 아니거나 숨은 창·화면 밖이면 rAF를 멈추고, 동작 줄이기에서는 사건 없는 멈춘 얼굴이다.
+- **측정 (2026-12-01, `preview.html` 홈, 화면 배율 2)**: 576×576px에 방울 4개를 그리고 GPU 완료까지 기다린 한 프레임이 WebKit(Playwright WebKit) 0.82ms, Chrome 2.5ms다. Chrome은 60fps를 지킨다. Playwright WebKit은 빈 페이지도 30fps로 돌아 프레임률은 비교하지 못했다. 실제 앱 창(WKWebView)과 WebView2는 아직 재지 않았다.
+- **리서치**: 상태 반응 명세와 검토는 작업 기록(scratchpad `botref2/reaction-spec.md`)에 있다. 몸에서 튀어 나갔다 합쳐지는 done 방울은 징그럽게 읽혀 뺐고, retrieve 몸 둘레 방울과 error 녹기는 소유자가 좋아해 남겼다.
+
 ## 4. 제약
 
 - **앱 디자인 규칙(app/DESIGN.md):** 새 CSS 파일과 색 상수를 만들지 않는다. 색은 `app/src/theme.css` 토큰으로 둔다. 택트 색(지금 `#7c3aed`, 빛 `#8b5cf6`→`#0ea5e9`, 오류 `#52525b`)은 라이트·다크 토큰으로 새로 만든다. 부품은 `app/src/components/ui/`에 둔다. 테스트가 HTML 문자열에서 `aria-disabled`·`disabled`를 찾으므로 클래스 이름에 그 글자를 쓰지 않는다.
@@ -144,7 +169,7 @@
 - **온보딩:** `onboarding.ts`·`CoachMark`·`hintDismiss.ts`
 - **별 아이콘 자리:** `App.tsx`(사이드바 `AI 어시스턴트`, 서랍 제목, 명령 팔레트), `PolishControls.tsx`, `EnhancedNote.tsx`, `components/ui/sparkles-icon.tsx`
 - **Dock 부품:** `components/ui/dock.tsx`(`Dock`·`DockGroup`). 쓰는 곳은 `NoteDock.tsx`, `RecordView.tsx`, `preview/gallery.tsx`
-- **봇 엔진:** `sampleBot({state, prevState, blend, time, look, style, reducedMotion, scale})` → 프레임. 그리기 함수는 `renderRingsMarkup`·`renderMetaballBodyMarkup`·`renderEyesMarkup`·`renderDotsMarkup`이다. React 부품 `BotAvatar.tsx`는 이 넷을 쓰고, `renderBotSvg`(SVG 한 장)는 클립 내보내기(`export_ffmpeg.ts`)만 쓴다.
+- **봇 엔진:** `sampleBot({state, prevState, blend, time, look, style, reducedMotion, scale})` → 프레임. 상태 전환은 `Track`(`startTrack`·`retarget`·`trackOptions`)으로 다룬다. 섞기는 0.42초 smoothstep이다. 섞는 도중에 또 바뀌면 지금 보이는 합성 포즈(`samplePose`)를 얼려 `from`으로 넘기고, 거기서 이어 섞는다. 눈 모양이 크게 바뀌면 섞는 중간에 0.2초 깜빡여 가린다. 부품의 시계는 ref에 있고 0으로 돌리지 않으며, 한 프레임은 0.064초까지만 센다. `transition.test.ts`가 상태 쌍과 0.1초 연타에서 프레임 사이 눈·몸 중심 이동을 잰다. 눈(`eyes.ts`)은 알약·기쁜 반원·가는 틈 세 모양을 같은 40점으로 다시 샘플링해 점마다 섞고(`arc`·`slit` 비율), 이웃 중점을 잇는 Q 곡선으로 닫는다. 그래서 표정이 바뀔 때 모양을 바꿔치기하지 않는다. `squint`는 두 눈이 따로 갖는다. 상태별 표정: idle 알약, retrieve 틈 0.2, thinking 두 눈 다른 찡그림(0.22·0.32)과 고개 −5°, writing 틈 0.4와 0.6초마다 아래 훑기, done 반원, error 가로세로비 1.7 넘는 처진 눈. 상자 크기(`size`)를 받으면 눈 두께를 1.2px 아래로 줄이지 않는다. `eyes.test.ts`가 표정 사이 연속성과 이 표를 본다. 대기 동작은 seed로 정한다(`seed`, 기본 0): 깜빡임 `blinkAt(seed, t, rate)`은 4.2초 칸마다 한 번(칸 안 자리는 seed), 0.18초(감기 45%·뜨기 55%), 20%는 0.3초 뒤 한 번 더, thinking ×0.7·writing ×1.3이다. idle은 1.9초마다 시선 목표를 새로 고르고(40%는 정면) 0.16초 만에 옮기며, 그 위에 서로 나누어떨어지지 않는 주기(`loopNoise`: yaw 6.1·pitch 4.7·roll 5.3·들썩임 3.4초와 짝)의 표류를 더한다. 숨은 v1 그대로 꿀렁인다(가로 ±2.4%·세로 ∓2.2%, 약 3초, 들썩임 3%, 메타볼이 몸 가장자리 0.76±0.18을 돌며 밀어낸다: 한때 줄였다가 꿀렁임이 사라져 되돌렸다). 눈 기본 크기는 `DEFAULT_STYLE.eyeScale` 1.4배다. 부품은 `useId`로 seed를 만들고 시계를 `seedPhase(seed)`에서 시작해 여러 택트가 함께 깜빡이지 않는다(깜빡임 칸도 그 위상에 맞춰 시작 순간·멈춘 그림에는 감지 않는다). `idle.test.ts`가 결정성과 seed마다 다른 깜빡임을 본다. 한 번만 일어나는 사건은 `stateAge`(상태가 시작된 뒤 지난 초, `trackOptions`가 준다. 없으면 다 지나간 것으로 본다)로 정한다: done은 들어간 뒤 0.12초부터 한 번 끄덕인다(뛰지 않는다: 답마다 나오므로 짧고 조용히, 2026-12-01 리서치). 0.3초 동안 바닥을 기준으로 sy −3%로 눌렸다가 +1% 넘침 한 번으로 0.82초 안에 멈춘다(`nod`). 눈은 0.27–0.45초에 ^^(arc 0.85)로 웃고 0.86–1.06초에 깜빡임 없이 알약으로 풀리며, 그 뒤 1.5초는 깜빡이지 않는다(`doneArc`, 동작 줄이기에서는 ^^ 그대로). done으로 섞을 때는 가운데 깜빡임으로 가리지 않는다. done에는 방울·착지 링·반짝 점이 없다(튀어 나갔다 합쳐지는 방울은 징그럽게 읽혔다). retrieve의 몸 둘레 방울과 error의 바닥 방울은 소유자가 좋아해 그대로 둔다. 섞을 때 떠나는 방울은 몸 속으로 가라앉는다. error는 섞기가 거의 끝난 0.36초에 한 번 움찔해(속도 0에서 출발) 0.43초에 가장 크게 물러선 뒤 깜빡임만 남기고 가만히 있다. 예전의 무한 반복(done `% 1` 점프, error `% 2.4` 흔들기)은 없앴다. 처음 그린 상태와 동작 줄이기에는 사건이 없다. `events.test.ts`가 본다. 그리기 함수는 `renderRingsMarkup`·`renderMetaballBodyMarkup`·`renderEyesMarkup`·`renderDotsMarkup`이고, 작은 단계는 `renderBodyMarkup`(몸 path 하나)을 쓴다. 크기별 단계(`lodFor(size)`, `LOD_FPS`): 20px 이하는 몸 path·눈·깜빡임만 그리고(goo·광택·메타볼·링·점 없음, 눈 `SMALL_EYE_BOOST` 1.5배, `lod.test.ts`가 어떤 상태에서도 눈이 몸 안에 있는지 본다) 30fps, 24~64px는 전부 30fps, 96px 이상은 전부 60fps다. 192px 측정(2026-12-01, headless Chrome, DPR 2, `/tact-lab.html`에서 v2 192px 하나만): 60fps를 지키고 20ms 넘는 프레임이 없다. 렌더러 주 스레드는 프레임당 약 3ms(그중 스크립트 1.1~1.3ms)이고, goo 필터는 GPU 프로세스 래스터를 프레임당 약 0.9ms에서 1.6ms로 늘린다. 예산(16.7ms)에 넉넉해서 개선안 6위 1단계(요소를 두고 `setAttribute`만 바꾸기)는 미뤘다. WKWebView·WebView2는 아직 재지 않았다. 포인터 따라보기(`follow.ts`, 부품의 `follow`, 96px 이상에서만, 동작 줄이기에서는 끈다): 기준점은 상자 중심이 아니라 눈(`EYE_ORIGIN`)이고, 거리는 반경(상자 크기, 최소 160px)으로 나눠 tanh로 포화한다. 시선은 τ 0.12초, 주목도는 τ 0.3초로 다가가(`1−e^(−dt/τ)`, 프레임레이트와 무관) 주목도의 smoothstep이 가중치다. 눈은 시선 범위(yaw 26°·pitch 20°)의 70%만 쓰고 몸이 반지름의 5%까지 기울며, 따라보는 동안 쉬는 시선 흔들림은 30%만 남는다. idle이 아닌 상태에서는 가중치 0.55로만 섞는다. 상자가 0이거나 값이 NaN이면 목표를 버린다. 예전의 `lerp(…, 0.72)` 고정 혼합은 없앴다. `follow.test.ts`가 본다. React 부품 `BotAvatar.tsx`는 이 넷을 쓰고, `renderBotSvg`(SVG 한 장)는 클립 내보내기(`export_ffmpeg.ts`)만 쓴다.
 - **Dock 자리:** Dock은 떠 있는 부품이 아니다. `MeetingView.tsx` 아래쪽 sticky 묶음 안에 `NotePlayer`·`RecordPill`과 함께 있고, 찾아 바꾸기 줄도 그 묶음을 전제로 짜여 있다.
 - **화면 쪽 편의 설정은 localStorage다:** 패널 접힘(`panels.ts`), 테마, 기능 안내 켜고 끄기(`tips.ts`), 공급자 선택(`llmKey.ts`), 온보딩, 노트마다 닫은 안내(`hintDismiss.ts`).
 
