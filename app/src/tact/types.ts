@@ -15,6 +15,8 @@ export interface SampleOptions {
   prevState?: BotState;
   /** 0..1 transition progress from prevState -> state */
   blend?: number;
+  /** 지금 상태가 시작된 뒤 지난 초. done 깡충·error 움찔은 이 값으로 한 번만 일어난다(없으면 다 지나간 것) */
+  stateAge?: number;
   /** Elapsed time in seconds */
   time: number;
   /** 깜빡임·시선 배회를 정하는 값. 택트마다 다르게 주면 함께 깜빡이지 않는다(기본 0) */

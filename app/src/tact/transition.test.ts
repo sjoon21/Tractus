@@ -28,7 +28,7 @@ function maxJump(start: BotState, changes: [number, BotState][], from: number, u
   return worst;
 }
 
-// error의 흔들림은 2.4초마다 다시 시작해(4위에서 없앤다) 그 순간을 피해 3초에 바꾼다
+// 바꾸는 시각(사건은 상태마다 한 번이라 어느 시각이든 된다)
 const T = 3;
 
 describe("택트 상태 전환", () => {
