@@ -18,10 +18,13 @@ function layers(frame: BotFrame, ids: Ids): [string, string, string, string] {
   return [renderRingsMarkup(frame, ids.ring), renderMetaballBodyMarkup(frame, pal, ids.goo, ids.gloss), renderEyesMarkup(frame, pal), renderDotsMarkup(frame, pal)];
 }
 
+// 몸을 상자의 약 70%로 키운다(엔진 기본 56%는 36px에서도 작아 보였다). 찾기 링은 상자 밖으로 조금 넘친다(overflow visible)
+const SCALE = 70;
+
 export function Tact({ state, size, animate = false, label }: { state: BotState; size: number; animate?: boolean; label?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
-  const still = useMemo(() => layers(sampleBot({ state, time: 0 }), ids), [state, ids]);
+  const still = useMemo(() => layers(sampleBot({ state, time: 0, scale: SCALE }), ids), [state, ids]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
   const anim = useRef({ state, prev: state, changedAt: -1, start: 0, running: false });
@@ -29,7 +32,7 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
   const draw = (now: number) => {
     const a = anim.current;
     const blend = a.changedAt < 0 ? 1 : Math.min(1, (now - a.changedAt) / 1000 / BLEND_SEC);
-    const html = layers(sampleBot({ state: a.state, prevState: blend < 1 ? a.prev : undefined, blend, time: (now - a.start) / 1000 }), ids);
+    const html = layers(sampleBot({ state: a.state, prevState: blend < 1 ? a.prev : undefined, blend, time: (now - a.start) / 1000, scale: SCALE }), ids);
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;

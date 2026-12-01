@@ -51,7 +51,6 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
         {next && <NextEventCard ev={next} gate={recordGate} recording={recording} onRecord={() => onRecordEvent(next)} />}
         {checklist && <OnboardingCard steps={steps} onStep={onStep} />}
         {/* 홈의 안내는 시작하기 목록을 마치거나 닫은 뒤에 (목록을 가리지 않게) */}
-        <CoachMark id="ask" side="right" ready={!checklist && notes.some((n) => !n.sample)} />
         {next && <CoachMark id="calendar" ready={!checklist} />}
 
         <WeekStrip notes={notes} onOpen={onOpen} onRecordEvent={onRecordEvent} onPrepareEvent={onPrepareEvent} recordGate={recordGate} recording={recording} hero={next} />

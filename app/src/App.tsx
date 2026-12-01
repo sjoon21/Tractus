@@ -38,7 +38,7 @@ import type { NewNoteAction } from "./menu";
 import { RecModeIcon, RecordModeMenu } from "./RecordModeMenu";
 import { NewNoteMenu } from "./NewNoteMenu";
 import { dropMemo, exportFormatsFor, flushMemos, isMemo, settleMemo } from "./memo";
-import { forOs, isMod, isWindows } from "./platform";
+import { isMod, isWindows } from "./platform";
 import { RecordView } from "./RecordView";
 import { deleteDialogText, deletedText, deleteFailure, deleteReduce, IDLE_DELETE, type DeleteTarget } from "./remove";
 import { SearchView } from "./SearchView";
@@ -60,7 +60,6 @@ import { PANEL_TEXT, RAIL_REC_LABEL, railPendingLabel, railRecState, toggleLabel
 import { check } from "@tauri-apps/plugin-updater";
 import { AudioLines, BookA, Box, Download, Folder as FolderIcon, House, Mic, PanelLeft, Settings, SquarePen, Star, Stethoscope, Tag, Upload, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/components/ui/utils";
 import { SIDE_ITEM } from "@/components/sidebar";
 import { Tact } from "@/components/ui/tact";
@@ -100,13 +99,15 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [exportReq, setExportReq] = useState<ExportReq | null>(null); // ⌘K의 노트 내보내기 요청
   const askInput = useRef<HTMLTextAreaElement>(null);
-  const askButton = useRef<HTMLButtonElement>(null);
+  const askReturn = useRef<HTMLElement | null>(null); // 서랍을 닫으면 연 자리로 초점을 돌려준다
   const closeAsk = useCallback(() => {
     setAskOpen(false);
-    askButton.current?.focus();
+    askReturn.current?.focus();
   }, []);
   useEffect(() => {
-    if (askOpen) askInput.current?.focus();
+    if (!askOpen) return;
+    askReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    askInput.current?.focus();
   }, [askOpen]);
   const [toasts, setToasts] = useState<(Toast & { id: number })[]>([]);
   const toastId = useRef(0);
@@ -858,23 +859,6 @@ export function App() {
           <button className={SIDE_ITEM} aria-current={view.kind === "home"} onClick={() => void go({ kind: "home" })}>
             <House aria-hidden />
             {t("홈")}
-          </button>
-          <button
-            ref={askButton}
-            className={cn(SIDE_ITEM, "group/ai relative isolate hover:bg-transparent aria-expanded:bg-sidebar-accent")}
-            aria-expanded={askOpen}
-            aria-controls="ask-drawer"
-            aria-keyshortcuts={forOs("Meta+J")}
-            aria-label={t("택트")}
-            title={t("택트 (⌘J)")}
-            data-tip="ask"
-            onClick={() => setAskOpen((o) => !o)}
-          >
-            {/* 가리키면 옅은 보라→하늘색 바탕이 번진다 */}
-            <span className="pointer-events-none absolute inset-0 -z-10 rounded-md bg-gradient-to-r from-tact-glow-1/14 via-tact-glow-2/10 to-transparent opacity-0 transition-opacity duration-300 group-hover/ai:opacity-100" aria-hidden />
-            <Tact state="idle" size={16} />
-            <span className="group-hover/ai:bg-[linear-gradient(90deg,var(--sidebar-foreground)_0%,var(--sidebar-foreground)_35%,var(--tact-glow-1)_45%,var(--tact-glow-2)_55%,var(--sidebar-foreground)_65%,var(--sidebar-foreground)_100%)] bg-[length:200%_100%] bg-clip-text group-hover/ai:animate-shine group-hover/ai:text-transparent">{t("택트")}</span>
-            <Kbd className="ml-auto">⌘J</Kbd>
           </button>
           <button className={SIDE_ITEM} aria-current={view.kind === "dictionary"} title={t("사전: 텍스트로 변환할 때 더 정확하게 알아들을 단어")} onClick={() => void go({ kind: "dictionary" })}>
             <BookA aria-hidden />
