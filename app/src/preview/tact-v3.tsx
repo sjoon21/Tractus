@@ -2,10 +2,11 @@
 // 재질과 몸 연기를 얹어 본다. 앱 엔진은 건드리지 않는다.
 // - 재질: 안쪽 깊이 그라디언트(userSpaceOnUse, 가장자리 그늘 포함), 시선을 따라가는 반사광 + 반짝점, 위 테두리 빛(InsetPass 기법), 바닥 빛(caustic)
 // - 출렁임: 상태가 바뀌거나 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번
-// - thinking: 몸이 갈라져 4방울 스피너가 된다. 질량 보존 r_core = √(1 − Σrᵢ²), 90°씩 650ms 스프링(ζ 0.6, k 200: M3 LoadingIndicator 리듬)
+// - 스피너(lab 단추, thinking 얼굴은 엔진 그대로): 몸이 갈라져 4방울 스피너가 된다. 질량 보존 r_core = √(1 − Σrᵢ²), 90°씩 650ms 스프링(ζ 0.6, k 200: M3 LoadingIndicator 리듬)
 // - done: 방울이 튀어 나갔다 다시 합쳐진다. error: 바닥 쪽으로 녹아 처지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
 // - ≤20px thinking: 몸 둘레를 도는 혜성 꼬리(OctopSpinner 기법)
 import { useEffect, useId, useMemo, useRef } from "react";
+import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
 import { SMALL_EYE_BOOST, getPalette, lodFor, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import type { BotFrame, BotState } from "@/tact/types";
 
@@ -44,6 +45,9 @@ type Anim = {
   rippleAmp: number;
   splashAt: number;
   surpriseUntil: number;
+  spin: boolean;
+  fol: typeof FOLLOW_REST;
+  ptr: { x: number; y: number } | null;
 };
 
 function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: boolean) {
@@ -79,7 +83,7 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
 
   if (small) {
     let comet = "";
-    if (f.state === "thinking") {
+    if (a.spin) {
       const th = a.clock * TAU * 1.1;
       for (let i = 0; i < 10; i++) {
         const t = th - i * 0.2;
@@ -143,8 +147,8 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   return `<defs>${defs}</defs><g transform="${outer}">${body}${lit}${eyesG}</g>`;
 }
 
-/** surprise: 바뀔 때마다 놀람 한 번(lab 단추) */
-export function TactV3({ state, size, surprise = 0, label }: { state: BotState; size: number; surprise?: number; label?: string }) {
+/** surprise: 바뀔 때마다 놀람 한 번, spin: 몸이 갈라지는 스피너(lab 단추). 192px는 v2처럼 포인터를 따라본다 */
+export function TactV3({ state, size, surprise = 0, spin = false, label }: { state: BotState; size: number; surprise?: number; spin?: boolean; label?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo(() => ({ goo: `v3-goo-${uid}`, uid: `v3-${uid}` }), [uid]);
   const small = lodFor(size) === "small";
@@ -162,7 +166,12 @@ export function TactV3({ state, size, surprise = 0, label }: { state: BotState; 
     rippleAmp: 0,
     splashAt: -10,
     surpriseUntil: -10,
+    spin,
+    fol: FOLLOW_REST,
+    ptr: null,
   });
+  a.current.spin = spin;
+  const svg = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     const s = a.current;
@@ -190,7 +199,7 @@ export function TactV3({ state, size, surprise = 0, label }: { state: BotState; 
       const dt = s.last ? Math.min((now - s.last) / 1000, 0.064) : 0.016;
       s.last = now;
       s.clock += dt;
-      const loading = s.state === "thinking";
+      const loading = s.spin;
       spring(s.split, loading ? 1 : 0, dt, 90, 0.75);
       if (loading && s.clock >= s.ang.next) {
         s.ang.target += Math.PI / 2;
@@ -199,15 +208,25 @@ export function TactV3({ state, size, surprise = 0, label }: { state: BotState; 
       spring(s.ang, s.ang.target, dt, 200, 0.6);
       spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : loading ? 0.9 : 1, dt, 260, 0.38);
       spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
-      const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed: 3, scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
+      const el = svg.current;
+      if (lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
+      const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed: 3, look: followLook(s.fol), scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
       if (g.current) g.current.innerHTML = markup(f, s, ids, small);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const move = (e: PointerEvent) => void (a.current.ptr = { x: e.clientX, y: e.clientY });
+    const away = (e: PointerEvent) => void (e.relatedTarget === null && (a.current.ptr = null));
+    window.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("pointerout", away);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerout", away);
+    };
   }, [ids, size, small]);
 
   return (
-    <svg width={size} height={size} viewBox="-100 -100 200 200" fill="none" className="shrink-0 overflow-visible" role="img" aria-label={label}>
+    <svg ref={svg} width={size} height={size} viewBox="-100 -100 200 200" fill="none" className="shrink-0 overflow-visible" role="img" aria-label={label}>
       <defs>
         <filter id={ids.goo} x="-60%" y="-60%" width="220%" height="220%" colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />

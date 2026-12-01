@@ -3,7 +3,7 @@
 // '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.42초 동안 섞는다(섞는 도중이면 보이는 모습을 얼려 거기서 이어 섞는다).
 // 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다.
 // seed는 useId에서 만들고 시계는 seed 위상에서 시작한다. 그래서 Dock과 답변 얼굴이 함께 깜빡이지 않는다.
-// 크기별 단계(lodFor): ≤20px는 몸 path·눈·깜빡임만(눈 1.35배) 30fps, 24–64px는 전부 30fps, ≥96px는 전부 60fps
+// 크기별 단계(lodFor): ≤20px는 몸 path·눈·깜빡임만(눈 1.5배) 30fps, 24–64px는 전부 30fps, ≥96px는 전부 60fps
 // `follow`는 큰 단계(≥96px)에서만 포인터를 따라본다(follow.ts). 움직일 때만 돌므로 '동작 줄이기'에서는 꺼진다.
 // follow일 때 누르면 한 번 통 튀고, 포인터가 20초 없으면 조용해진다(숨쉬기·깜빡임만, 30fps). 홈 자리(docs/design/tact.md)
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";

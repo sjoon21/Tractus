@@ -28,6 +28,7 @@ function Lab() {
   const [scene, setScene] = useState<{ name: string; until: number } | null>(null);
   const [left, setLeft] = useState(0);
   const [surprise, setSurprise] = useState(0);
+  const [spin, setSpin] = useState(false);
   const timers = useRef<number[]>([]);
 
   useEffect(() => void (document.documentElement.dataset.theme = dark ? "dark" : "light"), [dark]);
@@ -75,6 +76,9 @@ function Lab() {
           <Button size="sm" variant="secondary" onClick={() => setSurprise((n) => n + 1)}>
             놀람 (v3만)
           </Button>
+          <Button size="sm" variant={spin ? "default" : "secondary"} onClick={() => setSpin((v) => !v)}>
+            스피너 {spin ? "끄기" : "켜기"} (v3만)
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {Object.keys(SCENARIOS).map((n) => (
@@ -100,19 +104,19 @@ function Lab() {
               <div className="flex items-end gap-6">
                 {SIZES.slice(0, 2).map((n) => (
                   <figure key={n} className="m-0 flex flex-col items-center gap-1.5">
-                    {Face === TactV3 ? <TactV3 state={state} size={n} surprise={surprise} label={`${title} ${n}px`} /> : <Face state={state} size={n} animate label={`${title} ${n}px`} />}
+                    {Face === TactV3 ? <TactV3 state={state} size={n} surprise={surprise} spin={spin} label={`${title} ${n}px`} /> : <Face state={state} size={n} animate label={`${title} ${n}px`} />}
                     <figcaption className="text-[11px] text-subtle-foreground">{n}px</figcaption>
                   </figure>
                 ))}
               </div>
               <div className="flex h-[280px] items-center justify-center rounded-md bg-muted">
-                {Face === TactV3 ? <TactV3 state={state} size={SIZES[2]} surprise={surprise} label={`${title} 192px`} /> : Face === Tact ? <Tact state={state} size={SIZES[2]} animate follow label={`${title} 192px`} /> : <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />}
+                {Face === TactV3 ? <TactV3 state={state} size={SIZES[2]} surprise={surprise} spin={spin} label={`${title} 192px`} /> : Face === Tact ? <Tact state={state} size={SIZES[2]} animate follow label={`${title} 192px`} /> : <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />}
               </div>
             </section>
           ))}
         </div>
         <p className="m-0 font-mono text-xs text-muted-foreground">
-          포인터 따라보기: v2 192px만(follow). v1은 따라보지 않는다. v3: thinking = 갈라지는 스피너, done = 튀었다 합쳐짐, error = 녹아내림, 상태가 바뀌면 출렁임, 16px thinking = 혜성 꼬리
+          v1은 따라보지 않는다. v2·v3 192px는 포인터를 따라본다. v3: 스피너는 단추로(thinking 얼굴은 엔진 그대로), done = 튀었다 합쳐짐, error = 녹아내림, 상태가 바뀌면 출렁임, 스피너의 16px는 혜성 꼬리
         </p>
       </div>
     </div>

@@ -46,7 +46,7 @@ export type Lod = "small" | "medium" | "large";
 export const lodFor = (size: number): Lod => (size <= 20 ? "small" : size >= 96 ? "large" : "medium");
 export const LOD_FPS: Record<Lod, number> = { small: 30, medium: 30, large: 60 };
 /** 작은 단계의 눈 배율. 메타볼·점이 빠진 자리를 눈이 대신 말하고, 어떤 상태에서도 몸 밖으로 나가지 않는다(lod.test.ts) */
-export const SMALL_EYE_BOOST = 1.35;
+export const SMALL_EYE_BOOST = 1.5;
 
 /** 상태 전환 섞기 길이(초) */
 export const BLEND_SEC = 0.42;
