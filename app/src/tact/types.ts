@@ -23,6 +23,10 @@ export interface SampleOptions {
   seed?: number;
   /** 포인터 쪽 시선(-1..1, x 오른쪽·y 아래)과 가중치 0..1. follow.ts의 followLook이 만든다 */
   look?: { x: number; y: number; weight: number } | null;
+  /** 조용히 하기 0..1(홈에서 포인터가 20초 없을 때): idle의 시선 배회·흔들림을 이만큼 줄이고 숨쉬기·깜빡임만 남긴다 */
+  quiet?: number;
+  /** 눌린 뒤 지난 초. 0.6초 동안 한 번 통 튄다(상태를 바꾸지 않는다). 없으면 튀지 않는다 */
+  pokeAge?: number;
   style?: Partial<BotStyleConfig>;
   reducedMotion?: boolean;
   /** Render radius in SVG viewBox units (viewBox is -100..100) */

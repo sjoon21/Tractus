@@ -4,11 +4,12 @@
 // 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다.
 // seed는 useId에서 만들고 시계는 seed 위상에서 시작한다. 그래서 Dock과 답변 얼굴이 함께 깜빡이지 않는다.
 // 크기별 단계(lodFor): ≤20px는 몸 path·눈·깜빡임만(눈 1.35배) 30fps, 24–64px는 전부 30fps, ≥96px는 전부 60fps
-// `follow`는 큰 단계(≥96px)에서만 포인터를 따라본다(follow.ts). 움직일 때만 돌므로 '동작 줄이기'에서는 꺼진다
+// `follow`는 큰 단계(≥96px)에서만 포인터를 따라본다(follow.ts). 움직일 때만 돌므로 '동작 줄이기'에서는 꺼진다.
+// follow일 때 누르면 한 번 통 튀고, 포인터가 20초 없으면 조용해진다(숨쉬기·깜빡임만, 30fps). 홈 자리(docs/design/tact.md)
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import { seedPhase } from "@/tact/eyes";
-import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
+import { FOLLOW_REST, QUIET_FPS, followLook, pointerLook, stepFollow, stepQuiet } from "@/tact/follow";
 import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
 import type { BotFrame, BotState, SampleOptions } from "@/tact/types";
 import { useElapsed } from "@/tact/useElapsed";
@@ -30,20 +31,21 @@ const SCALE = 70;
 const sizing = (size: number): Pick<SampleOptions, "scale" | "size" | "style"> =>
   lodFor(size) === "small" ? { scale: SCALE, size, style: { eyeScale: SMALL_EYE_BOOST } } : { scale: SCALE, size };
 
-export function Tact({ state, size, animate = false, follow = false, label }: { state: BotState; size: number; animate?: boolean; follow?: boolean; label?: string }) {
+/** className: 상자 크기를 CSS로 바꿀 때(홈은 창 폭마다). 단계(lodFor)는 size로 정한다 */
+export function Tact({ state, size, animate = false, follow = false, label, className }: { state: BotState; size: number; animate?: boolean; follow?: boolean; label?: string; className?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
   const seed = useMemo(() => [...uid].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0), [uid]);
   const still = useMemo(() => layers(sampleBot({ state, time: seedPhase(seed), seed, ...sizing(size) }), ids, lodFor(size) === "small"), [state, ids, size, seed]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
-  const anim = useRef({ track: startTrack(state), clock: seedPhase(seed), last: 0, running: false, size, seed, follow, fol: FOLLOW_REST, ptr: null as { x: number; y: number } | null });
+  const anim = useRef({ track: startTrack(state), clock: seedPhase(seed), last: 0, running: false, size, seed, follow, fol: FOLLOW_REST, ptr: null as { x: number; y: number } | null, moved: 0, quiet: 0, pokeAt: -Infinity });
   anim.current.size = size;
   anim.current.follow = follow;
 
   const draw = () => {
     const a = anim.current;
-    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, look: followLook(a.fol), ...sizing(a.size) }), ids, lodFor(a.size) === "small");
+    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, look: followLook(a.fol), quiet: a.quiet, pokeAge: a.clock - a.pokeAt, ...sizing(a.size) }), ids, lodFor(a.size) === "small");
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;
@@ -68,11 +70,12 @@ export function Tact({ state, size, animate = false, follow = false, label }: { 
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       // 2ms 여유: rAF 간격이 16.6ms로 흔들려도 60fps가 30fps로 떨어지지 않는다
-      if (now - a.last < 1000 / LOD_FPS[lodFor(a.size)] - 2) return;
+      if (now - a.last < 1000 / (a.quiet > 0.99 ? QUIET_FPS : LOD_FPS[lodFor(a.size)]) - 2) return;
       const dt = Math.min((now - a.last) / 1000, MAX_DT);
       a.clock += dt;
       a.last = now;
       const on = a.follow && lodFor(a.size) === "large";
+      a.quiet = on ? stepQuiet(a.quiet, now - a.moved, dt) : 0;
       if (on || a.fol.attention > 0) a.fol = stepFollow(a.fol, on ? pointerLook(a.ptr, el.getBoundingClientRect()) : null, dt);
       draw();
     };
@@ -87,7 +90,11 @@ export function Tact({ state, size, animate = false, follow = false, label }: { 
         draw();
       }
     };
-    const move = (e: PointerEvent) => void (a.ptr = { x: e.clientX, y: e.clientY });
+    a.moved = performance.now();
+    const move = (e: PointerEvent) => {
+      a.ptr = { x: e.clientX, y: e.clientY };
+      a.moved = performance.now();
+    };
     const away = (e: PointerEvent) => void (e.relatedTarget === null && (a.ptr = null));
     const blur = () => void (a.ptr = null);
     const io = new IntersectionObserver(([e]) => {
@@ -122,7 +129,8 @@ export function Tact({ state, size, animate = false, follow = false, label }: { 
       height={size}
       viewBox="-100 -100 200 200"
       fill="none"
-      className="shrink-0 overflow-visible"
+      className={cn("shrink-0 overflow-visible", className)}
+      onPointerDown={follow ? () => void (anim.current.pokeAt = anim.current.clock) : undefined}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       <defs>

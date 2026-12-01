@@ -20,7 +20,7 @@ const hm = (iso: string) => {
   return clock(d.getHours(), d.getMinutes());
 };
 
-export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, recordGate, recording, hero }: { notes: readonly MeetingInfo[]; /** 홈 위쪽 곧 시작하는 일정 칸에 이미 녹음 단추가 있는 일정: 그 줄에서는 단추를 빼 같은 동작을 두 번 두지 않는다 */ hero?: CalendarEvent | null; onOpen: (id: string) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; recordGate: Decision; recording: boolean }) {
+export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, recordGate, recording, hero, onTodayEvents }: { notes: readonly MeetingInfo[]; /** 홈 위쪽 곧 시작하는 일정 칸에 이미 녹음 단추가 있는 일정: 그 줄에서는 단추를 빼 같은 동작을 두 번 두지 않는다 */ hero?: CalendarEvent | null; /** 이번 주를 볼 때 이미 읽은 오늘 일정 수 (홈 택트의 사실 줄, 따로 읽지 않는다) */ onTodayEvents?: (n: number) => void; onOpen: (id: string) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; recordGate: Decision; recording: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
@@ -35,6 +35,8 @@ export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, record
   const [picked, setPicked] = useState(today);
   const day = days.includes(picked) ? picked : days[0];
   const cur = week.get(day)!;
+  const todayEvents = offset === 0 ? (week.get(today)?.events.length ?? 0) : null;
+  useEffect(() => void (todayEvents !== null && onTodayEvents?.(todayEvents)), [todayEvents, onTodayEvents]);
   const p = dayParts(day);
   const range = `${dayParts(days[0]).day}–${dayParts(days[6]).day}`;
   /** 다른 주로: 이번 주면 오늘, 아니면 그 주 월요일을 고른다 */

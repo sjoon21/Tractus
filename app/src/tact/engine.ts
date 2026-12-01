@@ -108,6 +108,14 @@ export function hop(age: number): { lift: number; stretch: number; land: number 
   return { lift: 0, stretch: sq, land: d };
 }
 
+const POKE_SEC = 0.6;
+
+/** 눌렀을 때 한 번 통 튀는 높이(몸 반지름 단위): sin² 한 봉우리, 0.6초 뒤 0 */
+export function poke(age: number | undefined): number {
+  if (age === undefined || !(age >= 0 && age < POKE_SEC)) return 0;
+  return 0.07 * Math.sin((Math.PI * age) / POKE_SEC) ** 2;
+}
+
 // 섞기(0.42초)가 거의 끝나고 가운데 깜빡임(0.11–0.31초)이 지난 뒤 움찔해야 묽어지지도 가려지지도 않고, 섞는 시선 이동과 겹쳐 튀지도 않는다
 const FLINCH_DELAY = 0.36;
 
@@ -126,9 +134,12 @@ function buildBase(
   reducedMotion: boolean,
   seed: number,
   age: number,
+  quiet = 0,
 ): Omit<StatePose, "orbs" | "lid"> {
   const mt = reducedMotion ? 0 : t;
   const w = reducedMotion ? 0 : wobble;
+  // 조용할 때 남는 움직임(숨쉬기는 w 그대로)
+  const sway = w * (1 - clamp(quiet, 0, 1));
   const prof = baseProfile(shape);
 
   switch (state) {
@@ -141,11 +152,11 @@ function buildBase(
       return {
         sil: makeSilhouette(radii, { sx: 1 - 0.008 * breath * w, sy: 1 + 0.012 * breath * w }),
         offX: 0,
-        offY: loopNoise(mt, [3.4, 7.9], seed + 7) * 0.01 * w,
+        offY: loopNoise(mt, [3.4, 7.9], seed + 7) * 0.01 * sway,
         gaze: {
-          yaw: (look.yaw + loopNoise(mt, [6.1, 9.7], seed + 5) * 2) * w,
-          pitch: -4 + (look.pitch + loopNoise(mt, [4.7, 7.3], seed + 6) * 1.5) * w,
-          roll: loopNoise(mt, [5.3, 8.9], seed + 8) * 1.5 * w,
+          yaw: (look.yaw + loopNoise(mt, [6.1, 9.7], seed + 5) * 2) * sway,
+          pitch: -4 + (look.pitch + loopNoise(mt, [4.7, 7.3], seed + 6) * 1.5) * sway,
+          roll: loopNoise(mt, [5.3, 8.9], seed + 8) * 1.5 * sway,
         },
         split: 16.5,
         eyes: [{ ...BASE_EYE }, { ...BASE_EYE }],
@@ -346,10 +357,10 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
   };
 }
 
-function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean, seed: number, age = Infinity): StatePose {
+function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean, seed: number, age = Infinity, quiet = 0): StatePose {
   // 동작 줄이기에서는 사건이 없다: 늘 다 지나간 뒤의 모습
   const a = reduced ? Infinity : age;
-  return { ...buildBase(state, shape, t, wobble, reduced, seed, a), orbs: buildOrbs(state, t, wobble, reduced, a), lid: 1 };
+  return { ...buildBase(state, shape, t, wobble, reduced, seed, a, quiet), orbs: buildOrbs(state, t, wobble, reduced, a), lid: 1 };
 }
 
 // 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 섞는 중간에 0.2초 깜빡여 가린다. 가는 틈(slit)은 작은 변화라 세지 않는다
@@ -378,9 +389,9 @@ export function samplePose(opts: PoseOptions): StatePose {
   const style = { ...DEFAULT_STYLE, ...opts.style };
   const reduced = Boolean(opts.reducedMotion);
   const seed = opts.seed ?? 0;
-  const target = buildPose(opts.state, style.shape, opts.time, style.wobble, reduced, seed, opts.stateAge);
+  const target = buildPose(opts.state, style.shape, opts.time, style.wobble, reduced, seed, opts.stateAge, opts.quiet);
   const blend = opts.blend ?? 1;
-  const source = opts.from ?? (opts.prevState && opts.prevState !== opts.state ? buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced, seed, opts.prevStateAge) : undefined);
+  const source = opts.from ?? (opts.prevState && opts.prevState !== opts.state ? buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced, seed, opts.prevStateAge, opts.quiet) : undefined);
   if (!source || blend >= 1) return target;
   const pose = blendPose(source, target, smoothstep(0, 1, blend));
   if (!reduced && bigEyeChange(source, target)) pose.lid = Math.min(pose.lid, blinkIn(blend));
@@ -474,7 +485,7 @@ export function sampleBot(opts: PoseOptions): BotFrame {
   const looked = applyLook(opts.state, pose.gaze, reduced ? null : opts.look);
   const gaze: HeadGaze = looked.gaze;
   pose.offX += looked.leanX;
-  pose.offY += looked.leanY;
+  pose.offY += looked.leanY - (reduced ? 0 : poke(opts.pokeAge));
 
   const offX = pose.sil.cx + pose.offX;
   const offY = pose.sil.cy + pose.offY;

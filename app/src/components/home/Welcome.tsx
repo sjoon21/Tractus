@@ -1,4 +1,4 @@
-// 첫 화면: 곧 시작하는 일정·시작하기 목록·이번 주 띠(WeekStrip)·최근 노트·단축키. 만들기는 사이드바 녹음 단추·새 노트 메뉴가 맡는다(v3.106: 같은 일을 하는 큰 타일을 두지 않는다).
+// 첫 화면: 큰 택트(HomeTact: 인사·변환 진행·⌘J 입구)·곧 시작하는 일정·시작하기 목록·이번 주 띠(WeekStrip)·최근 노트·단축키. 만들기는 사이드바 녹음 단추·새 노트 메뉴가 맡는다(v3.106: 같은 일을 하는 큰 타일을 두지 않는다).
 import { useEffect, useMemo, useState } from "react";
 import { type CalendarEvent, type MeetingInfo } from "../../api";
 import { attendeeLine, CARD_LABEL, CARD_RECORD, eventWhen, useNextEvent } from "../../calendar";
@@ -15,11 +15,13 @@ import { AudioLines, Box, ChevronRight, FileText, Mic, Stethoscope } from "lucid
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { FlickeringGrid } from "@/components/ui/flickering-grid";
+import type { HomeWork } from "../../tact/home";
+import { HomeTact } from "./HomeTact";
 import { WeekStrip } from "./WeekStrip";
 
 const RECENT_MAX = 6;
 
-export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent, onSample, recordGate, recording }: { notes: MeetingInfo[]; onOpen: (id: string) => void; onAction: (a: NewNoteAction) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; onSample: () => void; recordGate: Decision; recording: boolean }) {
+export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent, onSample, recordGate, recording, work, doneId, onAsk }: { notes: MeetingInfo[]; onOpen: (id: string) => void; onAction: (a: NewNoteAction) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; onSample: () => void; recordGate: Decision; recording: boolean; /** 뒤에서 도는 텍스트 변환 */ work: HomeWork | null; /** 변환이 끝났고 아직 열지 않은 노트 */ doneId: string | null; /** ⌘J 서랍을 연다 */ onAsk: () => void }) {
   const caps = useCapabilities();
   const { openCheckup, openModels } = caps;
   const next = useNextEvent();
@@ -27,6 +29,7 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
   const steps = onboardSteps(onboard, notes, caps.can("convert").ok);
   const checklist = showOnboard(onboard, steps);
   const onStep = (id: StepId) => (id === "models" ? openModels() : id === "record" ? onAction("record") : onSample());
+  const [eventsToday, setEventsToday] = useState<number | null>(null);
   const recent = useMemo(() => [...notes].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at)).slice(0, RECENT_MAX), [notes]);
   const keys: [string[], string][] = [
     [["⌘N"], t("글쓰기 (새 메모)")],
@@ -46,6 +49,7 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
       <div data-tauri-drag-region className="h-[52px] shrink-0" />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-10 px-8 pt-10 pb-16">
         <h1 className="sr-only">{t("홈")}</h1>
+        <HomeTact notes={notes} eventsToday={eventsToday} small={checklist} work={work} doneId={doneId} onOpen={onOpen} onAsk={onAsk} tipReady={!checklist} />
         {notes.length === 0 && <p className="m-0 text-[15px] font-medium">{t("녹음하거나 메모를 써서 노트를 만드세요. 녹음은 이 Mac에서 텍스트로 변환되고, 파일로 남습니다.")}</p>}
 
         {next && <NextEventCard ev={next} gate={recordGate} recording={recording} onRecord={() => onRecordEvent(next)} />}
@@ -53,7 +57,7 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
         {/* 홈의 안내는 시작하기 목록을 마치거나 닫은 뒤에 (목록을 가리지 않게) */}
         {next && <CoachMark id="calendar" ready={!checklist} />}
 
-        <WeekStrip notes={notes} onOpen={onOpen} onRecordEvent={onRecordEvent} onPrepareEvent={onPrepareEvent} recordGate={recordGate} recording={recording} hero={next} />
+        <WeekStrip notes={notes} onOpen={onOpen} onRecordEvent={onRecordEvent} onPrepareEvent={onPrepareEvent} recordGate={recordGate} recording={recording} hero={next} onTodayEvents={setEventsToday} />
 
         {recent.length > 0 && (
           <section aria-labelledby="recent-title" className="flex flex-col gap-2">

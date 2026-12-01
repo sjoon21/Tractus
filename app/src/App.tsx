@@ -63,6 +63,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/components/ui/utils";
 import { SIDE_ITEM } from "@/components/sidebar";
 import { Tact } from "@/components/ui/tact";
+import { homeWork } from "./tact/home";
 import logo from "./assets/logo.png";
 import { markSeen, newVersionToast, noteExcerpt, OPEN_SETTINGS_LABEL, remembered, seenVersion, START_DELAY_MS, updateNotice, updateReduce } from "./update";
 import { UpdateDialog } from "./UpdateDialog";
@@ -232,8 +233,10 @@ export function App() {
   // 변환이 끝났지만 아직 열지 않은 노트: 처음 열 때 택트가 요약·노트 완성을 제안할 수 있다 (tact/offer). 열면 지운다
   const converted = useRef(new Set<string>());
   const [convertedRev, setConvertedRev] = useState(0);
+  const [lastConverted, setLastConverted] = useState<string | null>(null); // 홈 택트의 `변환 끝났어요` (열면 converted에서 빠져 사라진다)
   const markConverted = useCallback((id: string) => {
     converted.current.add(id);
+    setLastConverted(id);
     setConvertedRev((n) => n + 1);
   }, []);
   // 녹음 변환 줄 (useTranscribeQueue.ts): 언제 시작하는가는 아래 useWorkScheduler가 정한다
@@ -906,7 +909,7 @@ export function App() {
       </aside>
 
       <main className={cn("main relative h-screen overflow-hidden bg-background transition-[padding] duration-200", askOpen && view.kind === "record" && "min-[1180px]:pr-[440px]")}>
-        {view.kind === "home" && <Welcome notes={meetings} onOpen={openMeeting} onAction={onNewNote} onRecordEvent={onRecordButton} onPrepareEvent={(ev) => void newMemo(ev)} onSample={() => void openSample()} recordGate={recording || recordBlocked ? OK : recordGate} recording={recording} />}
+        {view.kind === "home" && <Welcome notes={meetings} onOpen={openMeeting} onAction={onNewNote} onRecordEvent={onRecordButton} onPrepareEvent={(ev) => void newMemo(ev)} onSample={() => void openSample()} recordGate={recording || recordBlocked ? OK : recordGate} recording={recording} work={homeWork({ transcribing: transcribe.job.running, waiting: transcribe.waitList.length, converting, convProgress })} doneId={lastConverted && converted.current.has(lastConverted) ? lastConverted : null} onAsk={() => setAskOpen(true)} />}
         {view.kind === "meeting" && (
           <MeetingView
             key={noteEpoch.id === view.id ? `${view.id}.${noteEpoch.n}` : view.id}

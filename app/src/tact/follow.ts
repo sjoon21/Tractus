@@ -84,3 +84,16 @@ export function applyLook(state: BotState, gaze: Gaze, look: { x: number; y: num
     leanY: y * LEAN * 0.6 * w,
   };
 }
+
+/** 조용히 하기(홈): 포인터가 이만큼 움직이지 않으면 숨쉬기·깜빡임만 남기고 30fps로 내린다 */
+export const QUIET_AFTER_MS = 20_000;
+/** 조용해지고 깨어나는 시간 상수(초): 흔들림이 한 프레임에 멈추거나 튀지 않게 */
+export const QUIET_TAU = 0.8;
+export const QUIET_FPS = 30;
+
+/** 한 프레임 조용함 0..1. still은 포인터가 마지막으로 움직인 뒤 지난 ms */
+export function stepQuiet(q: number, stillMs: number, dt: number): number {
+  const target = stillMs >= QUIET_AFTER_MS ? 1 : 0;
+  const step = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
+  return lerp(q, target, 1 - Math.exp(-step / QUIET_TAU));
+}
