@@ -53,7 +53,8 @@ for (const lang of ["ko", "en"]) {
       await dialog.waitFor({ state: "detached", timeout: 5000 });
       await page.getByText(t.note).first().waitFor({ timeout: 2000 });
     }],
-    ["메모 노트 열기", async () => { await page.getByText(t.memo).first().click(); await page.waitForTimeout(600); }],
+    // 가짜 노트 날짜가 고정이라 오늘에서 멀면 사이드바 달이 접힌다: ⌘K로 연다
+    ["메모 노트 열기", async () => { await page.keyboard.press("Meta+k"); await page.waitForTimeout(400); await page.keyboard.type(t.memo); await page.waitForTimeout(500); await page.keyboard.press("Enter"); await page.getByRole("heading", { name: t.memo }).first().waitFor({ timeout: 5000 }); }],
     ["녹음 시작·종료", async () => {
       await page.getByRole("button", { name: t.record, exact: true }).first().click();
       await page.getByRole("button", { name: t.stop }).first().waitFor({ timeout: 5000 });
