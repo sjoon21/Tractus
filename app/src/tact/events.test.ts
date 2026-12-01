@@ -1,6 +1,6 @@
-// 한 번만 일어나는 사건(docs/design/tact.md, 개선안 4위): done 깡충·error 움찔은 상태에 들어갈 때 한 번, 그 뒤로는 되풀이하지 않는다
+// 한 번만 일어나는 사건(docs/design/tact.md, 개선안 4위): done 끄덕임·^^와 error 움찔은 상태에 들어갈 때 한 번, 그 뒤로는 되풀이하지 않는다
 import { describe, expect, test } from "vitest";
-import { hop, retarget, sampleBot, samplePose, startTrack, trackOptions } from "./engine";
+import { doneArc, nod, retarget, sampleBot, samplePose, startTrack, trackOptions } from "./engine";
 import type { BotState } from "./types";
 
 const SCALE = 70;
@@ -9,19 +9,27 @@ const bottom = (d: string) => Math.max(...[...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/
 const at = (state: BotState, stateAge: number, time = 10 + stateAge) => sampleBot({ state, stateAge, time, scale: SCALE });
 
 describe("택트 한 번만 일어나는 사건", () => {
-  test("done은 들어갈 때 한 번 뛰고, 그 뒤로는 다시 뛰지 않는다", () => {
-    const lift = (from: number, to: number) => Math.min(...Array.from({ length: Math.round((to - from) * 60) }, (_, i) => at("done", from + i / 60).offY));
-    expect(lift(0, 0.6)).toBeLessThan(-0.1 * SCALE);
-    expect(lift(2, 30)).toBeGreaterThan(-0.02 * SCALE); // 쉬는 숨(바닥 기준)만 남는다
+  test("done은 들어갈 때 한 번 끄덕이고(뛰지 않는다) 0.82초 뒤에는 숨만 남는다", () => {
+    const sy = (age: number) => samplePose({ state: "done", stateAge: age, time: 0 }).sil.sy;
+    expect(sy(0.27)).toBeCloseTo(0.97, 2);
+    expect(Math.abs(at("done", 0.27, 0).offY)).toBeLessThan(0.04 * SCALE); // 눌린 만큼 바닥 쪽으로 내려갈 뿐 뜨지 않는다
+    expect(Math.abs(bottom(at("done", 0.27, 0).bodyPath) - bottom(at("done", 5, 0).bodyPath))).toBeLessThan(0.6);
+    for (let t = 0.82; t < 3; t += 0.05) expect(nod(t)).toBe(0);
+    for (let t = 0; t < 3; t += 0.01) expect(nod(t)).toBeGreaterThanOrEqual(-0.0301);
   });
 
-  test("착지할 때 바닥을 기준으로 찌그러진다(sy −9%, sx +7%)", () => {
-    const land = 0.12 + 0.36 + 0.12;
-    const { sx, sy } = samplePose({ state: "done", stateAge: land, time: 0 }).sil;
-    expect(sy).toBeCloseTo(0.91, 2);
-    expect(sx).toBeCloseTo(1.07, 2);
-    expect(Math.abs(bottom(at("done", land, 0).bodyPath) - bottom(at("done", 5, 0).bodyPath))).toBeLessThan(0.6);
-    expect(hop(3)).toEqual({ lift: 0, stretch: 0, land: Infinity });
+  test("done 눈은 ^^로 웃었다가 1.06초에 풀리고, 웃은 직후에는 깜빡이지 않는다", () => {
+    const pose = (age: number) => samplePose({ state: "done", stateAge: age, time: 0 });
+    expect(pose(0.1).eyes[0]!.arc).toBe(0);
+    expect(pose(0.6).eyes[0]!.arc).toBeCloseTo(0.85);
+    expect(pose(1.1).eyes[0]!.arc).toBe(0);
+    expect(pose(2).allowBlink).toBe(false);
+    expect(pose(3).allowBlink).toBe(true);
+    expect(doneArc(Infinity, true)).toBeCloseTo(0.85); // 동작 줄이기: 웃는 눈 그대로
+  });
+
+  test("done·error·retrieve에는 방울이 없다", () => {
+    for (const s of ["done", "error", "retrieve"] as const) expect(at(s, 0.5).metaballs, s).toEqual([]);
   });
 
   test("error는 한 번 움찔한 뒤 가만히 있다", () => {
@@ -39,8 +47,10 @@ describe("택트 한 번만 일어나는 사건", () => {
 
   test("처음 그린 done·error는 사건 없이 쉬는 모습이고, 상태를 바꾸면 그때 일어난다", () => {
     const opts = (tr: ReturnType<typeof startTrack>, t: number) => sampleBot({ ...trackOptions(tr, t), time: t, scale: SCALE });
-    expect(opts(startTrack("done"), 0.3).offY).toBeGreaterThan(-0.02 * SCALE);
-    expect(opts(retarget(startTrack("idle"), "done", 0), 0.3).offY).toBeLessThan(-0.05 * SCALE);
+    expect(opts(startTrack("done"), 0.3).eyes).toEqual(opts(startTrack("done"), 0.3).eyes);
+    const arc = (tr: ReturnType<typeof startTrack>, t: number) => samplePose({ ...trackOptions(tr, t), time: t }).eyes[0]!.arc;
+    expect(arc(startTrack("done"), 0.6)).toBe(0);
+    expect(arc(retarget(startTrack("idle"), "done", 0), 0.6)).toBeGreaterThan(0.8);
   });
 
   test("동작 줄이기에서는 사건이 없다", () => {

@@ -1,13 +1,13 @@
 // 택트 v3 시안 (개발 서버 /tact-lab.html 전용, 버릴 수 있는 스파이크). 엔진(app/src/tact)이 만든 프레임 위에 리서치(scratchpad botref2/report.md)의
 // 재질과 몸 연기를 얹어 본다. 앱 엔진은 건드리지 않는다.
 // - 재질: 안쪽 깊이 그라디언트(userSpaceOnUse, 가장자리 그늘 포함), 시선을 따라가는 반사광 + 반짝점, 위 테두리 빛(InsetPass 기법), 바닥 빛(caustic)
-// - 출렁임: 상태가 바뀌거나 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번
-// - done: 방울이 튀어 나갔다 다시 합쳐진다. error: 바닥 쪽으로 녹아 처지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
+// - 출렁임: 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번(상태 전환에는 걸지 않는다: 진동은 하나만)
+// - done·error의 몸은 엔진 그대로(끄덕임 + ^^, 처짐 + 움찔). 방울 터짐·녹기는 징그러워 뺐다(리서치 2026-12-01, botref2/reaction-spec.md). 놀람: 눈이 1.5배로 튀어 커진다
 // 웹 리서치 2차(2026-12-01) 3가지:
 // 1) Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
 //    큰 시선 이동에는 40% 확률로 깜빡임을 겹친다(gaze–blink coupling)
 // 2) 2차 동역학(t3ssel8r: k1 = ζ/πf, k2 = 1/(2πf)², k3 = rζ/2πf) 하나로 몸 자세·방울 뒤따라오기를 움직인다. 상태마다 (f, ζ, r):
-//    done은 ζ 0.35로 통통 튀고, error는 r −1.2로 반대쪽으로 한 번 움찔(예비동작)한 뒤 처진다. retrieve·thinking 들어가기 전 0.16초 멈칫(Buck × Notion AI)
+//    done은 임계 감쇠(넘침은 엔진 끄덕임 하나만), error는 r −0.6으로 살짝 예비동작한 뒤 처진다. retrieve·thinking 들어가기 전 0.16초 멈칫(Buck × Notion AI)
 // 3) 눈꺼풀(pycozmo식): 위·아래 눈꺼풀의 높이·각도·휘어짐으로 표정(집중·갸웃·처짐·졸린 듯 쓰기)을 만든다. 눈 모양 안에서만 보이게 자른다
 import { useEffect, useId, useMemo, useRef } from "react";
 import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
@@ -53,8 +53,8 @@ const POSE: Record<BotState, { sy: number; f: number; z: number; r: number }> = 
   retrieve: { sy: 0.97, f: 3, z: 0.8, r: 0 },
   thinking: { sy: 1.05, f: 1.6, z: 0.9, r: 0 },
   writing: { sy: 0.96, f: 3, z: 0.7, r: 0 },
-  done: { sy: 1, f: 2.6, z: 0.35, r: 0 },
-  error: { sy: 0.9, f: 2.2, z: 0.55, r: -1.2 },
+  done: { sy: 1, f: 3, z: 1, r: 0 },
+  error: { sy: 0.92, f: 2.2, z: 0.8, r: -0.6 },
 };
 
 // 눈꺼풀: [왼눈, 오른눈] 위(높이 0..1·각도°·휘어짐), 아래(높이·휘어짐). 각도는 +면 안쪽 끝이 내려간다(집중), −면 안쪽이 올라간다(처짐)
@@ -65,7 +65,7 @@ const LIDS: Record<BotState, [Lid, Lid]> = {
   retrieve: [L(0.24, 9), L(0.24, 9)],
   thinking: [L(0.36, -6, 0.1), L(0.12, 4)],
   writing: [L(0.34, 0, 0.25), L(0.34, 0, 0.25)],
-  done: [L(), L()],
+  done: [L(), L()], // ^^에 아래 눈꺼풀을 더하면 초승달·비웃는 눈이 된다
   error: [L(0.3, -13), L(0.3, -13)],
 };
 const LID_KEYS = ["up", "ang", "bend", "low", "lowBend"] as const;
@@ -117,10 +117,8 @@ type Anim = {
   last: number;
   state: BotState;
   eye: Spring;
-  melt: Spring;
   rippleAt: number;
   rippleAmp: number;
-  splashAt: number;
   surpriseUntil: number;
   scene: Scene | null;
   pending: { state: BotState; at: number } | null;
@@ -142,10 +140,9 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   const cy = f.offY;
   const age = a.clock - a.rippleAt;
   const rip = age >= 0 && age < 2 ? a.rippleAmp * Math.exp(-age / 0.35) * Math.sin(TAU * 3.2 * age) : 0;
-  const m = Math.max(0, a.melt.x);
   const ps = a.body.y;
-  const sx = ((1 + rip) * (1 + 0.16 * m)) / Math.sqrt(ps);
-  const sy = (1 - rip) * (1 - 0.22 * m) * ps;
+  const sx = (1 + rip) / Math.sqrt(ps);
+  const sy = (1 - rip) * ps;
   const footY = cy + R * 0.95;
   const outer = `translate(${r2(cx)} ${r2(footY)}) scale(${r2(sx * 1000) / 1000} ${r2(sy * 1000) / 1000}) translate(${r2(-cx)} ${r2(-footY)})`;
 
@@ -183,22 +180,7 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
 
   // 엔진 방울은 하나씩 늦게 따라온다
   const orbs: { x: number; y: number; r: number }[] = f.metaballs.map((o, i) => ({ x: a.orbs[i]?.[0]!.y ?? o.x, y: a.orbs[i]?.[1]!.y ?? o.y, r: o.r })).filter((o) => o.r > 1.2);
-  const sAge = a.clock - a.splashAt;
-  if (sAge >= 0 && sAge < 1.1) {
-    // 튀어 나갔다(0.25초) 스프링처럼 돌아와 합쳐진다
-    const out = sAge < 0.25 ? Math.sin((sAge / 0.25) * (Math.PI / 2)) : Math.exp(-(sAge - 0.25) * 5) * Math.cos((sAge - 0.25) * 7);
-    for (let i = 0; i < 4; i++) {
-      const t = -Math.PI / 2 + (i - 1.5) * 0.85;
-      const d = R * (0.55 + 0.8 * Math.max(0, out));
-      orbs.push({ x: cx + Math.cos(t) * d, y: cy + Math.sin(t) * d, r: R * 0.17 });
-    }
-  }
-  if (m > 0.05) {
-    for (let i = 0; i < 2; i++) {
-      const p = (a.clock * 0.55 + i * 0.5) % 1;
-      orbs.push({ x: cx + (i ? 0.32 : -0.26) * R, y: cy + R * (0.85 + p * 0.6 * m), r: R * 0.13 * (1 - p * 0.7) * m });
-    }
-  }
+
 
   if (gl) {
     // 몸 path 상자 → 타원, 바깥 변형(출렁임·녹기·자세)을 점에 직접 적용해 셰이더로 넘긴다
@@ -208,7 +190,6 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
     a.scene = {
       body: [tx((x0 + x1) / 2), ty((y0 + y1) / 2), ((x1 - x0) / 2) * sx, ((y1 - y0) / 2) * sy],
       orbs: orbs.map((o) => [tx(o.x), ty(o.y), o.r * Math.sqrt(sx * sy)] as [number, number, number]),
-      melt: m,
       error: f.state === "error",
     };
     return `<g transform="${outer}">${eyesG}</g>`;
@@ -253,10 +234,8 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
     last: 0,
     state,
     eye: { x: 1, v: 0 },
-    melt: { x: 0, v: 0 },
     rippleAt: -10,
     rippleAmp: 0,
-    splashAt: -10,
     surpriseUntil: -10,
     scene: null,
     pending: null,
@@ -311,9 +290,6 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
         s.pending = null;
         s.track = retarget(s.track, next, s.clock, { seed: 3 });
         s.state = next;
-        s.rippleAt = s.clock;
-        s.rippleAmp = 0.06;
-        if (next === "done") s.splashAt = s.clock + 0.05;
         const p = POSE[next];
         s.body.set(p.f, p.z, p.r);
       }
@@ -321,13 +297,12 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
       const k = 1 - Math.exp(-dt * 10);
       LIDS[s.state].forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
       spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : 1, dt, 260, 0.38);
-      spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
       const el = svg.current;
       if (lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
       const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed: 3, look: followLook(s.fol), scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
       if (s.g0 === null && f.eyes.length) s.g0 = (f.eyes.reduce((t, e) => t + translateOf(e.matrix)[1], 0) / f.eyes.length - f.offY) / SCALE;
       // 방울은 하나씩 조금씩 늦게 따라온다(개수가 바뀌면 그 자리에서 다시 시작)
-      if (s.orbs.length !== f.metaballs.length) s.orbs = f.metaballs.map((o, i) => [new Sod(3.2 - i * 0.5, 0.45, 0, o.x), new Sod(3.2 - i * 0.5, 0.45, 0, o.y)]);
+      if (s.orbs.length !== f.metaballs.length) s.orbs = f.metaballs.map((o, i) => s.orbs[i] ?? [new Sod(3.2 - i * 0.5, 0.45, 0, o.x), new Sod(3.2 - i * 0.5, 0.45, 0, o.y)]);
       f.metaballs.forEach((o, i) => (s.orbs[i]![0]!.step(dt, o.x), s.orbs[i]![1]!.step(dt, o.y)));
       // 두 눈: 오른눈이 늦게 따라온다. 빠르게 옮겨 가면 가끔 깜빡임을 겹친다
       if (s.eyes.length !== f.eyes.length) s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));

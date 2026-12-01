@@ -54,7 +54,9 @@ describe("택트 상태 전환", () => {
   });
   test("눈 모양이 크게 바뀌면 섞는 중간에 깜빡여 가리고, 작게 바뀌면 그대로 둔다", () => {
     const lid = (to: BotState, k: number) => samplePose({ ...trackOptions(retarget(startTrack("idle"), to, T), T + k * BLEND_SEC), time: T + k * BLEND_SEC }).lid;
-    for (const to of ["thinking", "done", "error"] as const) expect(lid(to, 0.5), to).toBeLessThan(0.2);
+    for (const to of ["thinking", "error"] as const) expect(lid(to, 0.5), to).toBeLessThan(0.2);
+    // done은 ^^가 섞기 뒤에 생겨 가릴 일이 없다(웃기 전 정면을 보는 박자를 가리지 않는다)
+    expect(lid("done", 0.5)).toBe(1);
     expect(lid("thinking", 0.05)).toBe(1);
     expect(lid("thinking", 0.95)).toBe(1);
     expect(lid("writing", 0.5)).toBe(1);

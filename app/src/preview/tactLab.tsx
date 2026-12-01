@@ -15,7 +15,7 @@ type Step = [BotState, number];
 // 질문 흐름은 bot-lab의 질문 시퀀스와 같은 길이다(starting=thinking, actions.ts ASK_FACE)
 const SCENARIOS: Record<string, Step[]> = {
   "빠른 연타 (0.1초)": [["retrieve", 100], ["thinking", 100], ["writing", 2000], ["idle", 0]],
-  "질문 흐름 (starting→retrieve→answer→done)": [["thinking", 1100], ["retrieve", 1800], ["writing", 2200], ["done", 2200], ["idle", 0]],
+  "질문 흐름 (starting→retrieve→answer→done)": [["thinking", 1100], ["retrieve", 1800], ["writing", 2200], ["done", 1200], ["idle", 0]],
   "오류": [["thinking", 1200], ["error", 3000], ["idle", 0]],
   "idle 60초": [["idle", 60000]],
 };

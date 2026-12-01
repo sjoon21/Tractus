@@ -43,7 +43,7 @@ describe("택트 눈", () => {
 
   test("done은 반원, writing은 틈, 알약보다 낮다", () => {
     const h = (s: BotState) => size(pts(eyesOf(s)[0]!)).h;
-    expect(eyesOf("done")[0]!.arc).toBe(1);
+    expect(samplePose({ state: "done", stateAge: 0.6, time: 0 }).eyes[0]!.arc).toBeCloseTo(0.85);
     expect(eyesOf("writing")[0]!.slit).toBeCloseTo(0.4);
     expect(eyesOf("retrieve")[0]!.slit).toBeCloseTo(0.2);
     expect(h("writing")).toBeLessThan(h("idle"));

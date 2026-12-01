@@ -87,25 +87,25 @@ function wander(seed: number, t: number): { yaw: number; pitch: number } {
   return { yaw: lerp(a[0], b[0], f), pitch: lerp(a[1], b[1], f) };
 }
 
-const HOP_AIR = 0.36;
-const HOP_H = 0.14;
-const HOP_DELAY = 0.12;
+const NOD_DELAY = 0.12;
+const NOD_PRESS = 0.3;
 
-/** done의 한 번 깡충(상태에 들어간 뒤 age초): 높이(위가 +), 늘어남·찌그러짐(sy−1), 착지 뒤 시각 */
-export function hop(age: number): { lift: number; stretch: number; land: number } {
-  // 섞기(0.42초)가 반쯤 지난 뒤 뛰어야 높이가 묽어지지 않는다
-  age -= HOP_DELAY;
-  if (!(age < HOP_AIR + 1.2)) return { lift: 0, stretch: 0, land: Infinity };
-  if (age < 0) return { lift: 0, stretch: 0, land: -1 };
-  if (age < HOP_AIR) {
-    const u = age / HOP_AIR;
-    // 공중에서는 빠를 때(뜰 때·내릴 때) 늘어나고 꼭대기와 땅에서는 0이다
-    return { lift: 4 * HOP_H * u * (1 - u), stretch: 0.05 * Math.sin(TAU * u) ** 2, land: -1 };
-  }
-  const d = age - HOP_AIR;
-  // 착지 0.12초에 sy −9%가 되는 감쇠 진동, 1.2초 안에 멈춘다
-  const sq = -0.145 * Math.exp(-4 * d) * Math.sin((Math.PI * d) / 0.24) * (1 - smoothstep(0.8, 1.2, d));
-  return { lift: 0, stretch: sq, land: d };
+/**
+ * done의 한 번 끄덕임(상태에 들어간 뒤 age초): sy−1. 뛰지 않는다(답마다 나오므로 짧고 조용히, 리서치 2026-12-01).
+ * 0.3초 동안 sy −3%로 한 번 눌렸다가 +1% 넘침 한 번으로 0.7초 안에 멈춘다
+ */
+export function nod(age: number): number {
+  const d = age - NOD_DELAY;
+  if (!(d >= 0 && d < 0.7)) return 0;
+  if (d < NOD_PRESS) return -0.03 * Math.sin((Math.PI * d) / NOD_PRESS);
+  const e = d - NOD_PRESS;
+  return 0.01 * Math.exp(-10 * e) * Math.sin((Math.PI * e) / 0.15);
+}
+
+/** done 눈: ^^가 0.27–0.45초에 생겨 0.86–1.06초에 풀린다(깜빡임 없이 모양만). 동작 줄이기에서는 ^^ 그대로 */
+export function doneArc(age: number, reduced: boolean): number {
+  if (reduced) return 0.85;
+  return 0.85 * smoothstep(0.27, 0.45, age) * (1 - smoothstep(0.86, 1.06, age));
 }
 
 const POKE_SEC = 0.6;
@@ -275,31 +275,27 @@ function buildBase(
     }
 
     case "done": {
-      // 들어갈 때 한 번만 깡충 뛰고 바닥을 기준으로 착지한 뒤, idle보다 1.25배 느리게 쉰다
-      const h = hop(age);
+      // 한 번 끄덕이고(바닥 기준) ^^로 웃었다가 풀린다. 방울·링·반짝이는 없다(몸은 볼록한 한 덩어리)
       const breath = Math.sin((TAU * mt) / (3.9 * 1.25)) * w;
-      const sy = 1 + h.stretch + 0.012 * breath;
-      const sx = 1 - h.stretch * 0.78 - 0.008 * breath;
+      const sq = nod(age);
+      const sy = 1 + sq + 0.012 * breath;
+      const sx = 1 - sq * 0.78 - 0.008 * breath;
       const bottom = prof[PROFILE_SAMPLES / 4]!;
-      const ring = h.land >= 0 && h.land < 0.6 ? h.land / 0.6 : -1;
+      const arc = doneArc(age, reducedMotion);
+      const k = arc / 0.85;
+      const eye = { ...BASE_EYE, w: lerp(BASE_EYE.w, 0.19, k), h: lerp(BASE_EYE.h, 0.32, k), open: 1, arc };
       return {
         sil: makeSilhouette(applyWave(prof, mt * 1.6, 0.01 * w, 3), { sx, sy }),
         offX: 0,
-        offY: -h.lift + (1 - sy) * bottom,
-        gaze: { yaw: 0, pitch: 8, roll: 0 },
+        offY: (1 - sy) * bottom,
+        gaze: { yaw: 0, pitch: 4, roll: 0 },
         split: 17.5,
-        eyes: [
-          { ...BASE_EYE, w: 0.19, h: 0.32, open: 1, arc: 1 },
-          { ...BASE_EYE, w: 0.19, h: 0.32, open: 1, arc: 1 },
-        ],
-        dots: [
-          { x: -0.98, y: -0.95, r: 0.065, opacity: 0.85, accent: true },
-          { x: 1.02, y: -0.82, r: 0.055, opacity: 0.75, accent: true },
-        ],
-        // 착지할 때 한 번 퍼지는 링
-        rings: ring < 0 ? [] : [{ cx: 0, cy: 0, r: 1.1 + easeOutCubic(ring) * 0.35, strokeWidth: 2.2, opacity: 0.5 * Math.sin(Math.PI * ring) }],
+        eyes: [{ ...eye }, { ...eye }],
+        dots: [],
+        rings: [],
         auraOpacity: 0.85,
-        allowBlink: false,
+        // 풀린 뒤 1.5초는 깜빡이지 않는다(웃음 직후 깜빡임이 겹치지 않게)
+        allowBlink: reducedMotion || age > 2.56,
       };
     }
 
@@ -352,7 +348,8 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
     ].filter((r) => r.opacity > 0.02),
     auraOpacity: lerp(a.auraOpacity, b.auraOpacity, t),
     allowBlink: t < 0.5 ? a.allowBlink : b.allowBlink,
-    orbs: [...a.orbs.map((o) => ({ ...o, r: o.r * out })), ...b.orbs.map((o) => ({ ...o, r: o.r * t }))].filter((o) => o.r > 0.015),
+    // 떠나는 방울은 몸 속으로 가라앉으며 줄고, 들어오는 방울은 몸 속에서 나온다(표면에 혹이 남지 않게)
+    orbs: [...a.orbs.map((o) => ({ x: o.x * out, y: o.y * out, r: o.r * out })), ...b.orbs.map((o) => ({ x: o.x * t, y: o.y * t, r: o.r * t }))].filter((o) => o.r > 0.015),
     lid: lerp(a.lid, b.lid, t),
   };
 }
@@ -360,7 +357,7 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
 function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean, seed: number, age = Infinity, quiet = 0): StatePose {
   // 동작 줄이기에서는 사건이 없다: 늘 다 지나간 뒤의 모습
   const a = reduced ? Infinity : age;
-  return { ...buildBase(state, shape, t, wobble, reduced, seed, a, quiet), orbs: buildOrbs(state, t, wobble, reduced, a), lid: 1 };
+  return { ...buildBase(state, shape, t, wobble, reduced, seed, a, quiet), orbs: buildOrbs(state, t, wobble, reduced), lid: 1 };
 }
 
 // 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 섞는 중간에 0.2초 깜빡여 가린다. 가는 틈(slit)은 작은 변화라 세지 않는다
@@ -394,7 +391,7 @@ export function samplePose(opts: PoseOptions): StatePose {
   const source = opts.from ?? (opts.prevState && opts.prevState !== opts.state ? buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced, seed, opts.prevStateAge, opts.quiet) : undefined);
   if (!source || blend >= 1) return target;
   const pose = blendPose(source, target, smoothstep(0, 1, blend));
-  if (!reduced && bigEyeChange(source, target)) pose.lid = Math.min(pose.lid, blinkIn(blend));
+  if (!reduced && opts.state !== "done" && bigEyeChange(source, target)) pose.lid = Math.min(pose.lid, blinkIn(blend));
   return pose;
 }
 
@@ -424,7 +421,7 @@ export function retarget(tr: Track, next: BotState, time: number, base: Omit<Sam
   return { state: next, prev: tr.state, at: time, prevAt: tr.at, from };
 }
 
-function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean, age: number): MetaballOrb[] {
+function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean): MetaballOrb[] {
   const mt = reduced ? 0 : t;
   const w = reduced ? 0 : wobble;
 
@@ -435,12 +432,6 @@ function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean,
       const a = mt * 1.1 + i * Math.PI;
       const dist = (0.76 + 0.18 * Math.sin(mt * 1.8 + i * 2)) * w;
       orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.7, r: 0.24 });
-    }
-  } else if (state === "retrieve") {
-    for (let i = 0; i < 4; i++) {
-      const a = mt * 1.7 + (i * TAU) / 4;
-      const dist = 0.85 + 0.28 * Math.sin(mt * 3.1 + i) * w;
-      orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.85, r: 0.22 });
     }
   } else if (state === "thinking") {
     for (let i = 0; i < 3; i++) {
@@ -458,18 +449,8 @@ function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean,
       const dist = 0.82 + 0.24 * Math.cos(mt * 4.0 + i * 1.3) * w;
       orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist, r: 0.2 });
     }
-  } else if (state === "done") {
-    // 착지할 때 한 번 튀어 나갔다 돌아온다
-    const land = hop(age).land;
-    const burst = land >= 0 && land < 0.5 ? Math.sin((land / 0.5) * Math.PI) * 0.32 * w : 0;
-    for (let i = 0; i < 3; i++) {
-      const a = -Math.PI / 2 + (i - 1) * 0.9;
-      orbs.push({ dx: Math.cos(a) * (0.72 + burst), dy: Math.sin(a) * (0.72 + burst), r: 0.2 });
-    }
-  } else {
-    orbs.push({ dx: -0.58, dy: 0.68, r: 0.23 });
-    orbs.push({ dx: 0.58, dy: 0.72, r: 0.21 });
   }
+  // retrieve·done·error는 방울이 없다(몸에서 떨어지거나 붙는 혹은 징그럽게 읽힌다, 리서치 2026-12-01)
 
   return orbs.map((o) => ({ x: o.dx, y: o.dy, r: o.r }));
 }

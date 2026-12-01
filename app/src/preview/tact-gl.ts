@@ -4,7 +4,7 @@
 // 빛: 감싸는 확산광, 넓은·좁은 반사광, 프레넬 가장자리(glow 색), 위쪽 하늘 반사, 빛이 빠져나가는 아래쪽 투과광, 바닥 그림자.
 // 뷰박스 단위(−150..150, y 아래)로 계산한다. 눈은 그 위에 SVG로 얹는다(tact-v3.tsx).
 
-export type Scene = { body: [cx: number, cy: number, rx: number, ry: number]; orbs: [x: number, y: number, r: number][]; melt: number; error: boolean };
+export type Scene = { body: [cx: number, cy: number, rx: number, ry: number]; orbs: [x: number, y: number, r: number][]; error: boolean };
 export type Liquid = { draw: (s: Scene, error: boolean) => void; dispose: () => void };
 
 const MAX_ORBS = 12;
@@ -132,8 +132,7 @@ export function createLiquid(canvas: HTMLCanvasElement, cssSize: number): Liquid
       gl.uniform4f(loc.body, ...s.body);
       gl.uniform3fv(loc.orbs, orbBuf);
       gl.uniform1i(loc.count, n);
-      // 녹을수록 더 끈적하게 잇는다
-      gl.uniform1f(loc.k, 16 + 14 * s.melt);
+      gl.uniform1f(loc.k, 16);
       gl.uniform3f(loc.base, ...(error ? colors.muted : colors.tact));
       gl.uniform3f(loc.g1, ...colors.g1);
       gl.uniform3f(loc.g2, ...colors.g2);
