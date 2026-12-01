@@ -1,13 +1,11 @@
-// 택트 전후 비교 (개발 서버 전용, `pnpm dev` → /tact-lab.html). 왼쪽은 얼려 둔 v1(./tact-v1), 오른쪽은 지금 앱의 Tact(app/src/tact)다.
-// 같은 상태·시나리오를 두 쪽에 동시에 넣어 16·36·192px, 라이트·다크로 본다. 빌드(index.html)에는 들어가지 않는다
+// 택트 v4 시안 (개발 서버 전용, `pnpm dev` → /tact-lab.html). 192px 몸은 WebGL2 액체(./tact-gl), 작은 크기와 눈은 SVG(./tact-v3). v1·v2·v3 비교 열은 소유자 결정(2026-12-01)으로 뺐다
+// 상태·시나리오를 16·36·192px, 라이트·다크로 본다. 빌드(index.html)에는 들어가지 않는다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
-import { Tact } from "@/components/ui/tact";
 import type { BotState } from "../tact/types";
-import { Tact as TactV1 } from "./tact-v1/tact";
 import { TactV3 } from "./tact-v3";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
@@ -59,9 +57,9 @@ function Lab() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex max-w-[1800px] flex-col gap-5 px-4 py-6 text-[13px]">
+      <div className="mx-auto flex max-w-[900px] flex-col gap-5 px-4 py-6 text-[13px]">
         <header className="flex flex-wrap items-center gap-2">
-          <h1 className="m-0 mr-auto text-[17px] font-semibold">택트 비교 (v1 ↔ v2 ↔ v3 시안)</h1>
+          <h1 className="m-0 mr-auto text-[17px] font-semibold">택트 v4 시안</h1>
           <Button size="sm" variant="outline" onClick={() => setDark((d) => !d)}>
             {dark ? "라이트로" : "다크로"}
           </Button>
@@ -73,7 +71,7 @@ function Lab() {
             </Button>
           ))}
           <Button size="sm" variant="secondary" onClick={() => setSurprise((n) => n + 1)}>
-            놀람 (v3만)
+            놀람
           </Button>
 
         </div>
@@ -88,33 +86,22 @@ function Lab() {
             {scene && ` · ${scene.name} · 남은 ${(left / 1000).toFixed(1)}초`}
           </span>
         </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-          {(
-            [
-              ["v1 (고정본)", TactV1],
-              ["v2 (app/src/tact)", Tact],
-              ["v3 시안 (재질·몸 연기)", TactV3],
-              ["v4 시안 (WebGL2 액체)", TactV3],
-            ] as const
-          ).map(([title, Face]) => (
-            <section key={title} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-              <h2 className="m-0 text-sm font-semibold">{title}</h2>
-              <div className="flex items-end gap-6">
-                {SIZES.slice(0, 2).map((n) => (
-                  <figure key={n} className="m-0 flex flex-col items-center gap-1.5">
-                    {Face === TactV3 ? <TactV3 state={state} size={n} surprise={surprise} label={`${title} ${n}px`} /> : <Face state={state} size={n} animate label={`${title} ${n}px`} />}
-                    <figcaption className="text-[11px] text-subtle-foreground">{n}px</figcaption>
-                  </figure>
-                ))}
-              </div>
-              <div className="flex h-[280px] items-center justify-center rounded-md bg-muted">
-                {title.startsWith("v4") ? <TactV3 state={state} size={SIZES[2]} surprise={surprise} gl label={`${title} 192px`} /> : Face === TactV3 ? <TactV3 state={state} size={SIZES[2]} surprise={surprise} label={`${title} 192px`} /> : Face === Tact ? <Tact state={state} size={SIZES[2]} animate follow label={`${title} 192px`} /> : <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />}
-              </div>
-            </section>
-          ))}
-        </div>
+        <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+          <h2 className="m-0 text-sm font-semibold">v4 시안 (WebGL2 액체)</h2>
+          <div className="flex items-end gap-6">
+            {SIZES.slice(0, 2).map((n) => (
+              <figure key={n} className="m-0 flex flex-col items-center gap-1.5">
+                <TactV3 state={state} size={n} surprise={surprise} label={`v4 ${n}px`} />
+                <figcaption className="text-[11px] text-subtle-foreground">{n}px (SVG)</figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="flex h-[360px] items-center justify-center rounded-md bg-muted">
+            <TactV3 state={state} size={SIZES[2]} surprise={surprise} gl label="v4 192px" />
+          </div>
+        </section>
         <p className="m-0 font-mono text-xs text-muted-foreground">
-          v1은 따라보지 않는다. v2·v3 192px는 포인터를 따라본다. v3: done = 튀었다 합쳐짐, error = 녹아내림, 상태가 바뀌면 출렁임. v4: v3과 같은 연기, 192px 몸만 WebGL2 레이마칭 액체(16·36px은 v3 SVG)
+          192px 몸은 WebGL2 레이마칭(실패하면 SVG), 16·36px과 눈·눈꺼풀은 SVG. 포인터를 따라보고, done = 튀었다 합쳐짐, error = 녹아내림, 상태가 바뀌면 출렁임
         </p>
       </div>
     </div>
