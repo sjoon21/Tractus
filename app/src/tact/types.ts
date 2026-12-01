@@ -21,8 +21,8 @@ export interface SampleOptions {
   time: number;
   /** 깜빡임·시선 배회를 정하는 값. 택트마다 다르게 주면 함께 깜빡이지 않는다(기본 0) */
   seed?: number;
-  /** Pointer gaze target in [-1, 1] */
-  look?: { x: number; y: number } | null;
+  /** 포인터 쪽 시선(-1..1, x 오른쪽·y 아래)과 가중치 0..1. follow.ts의 followLook이 만든다 */
+  look?: { x: number; y: number; weight: number } | null;
   style?: Partial<BotStyleConfig>;
   reducedMotion?: boolean;
   /** Render radius in SVG viewBox units (viewBox is -100..100) */

@@ -1,5 +1,6 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
 import { blinkAt, eyeOutline, lerpEye, projectEyes, seedPhase, type EyeSpec, type HeadGaze } from "./eyes";
+import { applyLook } from "./follow";
 import { TAU, clamp, easeOutCubic, lerp, loopNoise, noise, r2, smoothstep } from "./math";
 import {
   PROFILE_SAMPLES,
@@ -469,12 +470,11 @@ export function sampleBot(opts: PoseOptions): BotFrame {
   const reduced = Boolean(opts.reducedMotion);
   const pose = samplePose(opts);
 
-  const gaze: HeadGaze = { ...pose.gaze };
-  if (opts.look) {
-    gaze.yaw = lerp(gaze.yaw, opts.look.x * 26, 0.72);
-    gaze.pitch = lerp(gaze.pitch, -opts.look.y * 20, 0.72);
-    gaze.roll = lerp(gaze.roll, opts.look.x * 6, 0.45);
-  }
+  // 포인터 따라보기(follow.ts): 동작 줄이기에서는 쓰지 않는다. 몸이 기운 만큼 몸·눈·장식이 함께 옮겨 간다
+  const looked = applyLook(opts.state, pose.gaze, reduced ? null : opts.look);
+  const gaze: HeadGaze = looked.gaze;
+  pose.offX += looked.leanX;
+  pose.offY += looked.leanY;
 
   const offX = pose.sil.cx + pose.offX;
   const offY = pose.sil.cy + pose.offY;

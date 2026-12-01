@@ -2,7 +2,7 @@
 // 같은 상태·시나리오를 두 쪽에 동시에 넣어 16·36·192px, 라이트·다크로 본다. 빌드(index.html)에는 들어가지 않는다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { Tact } from "@/components/ui/tact";
@@ -26,7 +26,6 @@ function Lab() {
   const [state, setState] = useState<BotState>("idle");
   const [scene, setScene] = useState<{ name: string; until: number } | null>(null);
   const [left, setLeft] = useState(0);
-  const [look, setLook] = useState<{ x: number; y: number } | null>(null);
   const timers = useRef<number[]>([]);
 
   useEffect(() => void (document.documentElement.dataset.theme = dark ? "dark" : "light"), [dark]);
@@ -54,11 +53,6 @@ function Lab() {
     }
     timers.current.push(window.setTimeout(() => setScene(null), at));
     setScene({ name, until: Date.now() + at });
-  };
-  const follow = (e: PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const c = (v: number) => Math.max(-1, Math.min(1, v));
-    setLook({ x: c(((e.clientX - r.left) / r.width) * 2 - 1), y: c(((e.clientY - r.top) / r.height) * 2 - 1) });
   };
 
   return (
@@ -105,18 +99,14 @@ function Lab() {
                   </figure>
                 ))}
               </div>
-              <div
-                className="flex h-[280px] items-center justify-center rounded-md bg-muted"
-                onPointerMove={follow}
-                onPointerLeave={() => setLook(null)}
-              >
-                <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />
+              <div className="flex h-[280px] items-center justify-center rounded-md bg-muted">
+                {Face === Tact ? <Tact state={state} size={SIZES[2]} animate follow label={`${title} 192px`} /> : <Face state={state} size={SIZES[2]} animate label={`${title} 192px`} />}
               </div>
             </section>
           ))}
         </div>
         <p className="m-0 font-mono text-xs text-muted-foreground">
-          포인터 look: {look ? `${look.x.toFixed(2)}, ${look.y.toFixed(2)}` : "없음"} · 두 Tact 모두 아직 look을 받지 않는다(8위에서 v2에 연결)
+          포인터 따라보기: v2 192px만(follow). v1은 따라보지 않는다
         </p>
       </div>
     </div>
