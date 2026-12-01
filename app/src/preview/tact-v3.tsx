@@ -2,12 +2,12 @@
 // 재질과 몸 연기를 얹어 본다. 앱 엔진은 건드리지 않는다.
 // - 재질: 안쪽 깊이 그라디언트(userSpaceOnUse, 가장자리 그늘 포함), 시선을 따라가는 반사광 + 반짝점, 위 테두리 빛(InsetPass 기법), 바닥 빛(caustic)
 // - 출렁임: 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번(상태 전환에는 걸지 않는다: 진동은 하나만)
-// - done·error의 몸은 엔진 그대로(끄덕임 + ^^, 처짐 + 움찔). 방울 터짐·녹기는 징그러워 뺐다(리서치 2026-12-01, botref2/reaction-spec.md). 놀람: 눈이 1.5배로 튀어 커진다
+// - done은 엔진 그대로(끄덕임 + ^^, 방울 터짐은 징그러워 뺐다, 리서치 2026-12-01 botref2/reaction-spec.md). error: 바닥 쪽으로 녹아 퍼지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
 // 웹 리서치 2차(2026-12-01) 3가지:
 // 1) Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
 //    큰 시선 이동에는 40% 확률로 깜빡임을 겹친다(gaze–blink coupling)
 // 2) 2차 동역학(t3ssel8r: k1 = ζ/πf, k2 = 1/(2πf)², k3 = rζ/2πf) 하나로 몸 자세·방울 뒤따라오기를 움직인다. 상태마다 (f, ζ, r):
-//    done은 임계 감쇠(넘침은 엔진 끄덕임 하나만), error는 r −0.6으로 살짝 예비동작한 뒤 처진다. retrieve·thinking 들어가기 전 0.16초 멈칫(Buck × Notion AI)
+//    done은 임계 감쇠(넘침은 엔진 끄덕임 하나만), error는 r −1.2로 반대쪽으로 한 번 움찔(예비동작)한 뒤 처진다. retrieve·thinking 들어가기 전 0.16초 멈칫(Buck × Notion AI)
 // 3) 눈꺼풀(pycozmo식): 위·아래 눈꺼풀의 높이·각도·휘어짐으로 표정(집중·갸웃·처짐·졸린 듯 쓰기)을 만든다. 눈 모양 안에서만 보이게 자른다
 import { useEffect, useId, useMemo, useRef } from "react";
 import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
@@ -54,7 +54,7 @@ const POSE: Record<BotState, { sy: number; f: number; z: number; r: number }> = 
   thinking: { sy: 1.05, f: 1.6, z: 0.9, r: 0 },
   writing: { sy: 0.96, f: 3, z: 0.7, r: 0 },
   done: { sy: 1, f: 3, z: 1, r: 0 },
-  error: { sy: 0.92, f: 2.2, z: 0.8, r: -0.6 },
+  error: { sy: 0.9, f: 2.2, z: 0.55, r: -1.2 },
 };
 
 // 눈꺼풀: [왼눈, 오른눈] 위(높이 0..1·각도°·휘어짐), 아래(높이·휘어짐). 각도는 +면 안쪽 끝이 내려간다(집중), −면 안쪽이 올라간다(처짐)
@@ -117,6 +117,7 @@ type Anim = {
   last: number;
   state: BotState;
   eye: Spring;
+  melt: Spring;
   rippleAt: number;
   rippleAmp: number;
   surpriseUntil: number;
@@ -140,9 +141,10 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   const cy = f.offY;
   const age = a.clock - a.rippleAt;
   const rip = age >= 0 && age < 2 ? a.rippleAmp * Math.exp(-age / 0.35) * Math.sin(TAU * 3.2 * age) : 0;
+  const m = Math.max(0, a.melt.x);
   const ps = a.body.y;
-  const sx = (1 + rip) / Math.sqrt(ps);
-  const sy = (1 - rip) * ps;
+  const sx = ((1 + rip) * (1 + 0.16 * m)) / Math.sqrt(ps);
+  const sy = (1 - rip) * (1 - 0.22 * m) * ps;
   const footY = cy + R * 0.95;
   const outer = `translate(${r2(cx)} ${r2(footY)}) scale(${r2(sx * 1000) / 1000} ${r2(sy * 1000) / 1000}) translate(${r2(-cx)} ${r2(-footY)})`;
 
@@ -180,7 +182,13 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
 
   // 엔진 방울은 하나씩 늦게 따라온다
   const orbs: { x: number; y: number; r: number }[] = f.metaballs.map((o, i) => ({ x: a.orbs[i]?.[0]!.y ?? o.x, y: a.orbs[i]?.[1]!.y ?? o.y, r: o.r })).filter((o) => o.r > 1.2);
-
+  if (m > 0.05) {
+    // 녹을 때 바닥으로 떨어지는 방울
+    for (let i = 0; i < 2; i++) {
+      const p = (a.clock * 0.55 + i * 0.5) % 1;
+      orbs.push({ x: cx + (i ? 0.32 : -0.26) * R, y: cy + R * (0.85 + p * 0.6 * m), r: R * 0.13 * (1 - p * 0.7) * m });
+    }
+  }
 
   if (gl) {
     // 몸 path 상자 → 타원, 바깥 변형(출렁임·녹기·자세)을 점에 직접 적용해 셰이더로 넘긴다
@@ -190,6 +198,7 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
     a.scene = {
       body: [tx((x0 + x1) / 2), ty((y0 + y1) / 2), ((x1 - x0) / 2) * sx, ((y1 - y0) / 2) * sy],
       orbs: orbs.map((o) => [tx(o.x), ty(o.y), o.r * Math.sqrt(sx * sy)] as [number, number, number]),
+      melt: m,
       error: f.state === "error",
     };
     return `<g transform="${outer}">${eyesG}</g>`;
@@ -234,6 +243,7 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
     last: 0,
     state,
     eye: { x: 1, v: 0 },
+    melt: { x: 0, v: 0 },
     rippleAt: -10,
     rippleAmp: 0,
     surpriseUntil: -10,
@@ -297,6 +307,7 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
       const k = 1 - Math.exp(-dt * 10);
       LIDS[s.state].forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
       spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : 1, dt, 260, 0.38);
+      spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
       const el = svg.current;
       if (lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
       const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed: 3, look: followLook(s.fol), scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });

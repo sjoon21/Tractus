@@ -433,6 +433,13 @@ function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean)
       const dist = (0.76 + 0.18 * Math.sin(mt * 1.8 + i * 2)) * w;
       orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.7, r: 0.24 });
     }
+  } else if (state === "retrieve") {
+    // 몸 둘레를 도는 방울(소유자가 좋아함, 2026-12-01)
+    for (let i = 0; i < 4; i++) {
+      const a = mt * 1.7 + (i * TAU) / 4;
+      const dist = 0.85 + 0.28 * Math.sin(mt * 3.1 + i) * w;
+      orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.85, r: 0.22 });
+    }
   } else if (state === "thinking") {
     for (let i = 0; i < 3; i++) {
       const cycle = (mt * 0.7 + i * 0.33) % 1;
@@ -449,8 +456,12 @@ function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean)
       const dist = 0.82 + 0.24 * Math.cos(mt * 4.0 + i * 1.3) * w;
       orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist, r: 0.2 });
     }
+  } else if (state === "error") {
+    // 바닥 쪽으로 처진 방울 둘(녹아 퍼지는 모습, 소유자가 좋아함)
+    orbs.push({ dx: -0.58, dy: 0.68, r: 0.23 });
+    orbs.push({ dx: 0.58, dy: 0.72, r: 0.21 });
   }
-  // retrieve·done·error는 방울이 없다(몸에서 떨어지거나 붙는 혹은 징그럽게 읽힌다, 리서치 2026-12-01)
+  // done은 방울이 없다(튀어 나갔다 합쳐지는 방울은 징그럽게 읽혔다, 2026-12-01)
 
   return orbs.map((o) => ({ x: o.dx, y: o.dy, r: o.r }));
 }
