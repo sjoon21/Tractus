@@ -1,5 +1,5 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
-import { clamp, createRng, lerp, r2 } from "./math";
+import { clamp, lerp, noise, r2 } from "./math";
 
 export interface HeadGaze {
   yaw: number;
@@ -70,33 +70,26 @@ export function projectEyes(gaze: HeadGaze, scale: number, splitDeg = 16.5): [Ey
   return [build(-1), build(1)];
 }
 
-/** Deterministic blink schedule (pure function of t). */
-const BLINK_RNG = createRng(0x74726163);
-const BLINKS: number[] = (() => {
-  const out: number[] = [];
-  let t = 1.1;
-  while (t < 600) {
-    out.push(t);
-    t += 2.1 + BLINK_RNG() * 2.5;
-    if (BLINK_RNG() < 0.2) {
-      out.push(t);
-      t += 0.23;
-    }
-  }
-  return out;
-})();
+/** seed마다 다른 시계 위상(초). 부품은 시계를 여기서 시작하고, 깜빡임 칸도 여기에 맞춘다(그래서 시작 순간에는 감지 않는다) */
+export const seedPhase = (seed: number): number => noise(seed, -1) * 10;
 
-const BLINK_DUR = 0.17;
+const BLINK_CELL = 4.2;
+const BLINK_DUR = 0.18;
+const DOUBLE_GAP = 0.3;
 
-export function blinkOpen(t: number): number {
-  const wrapped = ((t % 600) + 600) % 600;
-  for (let i = 0; i < BLINKS.length; i++) {
-    const start = BLINKS[i]!;
-    if (wrapped < start) break;
-    const k = (wrapped - start) / BLINK_DUR;
-    if (k >= 0 && k <= 1) {
-      return k < 0.45 ? 1 - k / 0.45 : (k - 0.45) / 0.55;
-    }
+/**
+ * 눈꺼풀(1 = 뜸, 0 = 감음). 4.2/rate초 칸마다 한 번, 칸 안의 자리는 seed로 정한다.
+ * 0.18초 중 45%는 감고 55%는 뜬다. 20%는 0.3초 뒤에 한 번 더 깜빡인다. 칸 앞 0.5초에는 깜빡이지 않는다
+ */
+export function blinkAt(seed: number, t: number, rate = 1): number {
+  const cell = BLINK_CELL / rate;
+  const u = t - seedPhase(seed);
+  const c = Math.floor(u / cell);
+  const start = c * cell + 0.5 + noise(seed, c) * (cell - 0.55 - BLINK_DUR - DOUBLE_GAP);
+  const starts = noise(seed + 1, c) < 0.2 ? [start, start + DOUBLE_GAP] : [start];
+  for (const s of starts) {
+    const k = (u - s) / BLINK_DUR;
+    if (k >= 0 && k <= 1) return k < 0.45 ? 1 - k / 0.45 : (k - 0.45) / 0.55;
   }
   return 1;
 }

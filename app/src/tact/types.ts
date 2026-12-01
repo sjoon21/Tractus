@@ -17,6 +17,8 @@ export interface SampleOptions {
   blend?: number;
   /** Elapsed time in seconds */
   time: number;
+  /** 깜빡임·시선 배회를 정하는 값. 택트마다 다르게 주면 함께 깜빡이지 않는다(기본 0) */
+  seed?: number;
   /** Pointer gaze target in [-1, 1] */
   look?: { x: number; y: number } | null;
   style?: Partial<BotStyleConfig>;

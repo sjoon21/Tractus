@@ -1,9 +1,11 @@
 // 택트(Tact) 얼굴: 앱의 AI 입구·상태를 보이는 봇 캐릭터 (docs/design/tact.md). 엔진은 app/src/tact/.
 // 첫 그림은 time 0 프레임이라 SSR·멈춘 자리에도 몸과 눈이 보인다. `animate`일 때만 rAF로 움직이고,
 // '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.42초 동안 섞는다(섞는 도중이면 보이는 모습을 얼려 거기서 이어 섞는다).
-// 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다
+// 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다.
+// seed는 useId에서 만들고 시계는 seed 위상에서 시작한다. 그래서 Dock과 답변 얼굴이 함께 깜빡이지 않는다
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
+import { seedPhase } from "@/tact/eyes";
 import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
 import type { BotFrame, BotState } from "@/tact/types";
 import { useElapsed } from "@/tact/useElapsed";
@@ -25,15 +27,16 @@ const SCALE = 70;
 export function Tact({ state, size, animate = false, label }: { state: BotState; size: number; animate?: boolean; label?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
-  const still = useMemo(() => layers(sampleBot({ state, time: 0, scale: SCALE, size }), ids), [state, ids, size]);
+  const seed = useMemo(() => [...uid].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0), [uid]);
+  const still = useMemo(() => layers(sampleBot({ state, time: seedPhase(seed), seed, scale: SCALE, size }), ids), [state, ids, size, seed]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
-  const anim = useRef({ track: startTrack(state), clock: 0, last: 0, running: false, size });
+  const anim = useRef({ track: startTrack(state), clock: seedPhase(seed), last: 0, running: false, size, seed });
   anim.current.size = size;
 
   const draw = () => {
     const a = anim.current;
-    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, scale: SCALE, size: a.size }), ids);
+    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, scale: SCALE, size: a.size }), ids);
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;
@@ -44,7 +47,7 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
   useLayoutEffect(() => {
     const a = anim.current;
     if (a.track.state === state) return;
-    a.track = retarget(a.track, state, a.clock);
+    a.track = retarget(a.track, state, a.clock, { seed: a.seed });
     if (a.running) draw();
   });
 

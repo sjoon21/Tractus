@@ -1,6 +1,6 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
-import { blinkOpen, eyeOutline, lerpEye, projectEyes, type EyeSpec, type HeadGaze } from "./eyes";
-import { TAU, clamp, easeOutCubic, lerp, r2, smoothstep } from "./math";
+import { blinkAt, eyeOutline, lerpEye, projectEyes, seedPhase, type EyeSpec, type HeadGaze } from "./eyes";
+import { TAU, clamp, easeOutCubic, lerp, loopNoise, noise, r2, smoothstep } from "./math";
 import {
   applyWave,
   baseProfile,
@@ -61,12 +61,30 @@ const BASE_EYE: EyeSpec = { w: 0.165, h: 0.34, open: 1, arc: 0, slit: 0, squint:
 /** 작은 크기(16~20px)에서도 눈이 사라지지 않게 지키는 최소 두께(px) */
 const MIN_EYE_PX = 1.2;
 
+/** 상태별 깜빡임 빠르기(생각할 때는 느리게, 쓸 때는 빠르게) */
+const BLINK_RATE: Partial<Record<BotState, number>> = { thinking: 0.7, writing: 1.3 };
+
+const WANDER_CELL = 1.9;
+const SACCADE = 0.16;
+
+/** idle 시선 배회: 1.9초마다 새 목표(40%는 정면), 0.16초 만에 옮긴다. 칸은 seed 위상에 맞춘다 */
+function wander(seed: number, t: number): { yaw: number; pitch: number } {
+  const u = t - seedPhase(seed);
+  const c = Math.floor(u / WANDER_CELL);
+  const target = (k: number): [number, number] =>
+    noise(seed + 2, k) < 0.4 ? [0, 0] : [(noise(seed + 3, k) * 2 - 1) * 7, (noise(seed + 4, k) * 2 - 1) * 3];
+  const [a, b] = [target(c - 1), target(c)];
+  const f = smoothstep(0, SACCADE, u - c * WANDER_CELL);
+  return { yaw: lerp(a[0], b[0], f), pitch: lerp(a[1], b[1], f) };
+}
+
 function buildBase(
   state: BotState,
   shape: BlobShape,
   t: number,
   wobble: number,
   reducedMotion: boolean,
+  seed: number,
 ): Omit<StatePose, "orbs" | "lid"> {
   const mt = reducedMotion ? 0 : t;
   const w = reducedMotion ? 0 : wobble;
@@ -74,19 +92,19 @@ function buildBase(
 
   switch (state) {
     case "idle": {
-      const breath = Math.sin(mt * 2.1);
-      const floatY = Math.sin(mt * 1.55) * 0.03 * w;
-      const sx = 1 + 0.024 * breath * w;
-      const sy = 1 - 0.022 * breath * w;
+      // 생기는 몸이 아니라 눈에서: 부피를 지키는 숨(세로 +1.2%·가로 −0.8%), 아주 작은 들썩임, 시선 배회.
+      // 흔들림 주기(yaw 6.1·pitch 4.7·roll 5.3·lift 3.4초 + 짝)는 서로 나누어떨어지지 않아 반복이 보이지 않는다
+      const breath = Math.sin((TAU * mt) / 3.9);
+      const look = wander(seed, mt);
       const radii = applyWave(prof, mt * 1.6, 0.01 * w, 3);
       return {
-        sil: makeSilhouette(radii, { sx, sy }),
+        sil: makeSilhouette(radii, { sx: 1 - 0.008 * breath * w, sy: 1 + 0.012 * breath * w }),
         offX: 0,
-        offY: floatY,
+        offY: loopNoise(mt, [3.4, 7.9], seed + 7) * 0.01 * w,
         gaze: {
-          yaw: Math.sin(mt * 0.65) * 9 * w,
-          pitch: -4 + Math.sin(mt * 0.9 + 1.1) * 4 * w,
-          roll: Math.sin(mt * 0.55) * 2.5 * w,
+          yaw: (look.yaw + loopNoise(mt, [6.1, 9.7], seed + 5) * 2) * w,
+          pitch: -4 + (look.pitch + loopNoise(mt, [4.7, 7.3], seed + 6) * 1.5) * w,
+          roll: loopNoise(mt, [5.3, 8.9], seed + 8) * 1.5 * w,
         },
         split: 16.5,
         eyes: [{ ...BASE_EYE }, { ...BASE_EYE }],
@@ -295,8 +313,8 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
   };
 }
 
-function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean): StatePose {
-  return { ...buildBase(state, shape, t, wobble, reduced), orbs: buildOrbs(state, t, wobble, reduced), lid: 1 };
+function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean, seed: number): StatePose {
+  return { ...buildBase(state, shape, t, wobble, reduced, seed), orbs: buildOrbs(state, t, wobble, reduced), lid: 1 };
 }
 
 // 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 섞는 중간에 0.2초 깜빡여 가린다. 가는 틈(slit)은 작은 변화라 세지 않는다
@@ -323,9 +341,10 @@ type PoseOptions = SampleOptions & { from?: StatePose };
 export function samplePose(opts: PoseOptions): StatePose {
   const style = { ...DEFAULT_STYLE, ...opts.style };
   const reduced = Boolean(opts.reducedMotion);
-  const target = buildPose(opts.state, style.shape, opts.time, style.wobble, reduced);
+  const seed = opts.seed ?? 0;
+  const target = buildPose(opts.state, style.shape, opts.time, style.wobble, reduced, seed);
   const blend = opts.blend ?? 1;
-  const source = opts.from ?? (opts.prevState && opts.prevState !== opts.state ? buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced) : undefined);
+  const source = opts.from ?? (opts.prevState && opts.prevState !== opts.state ? buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced, seed) : undefined);
   if (!source || blend >= 1) return target;
   const pose = blendPose(source, target, smoothstep(0, 1, blend));
   if (!reduced && bigEyeChange(source, target)) pose.lid = Math.min(pose.lid, blinkIn(blend));
@@ -362,8 +381,9 @@ function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean)
   const orbs: { dx: number; dy: number; r: number }[] = [];
   if (state === "idle") {
     for (let i = 0; i < 2; i++) {
-      const a = mt * 1.1 + i * Math.PI;
-      const dist = (0.76 + 0.18 * Math.sin(mt * 1.8 + i * 2)) * w;
+      // 몸 안쪽에서 천천히(예전 궤도는 큰 화면에서 둥둥 떠 보였다)
+      const a = mt * 0.45 + i * Math.PI;
+      const dist = (0.6 + 0.08 * Math.sin(mt * 0.9 + i * 2)) * w;
       orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.7, r: 0.24 });
     }
   } else if (state === "retrieve") {
@@ -428,7 +448,7 @@ export function sampleBot(opts: PoseOptions): BotFrame {
   const bodyPath = closedPath(bodyPts);
 
   const eyeCenters = projectEyes(gaze, scale * 0.92, pose.split * style.eyeGap);
-  const lid = reduced ? 1 : Math.min(pose.allowBlink ? blinkOpen(opts.time) : 1, pose.lid);
+  const lid = reduced ? 1 : Math.min(pose.allowBlink ? blinkAt(opts.seed ?? 0, opts.time, BLINK_RATE[opts.state]) : 1, pose.lid);
   const minThick = opts.size ? (MIN_EYE_PX * 200) / opts.size : 0;
 
   const eyes = eyeCenters.map((ep, i) => {
