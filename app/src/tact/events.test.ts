@@ -25,9 +25,16 @@ describe("택트 한 번만 일어나는 사건", () => {
   });
 
   test("error는 한 번 움찔한 뒤 가만히 있다", () => {
-    expect(Math.abs(at("error", 0.07).offX - at("error", 5).offX)).toBeGreaterThan(0.05 * SCALE);
+    expect(Math.abs(at("error", 0.43).offX - at("error", 5).offX)).toBeGreaterThan(0.05 * SCALE);
     const still = (t: number) => ({ ...at("error", t), eyes: [] });
     expect(still(3)).toEqual(still(17.3));
+  });
+
+  test("idle에서 error로 바꾸면 섞는 중에도 움찔이 보인다", () => {
+    const tr = retarget(startTrack("idle"), "error", 0);
+    const offX = (t: number) => sampleBot({ ...trackOptions(tr, t), time: t, scale: SCALE }).offX;
+    const dev = Math.max(...Array.from({ length: 120 }, (_, i) => Math.abs(offX(i / 60) - offX(5))));
+    expect(dev).toBeGreaterThan(0.04 * SCALE);
   });
 
   test("처음 그린 done·error는 사건 없이 쉬는 모습이고, 상태를 바꾸면 그때 일어난다", () => {

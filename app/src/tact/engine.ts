@@ -100,8 +100,15 @@ export function hop(age: number): { lift: number; stretch: number; land: number 
   return { lift: 0, stretch: sq, land: d };
 }
 
-/** error의 한 번 움찔: 0.07초에 가장 크게 물러섰다가 돌아온다 */
-export const flinch = (age: number): number => (age >= 0 && age < 1.5 ? (age / 0.07) * Math.exp(1 - age / 0.07) * 0.07 : 0);
+// 섞기(0.42초)가 거의 끝나고 가운데 깜빡임(0.11–0.31초)이 지난 뒤 움찔해야 묽어지지도 가려지지도 않고, 섞는 시선 이동과 겹쳐 튀지도 않는다
+const FLINCH_DELAY = 0.36;
+
+/** error의 한 번 움찔: 들어간 뒤 0.43초에 가장 크게 물러섰다가 돌아온다 */
+export function flinch(age: number): number {
+  const x = (age - FLINCH_DELAY) / 0.07;
+  // x²·e^(2−2x): 0에서 속도 0으로 출발해 섞기가 끝난 뒤에도 한 프레임에 튀지 않는다
+  return x >= 0 && x < 20 ? x * x * Math.exp(2 - 2 * x) * 0.07 : 0;
+}
 
 function buildBase(
   state: BotState,
