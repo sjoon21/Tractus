@@ -2,9 +2,7 @@
 // 재질과 몸 연기를 얹어 본다. 앱 엔진은 건드리지 않는다.
 // - 재질: 안쪽 깊이 그라디언트(userSpaceOnUse, 가장자리 그늘 포함), 시선을 따라가는 반사광 + 반짝점, 위 테두리 빛(InsetPass 기법), 바닥 빛(caustic)
 // - 출렁임: 상태가 바뀌거나 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번
-// - 스피너(lab 단추, thinking 얼굴은 엔진 그대로): 몸이 갈라져 4방울 스피너가 된다. 질량 보존 r_core = √(1 − Σrᵢ²), 90°씩 650ms 스프링(ζ 0.6, k 200: M3 LoadingIndicator 리듬)
 // - done: 방울이 튀어 나갔다 다시 합쳐진다. error: 바닥 쪽으로 녹아 처지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
-// - ≤20px 스피너: 몸 둘레를 도는 혜성 꼬리(OctopSpinner 기법)
 // 웹 리서치 2차(2026-12-01) 3가지:
 // 1) Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
 //    큰 시선 이동에는 40% 확률로 깜빡임을 겹친다(gaze–blink coupling)
@@ -15,6 +13,7 @@ import { useEffect, useId, useMemo, useRef } from "react";
 import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
 import { SMALL_EYE_BOOST, getPalette, lodFor, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import type { BotFrame, BotState } from "@/tact/types";
+import { type Liquid, type Scene, createLiquid } from "./tact-gl";
 
 const SCALE = 70;
 const TAU = Math.PI * 2;
@@ -112,23 +111,18 @@ function lids(d: string, lid: Lid, side: number, fill: string, clipId: string) {
   return out ? `<clipPath id="${clipId}"><path d="${d}"/></clipPath><g clip-path="url(#${clipId})" style="fill:${fill}">${out}</g>` : "";
 }
 
-/** 갈라진 방울이 같은 부피를 나눠 가진다: 몸 반지름 비율 */
-const coreFor = (split: number, n: number, r: number) => Math.sqrt(Math.max(0.2, 1 - split * n * r * r));
-
 type Anim = {
   track: ReturnType<typeof startTrack>;
   clock: number;
   last: number;
   state: BotState;
-  split: Spring;
-  ang: Spring & { target: number; next: number };
   eye: Spring;
   melt: Spring;
   rippleAt: number;
   rippleAmp: number;
   splashAt: number;
   surpriseUntil: number;
-  spin: boolean;
+  scene: Scene | null;
   pending: { state: BotState; at: number } | null;
   body: Sod;
   orbs: Sod[][];
@@ -141,7 +135,7 @@ type Anim = {
   ptr: { x: number; y: number } | null;
 };
 
-function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: boolean) {
+function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: boolean, gl = false) {
   const pal = getPalette(f.state);
   const R = SCALE;
   const cx = f.offX;
@@ -155,11 +149,8 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   const footY = cy + R * 0.95;
   const outer = `translate(${r2(cx)} ${r2(footY)}) scale(${r2(sx * 1000) / 1000} ${r2(sy * 1000) / 1000}) translate(${r2(-cx)} ${r2(-footY)})`;
 
-  const N = 4;
-  const ORB = 0.3;
-  const split = Math.min(1, Math.max(0, a.split.x));
-  const core = coreFor(split, N, ORB);
-  const coreT = `translate(${r2(cx)} ${r2(cy)}) scale(${r2(core * 1000) / 1000}) translate(${r2(-cx)} ${r2(-cy)})`;
+  const core = 1;
+  const coreT = "";
   const eyeK = a.eye.x;
 
   // 눈: 엔진 path + 크기 스프링 + Vector식 시선 + 눈꺼풀. 몸이 줄면 눈도 같이 준다(엔진 빈틈 1번)
@@ -186,33 +177,12 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
       return `<g transform="matrix(${n.slice(0, 4).join(" ")} ${r2(ex)} ${r2(ey)}) scale(${r2(kx * 1000) / 1000} ${r2(ky * 1000) / 1000})" opacity="${r2(e.alpha)}"><path d="${e.d}" style="fill:${pal.eyeFill}"/>${lids(e.d, shut, side, pal.fill, `${ids.uid}-ec${i}`)}</g>`;
     })
     .join("");
-  // 스피너일 때 눈은 앞서 가는 방울 쪽을 조금 본다
-  const look = split > 0.01 ? `translate(${r2(Math.cos(a.ang.x) * 6 * split)} ${r2(Math.sin(a.ang.x) * 4 * split)})` : "";
-  const eyesG = `<g transform="${coreT} ${look}">${eyes}</g>`;
+  const eyesG = `<g>${eyes}</g>`;
 
-  if (small) {
-    let comet = "";
-    if (a.spin) {
-      const th = a.clock * TAU * 1.1;
-      for (let i = 0; i < 10; i++) {
-        const t = th - i * 0.2;
-        comet += `<circle cx="${r2(cx + Math.cos(t) * R * 1.22)}" cy="${r2(cy + Math.sin(t) * R * 1.22)}" r="${r2(R * 0.17 * (1 - i / 12))}" style="fill:var(--tact-glow-1)" opacity="${r2(1 - i / 10)}"/>`;
-      }
-    }
-    return `${comet}<g transform="${outer}"><path d="${f.bodyPath}" style="fill:${pal.fill}"/>${eyesG}</g>`;
-  }
+  if (small) return `<g transform="${outer}"><path d="${f.bodyPath}" style="fill:${pal.fill}"/>${eyesG}</g>`;
 
-  // 가운데에서 갈라져 도는 방울(엔진의 thinking 방울은 갈라지는 만큼 줄인다)
-  const orbs: { x: number; y: number; r: number }[] = f.metaballs
-    .map((o, i) => ({ x: a.orbs[i]?.[0]!.y ?? o.x, y: a.orbs[i]?.[1]!.y ?? o.y, r: o.r * (1 - split) }))
-    .filter((o) => o.r > 1.2);
-  if (split > 0.01) {
-    for (let i = 0; i < N; i++) {
-      const t = a.ang.x + (i * TAU) / N;
-      const pulse = 1 + 0.12 * Math.sin(a.clock * 9 + i * 1.7);
-      orbs.push({ x: cx + Math.cos(t) * R * 1.02 * split, y: cy + Math.sin(t) * R * 1.02 * split, r: R * ORB * Math.sqrt(split) * pulse });
-    }
-  }
+  // 엔진 방울은 하나씩 늦게 따라온다
+  const orbs: { x: number; y: number; r: number }[] = f.metaballs.map((o, i) => ({ x: a.orbs[i]?.[0]!.y ?? o.x, y: a.orbs[i]?.[1]!.y ?? o.y, r: o.r })).filter((o) => o.r > 1.2);
   const sAge = a.clock - a.splashAt;
   if (sAge >= 0 && sAge < 1.1) {
     // 튀어 나갔다(0.25초) 스프링처럼 돌아와 합쳐진다
@@ -230,6 +200,19 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
     }
   }
 
+  if (gl) {
+    // 몸 path 상자 → 타원, 바깥 변형(출렁임·녹기·자세)을 점에 직접 적용해 셰이더로 넘긴다
+    const [x0, x1, y0, y1] = bbox(f.bodyPath);
+    const tx = (x: number) => cx + (x - cx) * sx;
+    const ty = (y: number) => footY + (y - footY) * sy;
+    a.scene = {
+      body: [tx((x0 + x1) / 2), ty((y0 + y1) / 2), ((x1 - x0) / 2) * sx, ((y1 - y0) / 2) * sy],
+      orbs: orbs.map((o) => [tx(o.x), ty(o.y), o.r * Math.sqrt(sx * sy)] as [number, number, number]),
+      melt: m,
+      error: f.state === "error",
+    };
+    return `<g transform="${outer}">${eyesG}</g>`;
+  }
   const id = (s: string) => `${ids.uid}-${s}`;
   const gx = f.eyes.length ? (f.eyes.reduce((s, e) => s + translateOf(e.matrix)[0], 0) / f.eyes.length - cx) / (R * 0.5) : 0;
   const gy = f.eyes.length ? (f.eyes.reduce((s, e) => s + translateOf(e.matrix)[1], 0) / f.eyes.length - cy) / (R * 0.5) : 0;
@@ -258,8 +241,8 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   return `<defs>${defs}</defs><g transform="${outer}">${body}${lit}${eyesG}</g>`;
 }
 
-/** surprise: 바뀔 때마다 놀람 한 번, spin: 몸이 갈라지는 스피너(lab 단추). 192px는 v2처럼 포인터를 따라본다 */
-export function TactV3({ state, size, surprise = 0, spin = false, label }: { state: BotState; size: number; surprise?: number; spin?: boolean; label?: string }) {
+/** surprise: 바뀔 때마다 놀람 한 번(lab 단추). 192px는 v2처럼 포인터를 따라본다. gl: 몸을 WebGL2 액체로 그린다(실패하면 SVG) */
+export function TactV3({ state, size, surprise = 0, gl = false, label }: { state: BotState; size: number; surprise?: number; gl?: boolean; label?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo(() => ({ goo: `v3-goo-${uid}`, uid: `v3-${uid}` }), [uid]);
   const small = lodFor(size) === "small";
@@ -269,15 +252,13 @@ export function TactV3({ state, size, surprise = 0, spin = false, label }: { sta
     clock: 0,
     last: 0,
     state,
-    split: { x: 0, v: 0 },
-    ang: { x: 0, v: 0, target: 0, next: 0 },
     eye: { x: 1, v: 0 },
     melt: { x: 0, v: 0 },
     rippleAt: -10,
     rippleAmp: 0,
     splashAt: -10,
     surpriseUntil: -10,
-    spin,
+    scene: null,
     pending: null,
     body: new Sod(POSE[state].f, POSE[state].z, POSE[state].r, POSE[state].sy),
     orbs: [],
@@ -289,8 +270,17 @@ export function TactV3({ state, size, surprise = 0, spin = false, label }: { sta
     fol: FOLLOW_REST,
     ptr: null,
   });
-  a.current.spin = spin;
   const svg = useRef<SVGSVGElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const liquid = useRef<Liquid | null>(null);
+  useEffect(() => {
+    if (!gl || !canvas.current) return;
+    liquid.current = createLiquid(canvas.current, size * 1.5);
+    return () => {
+      liquid.current?.dispose();
+      liquid.current = null;
+    };
+  }, [gl, size]);
 
   useEffect(() => {
     const s = a.current;
@@ -330,14 +320,7 @@ export function TactV3({ state, size, surprise = 0, spin = false, label }: { sta
       s.body.step(dt, s.pending ? 0.95 : POSE[s.state].sy);
       const k = 1 - Math.exp(-dt * 10);
       LIDS[s.state].forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
-      const loading = s.spin;
-      spring(s.split, loading ? 1 : 0, dt, 90, 0.75);
-      if (loading && s.clock >= s.ang.next) {
-        s.ang.target += Math.PI / 2;
-        s.ang.next = s.clock + 0.65;
-      }
-      spring(s.ang, s.ang.target, dt, 200, 0.6);
-      spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : loading ? 0.9 : 1, dt, 260, 0.38);
+      spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : 1, dt, 260, 0.38);
       spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
       const el = svg.current;
       if (lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
@@ -360,7 +343,8 @@ export function TactV3({ state, size, surprise = 0, spin = false, label }: { sta
         if ((s.saccades * 0.618) % 1 < 0.4) s.blinkAt = s.clock;
         else s.blinkAt = s.clock - 0.9; // 이번 이동은 건너뛰되 곧바로 다시 세지 않게
       }
-      if (g.current) g.current.innerHTML = markup(f, s, ids, small);
+      if (g.current) g.current.innerHTML = markup(f, s, ids, small, Boolean(liquid.current));
+      if (liquid.current && s.scene) liquid.current.draw(s.scene, f.state === "error");
     };
     raf = requestAnimationFrame(tick);
     const move = (e: PointerEvent) => void (a.current.ptr = { x: e.clientX, y: e.clientY });
@@ -374,7 +358,7 @@ export function TactV3({ state, size, surprise = 0, spin = false, label }: { sta
     };
   }, [ids, size, small]);
 
-  return (
+  const face = (
     <svg ref={svg} width={size} height={size} viewBox="-100 -100 200 200" fill="none" className="shrink-0 overflow-visible" role="img" aria-label={label}>
       <defs>
         <filter id={ids.goo} x="-60%" y="-60%" width="220%" height="220%" colorInterpolationFilters="sRGB">
@@ -385,5 +369,13 @@ export function TactV3({ state, size, surprise = 0, spin = false, label }: { sta
       </defs>
       <g ref={g} />
     </svg>
+  );
+  if (!gl) return face;
+  // 캔버스는 상자보다 1.5배 크게(방울이 상자 밖으로 나간다), 뷰박스 −150..150
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <canvas ref={canvas} className="pointer-events-none absolute" style={{ left: -size / 4, top: -size / 4, width: size * 1.5, height: size * 1.5 }} />
+      <div className="relative">{face}</div>
+    </div>
   );
 }
