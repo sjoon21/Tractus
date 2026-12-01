@@ -1,6 +1,6 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
 import { blinkOpen, eyePath, lerpEye, projectEyes, type EyeSpec, type HeadGaze } from "./eyes";
-import { TAU, clamp, easeInOutSine, easeOutBack, easeOutCubic, lerp, r2 } from "./math";
+import { TAU, clamp, easeOutCubic, lerp, r2, smoothstep } from "./math";
 import {
   applyWave,
   baseProfile,
@@ -21,7 +21,8 @@ import {
   type SampleOptions,
 } from "./types";
 
-interface StatePose {
+/** 한 순간의 합성 포즈. 섞는 도중에 상태가 또 바뀌면 이것을 얼려 다음 섞기의 출발점으로 쓴다 */
+export interface StatePose {
   sil: Silhouette;
   offX: number;
   offY: number;
@@ -32,7 +33,14 @@ interface StatePose {
   rings: DecorRing[];
   auraOpacity: number;
   allowBlink: boolean;
+  /** 메타볼: 몸 중심 기준, 몸 반지름 단위 */
+  orbs: MetaballOrb[];
+  /** 전환이 강제로 감긴 눈꺼풀 상한(1 = 강제 없음) */
+  lid: number;
 }
+
+/** 상태 전환 섞기 길이(초) */
+export const BLEND_SEC = 0.42;
 
 export interface Palette {
   fill: string;
@@ -50,13 +58,13 @@ export interface SvgLayerIds {
 
 const BASE_EYE: EyeSpec = { w: 0.165, h: 0.34, open: 1, happy: 0, tilt: 0 };
 
-function buildPose(
+function buildBase(
   state: BotState,
   shape: BlobShape,
   t: number,
   wobble: number,
   reducedMotion: boolean,
-): StatePose {
+): Omit<StatePose, "orbs" | "lid"> {
   const mt = reducedMotion ? 0 : t;
   const w = reducedMotion ? 0 : wobble;
   const prof = baseProfile(shape);
@@ -275,21 +283,74 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
     ].filter((r) => r.opacity > 0.02),
     auraOpacity: lerp(a.auraOpacity, b.auraOpacity, t),
     allowBlink: t < 0.5 ? a.allowBlink : b.allowBlink,
+    orbs: [...a.orbs.map((o) => ({ ...o, r: o.r * out })), ...b.orbs.map((o) => ({ ...o, r: o.r * t }))].filter((o) => o.r > 0.015),
+    lid: lerp(a.lid, b.lid, t),
   };
 }
 
-function buildMetaballs(
-  sil: Silhouette,
-  state: BotState,
-  t: number,
-  scale: number,
-  wobble: number,
-  reduced: boolean,
-): MetaballOrb[] {
+function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean): StatePose {
+  return { ...buildBase(state, shape, t, wobble, reduced), orbs: buildOrbs(state, t, wobble, reduced), lid: 1 };
+}
+
+// 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 바꿔치기가 보이지 않게 섞는 중간에 0.2초 깜빡여 가린다
+function bigEyeChange(a: StatePose, b: StatePose): boolean {
+  return [0, 1].some((i) => {
+    const x = a.eyes[i]!;
+    const y = b.eyes[i]!;
+    return Math.abs(x.h - y.h) / 0.34 + Math.abs(x.open - y.open) + Math.abs(x.happy - y.happy) + Math.abs(x.tilt - y.tilt) / 14 > 0.3;
+  });
+}
+
+function blinkIn(blend: number): number {
+  const u = (blend * BLEND_SEC - (BLEND_SEC - 0.2) / 2) / 0.2;
+  if (u <= 0 || u >= 1) return 1;
+  return u < 0.45 ? 1 - u / 0.45 : (u - 0.45) / 0.55;
+}
+
+type PoseOptions = SampleOptions & { from?: StatePose };
+
+/**
+ * 상태 포즈를 섞은 결과(look 적용 전). `from`이 있으면 `prevState` 대신 그 얼린 포즈에서 섞는다.
+ * `blend`는 0..1 진행이고 smoothstep으로 고른다(튀는 효과는 상태 안의 일이다).
+ */
+export function samplePose(opts: PoseOptions): StatePose {
+  const style = { ...DEFAULT_STYLE, ...opts.style };
+  const reduced = Boolean(opts.reducedMotion);
+  const target = buildPose(opts.state, style.shape, opts.time, style.wobble, reduced);
+  const blend = opts.blend ?? 1;
+  const source = opts.from ?? (opts.prevState && opts.prevState !== opts.state ? buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced) : undefined);
+  if (!source || blend >= 1) return target;
+  const pose = blendPose(source, target, smoothstep(0, 1, blend));
+  if (!reduced && bigEyeChange(source, target)) pose.lid = Math.min(pose.lid, blinkIn(blend));
+  return pose;
+}
+
+/** 전환 추적: 지금 상태, 앞 상태, 섞기 시작 시각(초), 섞는 도중에 바뀌었으면 얼린 출발 포즈 */
+export interface Track {
+  state: BotState;
+  prev: BotState;
+  at: number;
+  from?: StatePose;
+}
+
+export const startTrack = (state: BotState): Track => ({ state, prev: state, at: -Infinity });
+
+export const trackOptions = (tr: Track, time: number): Pick<PoseOptions, "state" | "prevState" | "blend" | "from"> => {
+  const blend = clamp((time - tr.at) / BLEND_SEC, 0, 1);
+  return blend < 1 ? { state: tr.state, prevState: tr.prev, blend, from: tr.from } : { state: tr.state };
+};
+
+/** 상태를 바꾼다. 섞는 도중이면 지금 보이는 합성 포즈를 얼려 출발점으로 삼아, 화면이 앞 상태의 완성 모습으로 튀지 않게 한다 */
+export function retarget(tr: Track, next: BotState, time: number, base: Omit<SampleOptions, "state" | "time"> = {}): Track {
+  if (next === tr.state) return tr;
+  const o = trackOptions(tr, time);
+  const from = o.blend === undefined ? undefined : samplePose({ ...base, ...o, time });
+  return { state: next, prev: tr.state, at: time, from };
+}
+
+function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean): MetaballOrb[] {
   const mt = reduced ? 0 : t;
   const w = reduced ? 0 : wobble;
-  const cx = sil.cx * scale;
-  const cy = sil.cy * scale;
 
   const orbs: { dx: number; dy: number; r: number }[] = [];
   if (state === "idle") {
@@ -332,30 +393,15 @@ function buildMetaballs(
     orbs.push({ dx: 0.58, dy: 0.72 - Math.sin(mt * 2) * 0.06 * w, r: 0.21 });
   }
 
-  return orbs.map((o) => ({
-    x: r2(cx + o.dx * scale),
-    y: r2(cy + o.dy * scale),
-    r: r2(o.r * scale),
-  }));
+  return orbs.map((o) => ({ x: o.dx, y: o.dy, r: o.r }));
 }
 
 /** Samples a deterministic metaball slime frame for a given state and timestamp. */
-export function sampleBot(opts: SampleOptions): BotFrame {
+export function sampleBot(opts: PoseOptions): BotFrame {
   const style = { ...DEFAULT_STYLE, ...opts.style };
   const scale = opts.scale ?? 56;
   const reduced = Boolean(opts.reducedMotion);
-  const target = buildPose(opts.state, style.shape, opts.time, style.wobble, reduced);
-
-  let pose = target;
-  const isBlending = opts.prevState && opts.prevState !== opts.state && opts.blend !== undefined && opts.blend < 1;
-  const k = isBlending
-    ? clamp(opts.state === "done" ? easeOutBack(opts.blend!) : easeInOutSine(opts.blend!), 0, 1.08)
-    : 1;
-
-  if (isBlending && opts.prevState) {
-    const prev = buildPose(opts.prevState, style.shape, opts.time, style.wobble, reduced);
-    pose = blendPose(prev, target, k);
-  }
+  const pose = samplePose(opts);
 
   const gaze: HeadGaze = { ...pose.gaze };
   if (opts.look) {
@@ -375,7 +421,7 @@ export function sampleBot(opts: SampleOptions): BotFrame {
   const bodyPath = closedPath(bodyPts);
 
   const eyeCenters = projectEyes(gaze, scale * 0.92, pose.split * style.eyeGap);
-  const lid = !reduced && pose.allowBlink ? blinkOpen(opts.time) : 1;
+  const lid = reduced ? 1 : Math.min(pose.allowBlink ? blinkOpen(opts.time) : 1, pose.lid);
 
   const eyes = eyeCenters.map((ep, i) => {
     const spec = pose.eyes[i]!;
@@ -413,18 +459,9 @@ export function sampleBot(opts: SampleOptions): BotFrame {
     dash: ring.dash,
   }));
 
-  const nextOrbs = buildMetaballs(shiftedSil, opts.state, opts.time, scale, style.wobble, reduced);
-  const orbT = isBlending ? easeInOutSine(opts.blend!) : 1;
-  const metaballs =
-    isBlending && opts.prevState
-      ? [
-          ...buildMetaballs(shiftedSil, opts.prevState, opts.time, scale, style.wobble, reduced).map((m) => ({
-            ...m,
-            r: r2(m.r * (1 - orbT)),
-          })),
-          ...nextOrbs.map((m) => ({ ...m, r: r2(m.r * orbT) })),
-        ].filter((m) => m.r > 1.2)
-      : nextOrbs;
+  const metaballs = pose.orbs
+    .map((o) => ({ x: r2((offX + o.x) * scale), y: r2((offY + o.y) * scale), r: r2(o.r * scale) }))
+    .filter((m) => m.r > 1.2);
 
   return {
     state: opts.state,

@@ -1,15 +1,16 @@
 // 택트(Tact) 얼굴: 앱의 AI 입구·상태를 보이는 봇 캐릭터 (docs/design/tact.md). 엔진은 app/src/tact/.
 // 첫 그림은 time 0 프레임이라 SSR·멈춘 자리에도 몸과 눈이 보인다. `animate`일 때만 rAF로 움직이고,
-// '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.36초 동안 앞 상태와 섞는다
+// '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.42초 동안 섞는다(섞는 도중이면 보이는 모습을 얼려 거기서 이어 섞는다).
+// 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
-import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, sampleBot } from "@/tact/engine";
+import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
 import type { BotFrame, BotState } from "@/tact/types";
 import { useElapsed } from "@/tact/useElapsed";
 import { cn } from "./utils";
 
-const BLEND_SEC = 0.36;
 const FRAME_MS = 33;
+const MAX_DT = 0.064;
 
 type Ids = { ring: string; gloss: string; goo: string };
 
@@ -27,12 +28,11 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
   const still = useMemo(() => layers(sampleBot({ state, time: 0, scale: SCALE }), ids), [state, ids]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
-  const anim = useRef({ state, prev: state, changedAt: -1, start: 0, running: false });
+  const anim = useRef({ track: startTrack(state), clock: 0, last: 0, running: false });
 
-  const draw = (now: number) => {
+  const draw = () => {
     const a = anim.current;
-    const blend = a.changedAt < 0 ? 1 : Math.min(1, (now - a.changedAt) / 1000 / BLEND_SEC);
-    const html = layers(sampleBot({ state: a.state, prevState: blend < 1 ? a.prev : undefined, blend, time: (now - a.start) / 1000, scale: SCALE }), ids);
+    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, scale: SCALE }), ids);
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;
@@ -42,11 +42,9 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
   // 시간은 0으로 돌리지 않고 앞 상태에서 섞는다. React가 방금 넣은 time 0 그림이 보이지 않게 칠하기 전에 다시 그린다
   useLayoutEffect(() => {
     const a = anim.current;
-    if (a.state === state) return;
-    a.prev = a.state;
-    a.state = state;
-    a.changedAt = performance.now();
-    if (a.running) draw(a.changedAt);
+    if (a.track.state === state) return;
+    a.track = retarget(a.track, state, a.clock);
+    if (a.running) draw();
   });
 
   useEffect(() => {
@@ -54,19 +52,19 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
     if (!animate || !el) return;
     const a = anim.current;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    a.start = performance.now();
     let raf = 0;
-    let last = 0;
     let seen = true;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (now - last < FRAME_MS) return;
-      last = now;
-      draw(now);
+      if (now - a.last < FRAME_MS) return;
+      a.clock += Math.min((now - a.last) / 1000, MAX_DT);
+      a.last = now;
+      draw();
     };
     const run = () => {
       cancelAnimationFrame(raf);
       a.running = seen && !document.hidden && !reduce.matches;
+      a.last = performance.now();
       if (a.running) raf = requestAnimationFrame(tick);
     };
     const io = new IntersectionObserver(([e]) => {

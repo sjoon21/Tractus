@@ -144,7 +144,7 @@
 - **온보딩:** `onboarding.ts`·`CoachMark`·`hintDismiss.ts`
 - **별 아이콘 자리:** `App.tsx`(사이드바 `AI 어시스턴트`, 서랍 제목, 명령 팔레트), `PolishControls.tsx`, `EnhancedNote.tsx`, `components/ui/sparkles-icon.tsx`
 - **Dock 부품:** `components/ui/dock.tsx`(`Dock`·`DockGroup`). 쓰는 곳은 `NoteDock.tsx`, `RecordView.tsx`, `preview/gallery.tsx`
-- **봇 엔진:** `sampleBot({state, prevState, blend, time, look, style, reducedMotion, scale})` → 프레임. 그리기 함수는 `renderRingsMarkup`·`renderMetaballBodyMarkup`·`renderEyesMarkup`·`renderDotsMarkup`이다. React 부품 `BotAvatar.tsx`는 이 넷을 쓰고, `renderBotSvg`(SVG 한 장)는 클립 내보내기(`export_ffmpeg.ts`)만 쓴다.
+- **봇 엔진:** `sampleBot({state, prevState, blend, time, look, style, reducedMotion, scale})` → 프레임. 상태 전환은 `Track`(`startTrack`·`retarget`·`trackOptions`)으로 다룬다. 섞기는 0.42초 smoothstep이다. 섞는 도중에 또 바뀌면 지금 보이는 합성 포즈(`samplePose`)를 얼려 `from`으로 넘기고, 거기서 이어 섞는다. 눈 모양이 크게 바뀌면 섞는 중간에 0.2초 깜빡여 가린다. 부품의 시계는 ref에 있고 0으로 돌리지 않으며, 한 프레임은 0.064초까지만 센다. `transition.test.ts`가 상태 쌍과 0.1초 연타에서 프레임 사이 눈·몸 중심 이동을 잰다. 그리기 함수는 `renderRingsMarkup`·`renderMetaballBodyMarkup`·`renderEyesMarkup`·`renderDotsMarkup`이다. React 부품 `BotAvatar.tsx`는 이 넷을 쓰고, `renderBotSvg`(SVG 한 장)는 클립 내보내기(`export_ffmpeg.ts`)만 쓴다.
 - **Dock 자리:** Dock은 떠 있는 부품이 아니다. `MeetingView.tsx` 아래쪽 sticky 묶음 안에 `NotePlayer`·`RecordPill`과 함께 있고, 찾아 바꾸기 줄도 그 묶음을 전제로 짜여 있다.
 - **화면 쪽 편의 설정은 localStorage다:** 패널 접힘(`panels.ts`), 테마, 기능 안내 켜고 끄기(`tips.ts`), 공급자 선택(`llmKey.ts`), 온보딩, 노트마다 닫은 안내(`hintDismiss.ts`).
 

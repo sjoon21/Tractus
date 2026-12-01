@@ -16,15 +16,6 @@ export const easeOutCubic = (t: number): number => {
   return 1 - k * k * k;
 };
 
-export const easeInOutSine = (t: number): number =>
-  0.5 * (1 - Math.cos(Math.PI * clamp(t, 0, 1)));
-
-export const easeOutBack = (t: number): number => {
-  const k = clamp(t, 0, 1) - 1;
-  const c = 1.70158;
-  return 1 + (c + 1) * k * k * k + c * k * k;
-};
-
 export const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 export function createRng(seed: number): () => number {
