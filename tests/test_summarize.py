@@ -29,6 +29,18 @@ def test_prompt_lists_segments_with_ids_and_times():
     assert "[s0003 01:00:00]" in prompt
 
 
+def test_ids_missing_a_zero_are_padded_to_the_note_shape():
+    """solar-pro4가 s0004를 s004로 쓴 실제 실패(2026-12-01). 요약 유형·회의록도 같은 SegmentIds를 쓴다."""
+    from tractus.minutes import Line
+    from tractus.summaries import Item
+
+    s = MeetingSummary.model_validate({**SUMMARY, "decisions": [{"text": "x", "segment_ids": ["s003", "S3", " s0002 ", "m01", "s10000", "r0001"]}]})
+    assert s.decisions[0].segment_ids == ["s0003", "s0003", "s0002", "m0001", "s10000", "r0001"]
+    check_segment_ids(MeetingSummary.model_validate({**SUMMARY, "decisions": [{"text": "x", "segment_ids": ["s003"]}]}), TRANSCRIPT)
+    assert Item.model_validate({"text": "x", "segment_ids": ["s012"], "owner": None, "due": None}).segment_ids == ["s0012"]
+    assert Line.model_validate({"text": "x", "segment_ids": ["m001"]}).segment_ids == ["m0001"]
+
+
 def test_unknown_or_missing_segment_ids_are_rejected():
     ok = MeetingSummary.model_validate(SUMMARY)
     check_segment_ids(ok, TRANSCRIPT)
