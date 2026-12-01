@@ -40,6 +40,13 @@ export interface StatePose {
   lid: number;
 }
 
+/** 크기별 단계: 작음 ≤20px(몸·눈·깜빡임만), 보통 24–64px, 큼 ≥96px */
+export type Lod = "small" | "medium" | "large";
+export const lodFor = (size: number): Lod => (size <= 20 ? "small" : size >= 96 ? "large" : "medium");
+export const LOD_FPS: Record<Lod, number> = { small: 30, medium: 30, large: 60 };
+/** 작은 단계의 눈 배율. 메타볼·점이 빠진 자리를 눈이 대신 말하고, 어떤 상태에서도 몸 밖으로 나가지 않는다(lod.test.ts) */
+export const SMALL_EYE_BOOST = 1.35;
+
 /** 상태 전환 섞기 길이(초) */
 export const BLEND_SEC = 0.42;
 
@@ -568,6 +575,11 @@ export function renderMetaballBodyMarkup(
     .map((m) => `<circle cx="${m.x}" cy="${m.y}" r="${m.r}" style="fill:${pal.fill}" />`)
     .join("");
   return `<g filter="url(#${gooFilterId})"><path d="${frame.bodyPath}" style="fill:${pal.fill}" />${orbs}</g><path d="${frame.bodyPath}" fill="url(#${glossGradId})" opacity="0.7" />`;
+}
+
+/** 작은 단계의 몸: goo 필터·광택·메타볼 없이 path 하나(16px에서 blur는 뭉개지기만 하고 비용만 든다) */
+export function renderBodyMarkup(frame: BotFrame, pal: Palette): string {
+  return `<path d="${frame.bodyPath}" style="fill:${pal.fill}" />`;
 }
 
 export function renderEyesMarkup(frame: BotFrame, pal: Palette): string {

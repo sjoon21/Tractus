@@ -2,33 +2,37 @@
 // 첫 그림은 time 0 프레임이라 SSR·멈춘 자리에도 몸과 눈이 보인다. `animate`일 때만 rAF로 움직이고,
 // '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.42초 동안 섞는다(섞는 도중이면 보이는 모습을 얼려 거기서 이어 섞는다).
 // 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다.
-// seed는 useId에서 만들고 시계는 seed 위상에서 시작한다. 그래서 Dock과 답변 얼굴이 함께 깜빡이지 않는다
+// seed는 useId에서 만들고 시계는 seed 위상에서 시작한다. 그래서 Dock과 답변 얼굴이 함께 깜빡이지 않는다.
+// 크기별 단계(lodFor): ≤20px는 몸 path·눈·깜빡임만(눈 1.35배) 30fps, 24–64px는 전부 30fps, ≥96px는 전부 60fps
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
-import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
+import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import { seedPhase } from "@/tact/eyes";
 import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
-import type { BotFrame, BotState } from "@/tact/types";
+import type { BotFrame, BotState, SampleOptions } from "@/tact/types";
 import { useElapsed } from "@/tact/useElapsed";
 import { cn } from "./utils";
 
-const FRAME_MS = 33;
 const MAX_DT = 0.064;
 
 type Ids = { ring: string; gloss: string; goo: string };
 
-function layers(frame: BotFrame, ids: Ids): [string, string, string, string] {
+function layers(frame: BotFrame, ids: Ids, small: boolean): [string, string, string, string] {
   const pal = getPalette(frame.state);
+  if (small) return ["", renderBodyMarkup(frame, pal), renderEyesMarkup(frame, pal), ""];
   return [renderRingsMarkup(frame, ids.ring), renderMetaballBodyMarkup(frame, pal, ids.goo, ids.gloss), renderEyesMarkup(frame, pal), renderDotsMarkup(frame, pal)];
 }
 
 // 몸을 상자의 약 70%로 키운다(엔진 기본 56%는 36px에서도 작아 보였다). 찾기 링은 상자 밖으로 조금 넘친다(overflow visible)
 const SCALE = 70;
 
+const sizing = (size: number): Pick<SampleOptions, "scale" | "size" | "style"> =>
+  lodFor(size) === "small" ? { scale: SCALE, size, style: { eyeScale: SMALL_EYE_BOOST } } : { scale: SCALE, size };
+
 export function Tact({ state, size, animate = false, label }: { state: BotState; size: number; animate?: boolean; label?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
   const seed = useMemo(() => [...uid].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0), [uid]);
-  const still = useMemo(() => layers(sampleBot({ state, time: seedPhase(seed), seed, scale: SCALE, size }), ids), [state, ids, size, seed]);
+  const still = useMemo(() => layers(sampleBot({ state, time: seedPhase(seed), seed, ...sizing(size) }), ids, lodFor(size) === "small"), [state, ids, size, seed]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
   const anim = useRef({ track: startTrack(state), clock: seedPhase(seed), last: 0, running: false, size, seed });
@@ -36,7 +40,7 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
 
   const draw = () => {
     const a = anim.current;
-    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, scale: SCALE, size: a.size }), ids);
+    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, ...sizing(a.size) }), ids, lodFor(a.size) === "small");
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;
@@ -60,7 +64,8 @@ export function Tact({ state, size, animate = false, label }: { state: BotState;
     let seen = true;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (now - a.last < FRAME_MS) return;
+      // 2ms 여유: rAF 간격이 16.6ms로 흔들려도 60fps가 30fps로 떨어지지 않는다
+      if (now - a.last < 1000 / LOD_FPS[lodFor(a.size)] - 2) return;
       a.clock += Math.min((now - a.last) / 1000, MAX_DT);
       a.last = now;
       draw();
