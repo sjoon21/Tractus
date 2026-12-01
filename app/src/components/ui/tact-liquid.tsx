@@ -1,19 +1,17 @@
-// 택트 v3 시안 (개발 서버 /tact-lab.html 전용, 버릴 수 있는 스파이크). 엔진(app/src/tact)이 만든 프레임 위에 리서치(scratchpad botref2/report.md)의
-// 재질과 몸 연기를 얹어 본다. 앱 엔진은 건드리지 않는다.
-// - 재질: 안쪽 깊이 그라디언트(userSpaceOnUse, 가장자리 그늘 포함), 시선을 따라가는 반사광 + 반짝점, 위 테두리 빛(InsetPass 기법), 바닥 빛(caustic)
+// 액체 택트(홈의 큰 택트): 엔진(app/src/tact) 프레임 위에 몸 연기와 재질을 얹는다. 리서치는 docs/design/tact.md "액체 택트"(2026-12-01).
+// - 몸: WebGL2 레이마칭(tact/liquid.ts). 실패하면 SVG 재질(깊이 그라디언트, 시선 반사광, 테두리 빛, 바닥 빛)
 // - 출렁임: 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번(상태 전환에는 걸지 않는다: 진동은 하나만)
-// - done은 엔진 그대로(끄덕임 + ^^, 방울 터짐은 징그러워 뺐다, 리서치 2026-12-01 botref2/reaction-spec.md). error: 바닥 쪽으로 녹아 퍼지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
-// 웹 리서치 2차(2026-12-01) 3가지:
-// 1) Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
-//    큰 시선 이동에는 40% 확률로 깜빡임을 겹친다(gaze–blink coupling)
-// 2) 2차 동역학(t3ssel8r: k1 = ζ/πf, k2 = 1/(2πf)², k3 = rζ/2πf) 하나로 몸 자세·방울 뒤따라오기를 움직인다. 상태마다 (f, ζ, r):
-//    done은 임계 감쇠(넘침은 엔진 끄덕임 하나만), error는 r −1.2로 반대쪽으로 한 번 움찔(예비동작)한 뒤 처진다. retrieve·thinking 들어가기 전 0.16초 멈칫(Buck × Notion AI)
-// 3) 눈꺼풀(pycozmo식): 위·아래 눈꺼풀의 높이·각도·휘어짐으로 표정(집중·갸웃·처짐·졸린 듯 쓰기)을 만든다. 눈 모양 안에서만 보이게 자른다
-import { useEffect, useId, useMemo, useRef } from "react";
+// - done은 엔진 그대로(끄덕임 + ^^). error: 바닥 쪽으로 녹아 퍼지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
+// - Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
+//   큰 시선 이동에는 40% 확률로 깜빡임을 겹친다(gaze–blink coupling)
+// - 2차 동역학(t3ssel8r: k1 = ζ/πf, k2 = 1/(2πf)², k3 = rζ/2πf, 수식만)으로 몸 자세·방울 뒤따라오기를 움직인다. retrieve·thinking 들어가기 전 0.16초 멈칫
+// - 눈꺼풀(pycozmo식 수치): 위·아래 눈꺼풀의 높이·각도·휘어짐으로 표정을 만든다. 눈 모양 안에서만 보이게 자른다
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
 import { SMALL_EYE_BOOST, getPalette, lodFor, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import type { BotFrame, BotState } from "@/tact/types";
-import { type Liquid, type Scene, createLiquid } from "./tact-gl";
+import { type Liquid, type Scene, createLiquid } from "@/tact/liquid";
+import { cn } from "./utils";
 
 const SCALE = 70;
 const TAU = Math.PI * 2;
@@ -132,6 +130,7 @@ type Anim = {
   g0: number | null;
   fol: typeof FOLLOW_REST;
   ptr: { x: number; y: number } | null;
+  pokeAt: number;
 };
 
 function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: boolean, gl = false) {
@@ -231,10 +230,22 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   return `<defs>${defs}</defs><g transform="${outer}">${body}${lit}${eyesG}</g>`;
 }
 
-/** surprise: 바뀔 때마다 놀람 한 번(lab 단추). 192px는 v2처럼 포인터를 따라본다. gl: 몸을 WebGL2 액체로 그린다(실패하면 SVG) */
-export function TactV3({ state, size, surprise = 0, gl = false, label }: { state: BotState; size: number; surprise?: number; gl?: boolean; label?: string }) {
+// 느린 기기 안전장치: 액체로 그린 처음 90프레임의 rAF 간격 중앙값이 이보다 길면(약 40fps 미만) SVG로 90프레임 재 보고,
+// SVG가 뚜렷이 빠를 때만(0.8배 미만) SVG로 남는다. 저전력 모드·자동화 브라우저처럼 화면 자체가 30fps인 곳에서 액체를 잘못 끄지 않게
+const SLOW_GAP_MS = 25;
+const PROBE_FRAMES = 90;
+const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[xs.length >> 1]!;
+
+/**
+ * 액체 택트(홈의 큰 택트, docs/design/tact.md "액체 택트"). 96px 이상에서 쓴다(작은 크기는 tact.tsx).
+ * gl이면 몸을 WebGL2로 그리고(tact/liquid.ts), 만들지 못하거나 컨텍스트를 잃거나 느리면 SVG 재질로 그린다. 눈·눈꺼풀은 늘 SVG다.
+ * animate가 아니거나 숨은 창·화면 밖이면 멈추고, '동작 줄이기'에서는 사건 없는 멈춘 얼굴이다. follow: 포인터를 따라보고 누르면 한 번 통 튄다.
+ * surprise: 값이 바뀔 때마다 놀람 한 번. className: 상자 크기를 CSS로 바꿀 때(size는 캔버스 해상도의 기준이라 가장 큰 크기로 준다)
+ */
+export function TactLiquid({ state, size, animate = true, follow = false, surprise = 0, gl = true, label, className }: { state: BotState; size: number; animate?: boolean; follow?: boolean; surprise?: number; gl?: boolean; label?: string; className?: string }) {
   const uid = useId().replace(/:/g, "");
-  const ids = useMemo(() => ({ goo: `v3-goo-${uid}`, uid: `v3-${uid}` }), [uid]);
+  const ids = useMemo(() => ({ goo: `tl-goo-${uid}`, uid: `tl-${uid}` }), [uid]);
+  const seed = useMemo(() => [...uid].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0), [uid]);
   const small = lodFor(size) === "small";
   const g = useRef<SVGGElement>(null);
   const a = useRef<Anim>({
@@ -258,18 +269,24 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
     g0: null,
     fol: FOLLOW_REST,
     ptr: null,
+    pokeAt: -10,
   });
   const svg = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const liquid = useRef<Liquid | null>(null);
+  const [glOn, setGlOn] = useState(gl);
+  const probe = useRef<{ phase: "gl" | "svg" | "done"; gl: number }>({ phase: "gl", gl: 0 });
+  useEffect(() => setGlOn(gl), [gl]);
   useEffect(() => {
-    if (!gl || !canvas.current) return;
-    liquid.current = createLiquid(canvas.current, size * 1.5);
+    if (!glOn || !canvas.current) return;
+    const l = createLiquid(canvas.current, size * 1.5, () => setGlOn(false));
+    if (!l) return setGlOn(false);
+    liquid.current = l;
     return () => {
-      liquid.current?.dispose();
+      l.dispose();
       liquid.current = null;
     };
-  }, [gl, size]);
+  }, [glOn, size]);
 
   useEffect(() => {
     const s = a.current;
@@ -288,80 +305,133 @@ export function TactV3({ state, size, surprise = 0, gl = false, label }: { state
   }, [surprise]);
 
   useEffect(() => {
-    let raf = 0;
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      const s = a.current;
-      const dt = s.last ? Math.min((now - s.last) / 1000, 0.064) : 0.016;
-      s.last = now;
-      s.clock += dt;
-      if (s.pending && s.clock >= s.pending.at) {
+    const s = a.current;
+    /** dt초만큼 움직이고 그린다. dt 0이면 움직이지 않고 지금 모습만 그린다 */
+    const frame = (dt: number, reduced: boolean) => {
+      if (s.pending && (reduced || s.clock >= s.pending.at)) {
         const next = s.pending.state;
         s.pending = null;
-        s.track = retarget(s.track, next, s.clock, { seed: 3 });
+        s.track = retarget(s.track, next, s.clock, { seed });
         s.state = next;
         const p = POSE[next];
         s.body.set(p.f, p.z, p.r);
       }
-      s.body.step(dt, s.pending ? 0.95 : POSE[s.state].sy);
-      const k = 1 - Math.exp(-dt * 10);
-      LIDS[s.state].forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
-      spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : 1, dt, 260, 0.38);
-      spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
-      const el = svg.current;
-      if (lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
-      const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed: 3, look: followLook(s.fol), scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
+      if (dt > 0) {
+        s.clock += dt;
+        s.body.step(dt, s.pending ? 0.95 : POSE[s.state].sy);
+        const k = 1 - Math.exp(-dt * 10);
+        LIDS[s.state].forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
+        spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : 1, dt, 260, 0.38);
+        spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
+        const el = svg.current;
+        if (follow && lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
+      } else if (reduced) {
+        // 동작 줄이기: 처진 몸·자세는 끝난 모습 그대로, 포인터 시선은 쓰지 않는다
+        s.body = new Sod(1, 1, 0, POSE[s.state].sy);
+        s.melt.x = s.state === "error" ? 1 : 0;
+        LIDS[s.state].forEach((want, i) => (s.lid[i] = { ...want }));
+        s.fol = FOLLOW_REST;
+      }
+      const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed, look: followLook(s.fol), pokeAge: s.clock - s.pokeAt, reducedMotion: reduced, scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
       if (s.g0 === null && f.eyes.length) s.g0 = (f.eyes.reduce((t, e) => t + translateOf(e.matrix)[1], 0) / f.eyes.length - f.offY) / SCALE;
-      // 방울은 하나씩 조금씩 늦게 따라온다(개수가 바뀌면 그 자리에서 다시 시작)
+      // 방울은 하나씩 조금씩 늦게 따라온다(개수가 바뀌어도 남는 방울은 이어 간다)
       if (s.orbs.length !== f.metaballs.length) s.orbs = f.metaballs.map((o, i) => s.orbs[i] ?? [new Sod(3.2 - i * 0.5, 0.45, 0, o.x), new Sod(3.2 - i * 0.5, 0.45, 0, o.y)]);
-      f.metaballs.forEach((o, i) => (s.orbs[i]![0]!.step(dt, o.x), s.orbs[i]![1]!.step(dt, o.y)));
       // 두 눈: 오른눈이 늦게 따라온다. 빠르게 옮겨 가면 가끔 깜빡임을 겹친다
       if (s.eyes.length !== f.eyes.length) s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));
-      let fast = 0;
-      f.eyes.forEach((e, i) => {
-        const [x, y] = translateOf(e.matrix);
-        s.eyes[i]![0]!.step(dt, x);
-        s.eyes[i]![1]!.step(dt, y);
-        fast = Math.max(fast, Math.hypot(s.eyes[i]![0]!.yd, s.eyes[i]![1]!.yd));
-      });
-      if (fast > 220 && s.clock - s.blinkAt > 1) {
-        s.saccades += 1;
-        if ((s.saccades * 0.618) % 1 < 0.4) s.blinkAt = s.clock;
-        else s.blinkAt = s.clock - 0.9; // 이번 이동은 건너뛰되 곧바로 다시 세지 않게
+      if (dt > 0) {
+        f.metaballs.forEach((o, i) => (s.orbs[i]![0]!.step(dt, o.x), s.orbs[i]![1]!.step(dt, o.y)));
+        let fast = 0;
+        f.eyes.forEach((e, i) => {
+          const [x, y] = translateOf(e.matrix);
+          s.eyes[i]![0]!.step(dt, x);
+          s.eyes[i]![1]!.step(dt, y);
+          fast = Math.max(fast, Math.hypot(s.eyes[i]![0]!.yd, s.eyes[i]![1]!.yd));
+        });
+        if (fast > 220 && s.clock - s.blinkAt > 1) {
+          s.saccades += 1;
+          if ((s.saccades * 0.618) % 1 < 0.4) s.blinkAt = s.clock;
+          else s.blinkAt = s.clock - 0.9; // 이번 이동은 건너뛰되 곧바로 다시 세지 않게
+        }
+      } else {
+        // 멈춘 그림: 따라오는 눈·방울을 제자리에 둔다
+        s.orbs = f.metaballs.map((o, i) => [new Sod(3.2 - i * 0.5, 0.45, 0, o.x), new Sod(3.2 - i * 0.5, 0.45, 0, o.y)]);
+        s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));
       }
       if (g.current) g.current.innerHTML = markup(f, s, ids, small, Boolean(liquid.current));
       if (liquid.current && s.scene) liquid.current.draw(s.scene, f.state === "error");
     };
-    raf = requestAnimationFrame(tick);
-    const move = (e: PointerEvent) => void (a.current.ptr = { x: e.clientX, y: e.clientY });
-    const away = (e: PointerEvent) => void (e.relatedTarget === null && (a.current.ptr = null));
-    window.addEventListener("pointermove", move, { passive: true });
-    document.addEventListener("pointerout", away);
+
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0;
+    let seen = true;
+    const gaps: number[] = [];
+    const pr = probe.current;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const gap = s.last ? now - s.last : 16;
+      s.last = now;
+      const measuring = (pr.phase === "gl" && liquid.current) || (pr.phase === "svg" && !liquid.current);
+      if (measuring && gaps.length < PROBE_FRAMES) {
+        gaps.push(gap);
+        if (gaps.length === PROBE_FRAMES) {
+          const m = median(gaps);
+          if (pr.phase === "gl" && m > SLOW_GAP_MS) {
+            pr.phase = "svg";
+            pr.gl = m;
+            setGlOn(false);
+          } else {
+            if (pr.phase === "svg" && m >= pr.gl * 0.8) setGlOn(true);
+            pr.phase = "done";
+          }
+        }
+      }
+      frame(Math.min(gap / 1000, 0.064), false);
+    };
+    const run = () => {
+      cancelAnimationFrame(raf);
+      s.last = 0;
+      gaps.length = 0;
+      if (animate && seen && !document.hidden && !reduce.matches) raf = requestAnimationFrame(tick);
+      else frame(0, reduce.matches);
+    };
+    const io = new IntersectionObserver(([e]) => {
+      seen = Boolean(e?.isIntersecting);
+      run();
+    });
+    if (svg.current) io.observe(svg.current);
+    reduce.addEventListener("change", run);
+    document.addEventListener("visibilitychange", run);
+    const move = (e: PointerEvent) => void (s.ptr = { x: e.clientX, y: e.clientY });
+    const away = (e: PointerEvent) => void (e.relatedTarget === null && (s.ptr = null));
+    if (follow) {
+      window.addEventListener("pointermove", move, { passive: true });
+      document.addEventListener("pointerout", away);
+    }
+    run();
     return () => {
       cancelAnimationFrame(raf);
+      io.disconnect();
+      reduce.removeEventListener("change", run);
+      document.removeEventListener("visibilitychange", run);
       window.removeEventListener("pointermove", move);
       document.removeEventListener("pointerout", away);
     };
-  }, [ids, size, small]);
+  }, [animate, follow, ids, seed, size, small, glOn]);
 
-  const face = (
-    <svg ref={svg} width={size} height={size} viewBox="-100 -100 200 200" fill="none" className="shrink-0 overflow-visible" role="img" aria-label={label}>
-      <defs>
-        <filter id={ids.goo} x="-60%" y="-60%" width="220%" height="220%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
-          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
-          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-        </filter>
-      </defs>
-      <g ref={g} />
-    </svg>
-  );
-  if (!gl) return face;
   // 캔버스는 상자보다 1.5배 크게(방울이 상자 밖으로 나간다), 뷰박스 −150..150
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <canvas ref={canvas} className="pointer-events-none absolute" style={{ left: -size / 4, top: -size / 4, width: size * 1.5, height: size * 1.5 }} />
-      <div className="relative">{face}</div>
+    <div className={cn("relative shrink-0", className)} style={className ? undefined : { width: size, height: size }} onPointerDown={follow ? () => void (a.current.pokeAt = a.current.clock) : undefined}>
+      {glOn && <canvas ref={canvas} aria-hidden className="pointer-events-none absolute -top-1/4 -left-1/4 size-[150%]" />}
+      <svg ref={svg} viewBox="-100 -100 200 200" fill="none" className="relative size-full overflow-visible" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+        <defs>
+          <filter id={ids.goo} x="-60%" y="-60%" width="220%" height="220%" colorInterpolationFilters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
+            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          </filter>
+        </defs>
+        <g ref={g} />
+      </svg>
     </div>
   );
 }

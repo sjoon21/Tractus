@@ -1,4 +1,4 @@
-// 택트 v4 시안 (개발 서버 전용, `pnpm dev` → /tact-lab.html). 192px 몸은 WebGL2 액체(./tact-gl), 작은 크기와 눈은 SVG(./tact-v3). v1·v2·v3 비교 열은 소유자 결정(2026-12-01)으로 뺐다
+// 택트 v4 시안 (개발 서버 전용, `pnpm dev` → /tact-lab.html). 액체 택트(components/ui/tact-liquid.tsx, 몸은 tact/liquid.ts). v1·v2·v3 비교 열은 소유자 결정(2026-12-01)으로 뺐다
 // 상태·시나리오를 16·36·192px, 라이트·다크로 본다. 빌드(index.html)에는 들어가지 않는다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import type { BotState } from "../tact/types";
-import { TactV3 } from "./tact-v3";
+import { TactLiquid } from "@/components/ui/tact-liquid";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
 const SIZES = [16, 36, 192];
@@ -91,13 +91,13 @@ function Lab() {
           <div className="flex items-end gap-6">
             {SIZES.slice(0, 2).map((n) => (
               <figure key={n} className="m-0 flex flex-col items-center gap-1.5">
-                <TactV3 state={state} size={n} surprise={surprise} label={`v4 ${n}px`} />
+                <TactLiquid state={state} size={n} surprise={surprise} gl={false} label={`v4 ${n}px`} />
                 <figcaption className="text-[11px] text-subtle-foreground">{n}px (SVG)</figcaption>
               </figure>
             ))}
           </div>
           <div className="flex h-[360px] items-center justify-center rounded-md bg-muted">
-            <TactV3 state={state} size={SIZES[2]} surprise={surprise} gl label="v4 192px" />
+            <TactLiquid state={state} size={SIZES[2]} surprise={surprise} follow label="v4 192px" />
           </div>
         </section>
         <p className="m-0 font-mono text-xs text-muted-foreground">

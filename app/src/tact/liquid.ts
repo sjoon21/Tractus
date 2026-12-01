@@ -1,8 +1,8 @@
-// 택트 v4 시안: 몸만 WebGL2로 그리는 레이마칭 액체(개발 서버 /tact-lab.html 전용, 버릴 수 있는 스파이크).
+// 액체 택트의 몸: WebGL2 레이마칭(components/ui/tact-liquid.tsx가 쓴다).
 // 리서치(2026-12-01): three.js 없이 전체 화면 삼각형 하나 + 조각 셰이더. 몸은 타원체 하나 + 방울 구들을 smooth-min(IQ 다항식)으로 잇는다.
 // 정사영이라 실루엣은 z=0 평면의 거리장으로 바로 안티에일리어싱하고, 안쪽에서만 z를 레이마칭해 노멀을 얻는다.
 // 빛: 감싸는 확산광, 넓은·좁은 반사광, 프레넬 가장자리(glow 색), 위쪽 하늘 반사, 빛이 빠져나가는 아래쪽 투과광, 바닥 그림자.
-// 뷰박스 단위(−150..150, y 아래)로 계산한다. 눈은 그 위에 SVG로 얹는다(tact-v3.tsx).
+// 뷰박스 단위(−150..150, y 아래)로 계산한다. 눈은 그 위에 SVG로 얹는다.
 
 export type Scene = { body: [cx: number, cy: number, rx: number, ry: number]; orbs: [x: number, y: number, r: number][]; melt: number; error: boolean };
 export type Liquid = { draw: (s: Scene, error: boolean) => void; dispose: () => void };
@@ -43,7 +43,7 @@ void main(){
   vec2 p = vec2(q.x, -q.y);
   float d2 = map(vec3(p, 0.));
   float cov = clamp(.5 - d2 / px, 0., 1.);
-  // 바닥 그림자: 몸 아래 납작한 타원
+  // floor shadow: flat ellipse under the body
   float footY = uBody.y + uBody.w + 6.;
   vec2 sq = (p - vec2(uBody.x, footY)) / vec2(uBody.z * .7, 6.);
   float sh = .16 * exp(-dot(sq, sq) * 1.6);
@@ -53,7 +53,7 @@ void main(){
   for (int i = 0; i < 64; i++) { float d = map(ro - vec3(0., 0., t)); if (d < .05) break; t += max(d, .2); if (t > 280.) break; }
   vec3 pos = ro - vec3(0., 0., t);
   vec3 n = normalAt(pos);
-  n.y = -n.y; // 화면 y 위로 뒤집어 빛 계산(빛은 왼쪽 위)
+  n.y = -n.y; // flip to screen-up for lighting (light from the upper left)
   vec3 L = normalize(vec3(-.55, .72, .42));
   vec3 V = vec3(0., 0., 1.);
   vec3 H = normalize(L + V);
@@ -63,7 +63,7 @@ void main(){
   col += uGlow2 * fres * .28;
   vec3 R = reflect(-V, n);
   col += vec3(1.) * smoothstep(.1, .9, R.y) * fres * .35;
-  // 빛이 몸을 지나 오른쪽 아래로 빠져나가는 투과광
+  // transmitted light leaving toward the lower right
   col += uGlow1 * pow(clamp(dot(n, -L) * .5 + .5, 0., 1.), 4.) * .22;
   col += vec3(1.) * pow(max(dot(n, H), 0.), 14.) * .14;
   col += vec3(1.) * pow(max(dot(n, H), 0.), 140.) * .8;
@@ -83,12 +83,17 @@ function rgb(css: string): [number, number, number] {
 }
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** cssSize: 캔버스 CSS 크기(px). WebGL2가 없거나 셰이더가 실패하면 null(그때는 SVG로 그린다) */
-export function createLiquid(canvas: HTMLCanvasElement, cssSize: number): Liquid | null {
+/** cssSize: 캔버스 CSS 크기(px). WebGL2가 없거나 셰이더가 실패하면 null, 나중에 컨텍스트를 잃으면 onLost(그때는 SVG로 그린다) */
+export function createLiquid(canvas: HTMLCanvasElement, cssSize: number, onLost?: () => void): Liquid | null {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = canvas.height = Math.round(cssSize * dpr);
   const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false });
   if (!gl) return null;
+  const lost = (e: Event) => {
+    e.preventDefault();
+    onLost?.();
+  };
+  canvas.addEventListener("webglcontextlost", lost);
   const sh = (type: number, src: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
@@ -118,7 +123,7 @@ export function createLiquid(canvas: HTMLCanvasElement, cssSize: number): Liquid
   return {
     draw(s, error) {
       // 라이트·다크를 바꾸면 색을 다시 읽는다
-      const now = document.documentElement.dataset.theme ?? "";
+      const now = `${document.documentElement.dataset.theme ?? ""}${matchMedia("(prefers-color-scheme: dark)").matches}`;
       if (now !== theme) {
         theme = now;
         colors = { tact: rgb(cssVar("--tact")), muted: rgb(cssVar("--tact-muted")), g1: rgb(cssVar("--tact-glow-1")), g2: rgb(cssVar("--tact-glow-2")) };
@@ -140,6 +145,7 @@ export function createLiquid(canvas: HTMLCanvasElement, cssSize: number): Liquid
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose() {
+      canvas.removeEventListener("webglcontextlost", lost);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };
