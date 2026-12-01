@@ -144,15 +144,15 @@ function buildBase(
 
   switch (state) {
     case "idle": {
-      // 생기는 몸이 아니라 눈에서: 부피를 지키는 숨(세로 +1.2%·가로 −0.8%), 아주 작은 들썩임, 시선 배회.
-      // 흔들림 주기(yaw 6.1·pitch 4.7·roll 5.3·lift 3.4초 + 짝)는 서로 나누어떨어지지 않아 반복이 보이지 않는다
-      const breath = Math.sin((TAU * mt) / 3.9);
+      // 꿀렁이는 숨(v1 그대로: 가로 ±2.4%·세로 ∓2.2%, 3초)과 들썩임에 seed 시선 배회를 얹는다.
+      // 흔들림 주기(yaw 6.1·pitch 4.7·roll 5.3초 + 짝)는 서로 나누어떨어지지 않아 반복이 보이지 않는다
+      const breath = Math.sin(mt * 2.1);
       const look = wander(seed, mt);
       const radii = applyWave(prof, mt * 1.6, 0.01 * w, 3);
       return {
-        sil: makeSilhouette(radii, { sx: 1 - 0.008 * breath * w, sy: 1 + 0.012 * breath * w }),
+        sil: makeSilhouette(radii, { sx: 1 + 0.024 * breath * w, sy: 1 - 0.022 * breath * w }),
         offX: 0,
-        offY: loopNoise(mt, [3.4, 7.9], seed + 7) * 0.01 * sway,
+        offY: Math.sin(mt * 1.55) * 0.03 * sway,
         gaze: {
           yaw: (look.yaw + loopNoise(mt, [6.1, 9.7], seed + 5) * 2) * sway,
           pitch: -4 + (look.pitch + loopNoise(mt, [4.7, 7.3], seed + 6) * 1.5) * sway,
@@ -431,9 +431,9 @@ function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean,
   const orbs: { dx: number; dy: number; r: number }[] = [];
   if (state === "idle") {
     for (let i = 0; i < 2; i++) {
-      // 몸 안쪽에서 천천히(예전 궤도는 큰 화면에서 둥둥 떠 보였다)
-      const a = mt * 0.45 + i * Math.PI;
-      const dist = (0.6 + 0.08 * Math.sin(mt * 0.9 + i * 2)) * w;
+      // 몸 가장자리를 밀어내며 도는 방울이 꿀렁임을 만든다(v1 궤도)
+      const a = mt * 1.1 + i * Math.PI;
+      const dist = (0.76 + 0.18 * Math.sin(mt * 1.8 + i * 2)) * w;
       orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.7, r: 0.24 });
     }
   } else if (state === "retrieve") {

@@ -79,7 +79,7 @@ export interface BotFrame {
 
 export const DEFAULT_STYLE: BotStyleConfig = {
   shape: "soft-drop",
-  eyeScale: 1,
+  eyeScale: 1.2,
   eyeGap: 1,
   wobble: 1,
 };

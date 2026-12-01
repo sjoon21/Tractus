@@ -70,7 +70,7 @@ describe("택트 대기 동작", () => {
     for (let t = 0; t < 8; t += 0.3) {
       const { sx, sy } = samplePose({ state: "idle", time: t }).sil;
       expect(Math.abs(sx * sy - 1)).toBeLessThan(0.006);
-      expect(Math.abs(sy - 1)).toBeLessThanOrEqual(0.0121);
+      expect(Math.abs(sy - 1)).toBeLessThanOrEqual(0.0221);
     }
   });
 
