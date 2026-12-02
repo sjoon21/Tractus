@@ -9,10 +9,8 @@ export const ONBOARD_CLOSE = t("닫기");
 export const SAMPLE_BADGE = t("예시");
 export const HELP_SECTION = t("도움말");
 export const HELP_REPLAY = t("처음 사용 안내");
-export const HELP_REPLAY_HINT = t("시작하기 목록과 기능 안내를 처음부터 다시 보여 줍니다.");
 export const HELP_REPLAY_BUTTON = t("다시 보기");
 export const HELP_TIPS = t("기능 안내");
-export const HELP_TIPS_HINT = t("기능을 처음 쓸 때 옆에 짧은 안내를 띄웁니다.");
 
 export type StepId = "models" | "sample" | "record" | "enhance";
 export interface Step {

@@ -132,7 +132,7 @@ describe("NoteRow (사이드바 줄)", () => {
   });
 
   test("변환한 노트와 메모 노트에는 `변환 전` 배지가 없다", () => {
-    expect(html(note())).toContain("요약 없음");
+    expect(html(note())).not.toContain("요약 없음");
     expect(html(note())).not.toContain("변환 전");
     expect(html(note({ kind: "memo", state: "recorded" }))).not.toContain("변환 전");
   });

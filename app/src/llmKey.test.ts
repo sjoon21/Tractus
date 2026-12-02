@@ -12,7 +12,6 @@ import {
   isLoopbackUrl,
   keyProblem,
   keyReady,
-  keyStatusText,
   pickService,
   readChoice,
   showServicePicker,
@@ -48,14 +47,6 @@ describe("keyProblem", () => {
   });
   it("never echoes the key", () => {
     expect(keyProblem("secret key")).not.toContain("secret");
-  });
-});
-
-describe("keyStatusText", () => {
-  it("says registered, not registered, or checking", () => {
-    expect(keyStatusText(true)).toBe("키가 등록되어 있습니다");
-    expect(keyStatusText(false)).toBe("등록된 키가 없습니다");
-    expect(keyStatusText(null)).toBe("확인 중…");
   });
 });
 

@@ -18,7 +18,6 @@ export const REPO_NOTE = t("저장소에서 만든 앱은 scripts/update.sh로 �
 /** Windows는 업데이트 확인을 끈다(update_available, latest.json에 Windows 판이 없다) */
 export const WINDOWS_NOTE = t("Windows 판은 아직 앱 안에서 업데이트하지 않습니다. 새 버전은 소개 사이트에서 받으세요.");
 export const noUpdateNote = (windows = isWindows()): string => (windows ? WINDOWS_NOTE : REPO_NOTE);
-export const UPDATE_HINT = t("‘업데이트 설치’를 누를 때만 받습니다(약 240 MB).");
 
 /** 릴리스 노트(소개 사이트의 버전 페이지)를 여는 링크. 앱 안에는 노트 앞부분만 보이므로 전체는 웹에서 본다 */
 export const NOTES_LABEL = t("릴리스 노트 보기");
@@ -35,8 +34,7 @@ export const newVersionToast = (version: string): string => t("새 버전이 있
 /** 시작 때 큰 창 (버전마다 한 번). 조사가 어긋나지 않게 버전 뒤에 조사를 붙이지 않는다 */
 export const NEW_VERSION_DIALOG = {
   title: (version: string) => t("새 버전이 나왔습니다: {version}", { version }),
-  body: t("무엇이 바뀌었는지 확인해 보세요. 설정에서 ‘업데이트 설치’를 누를 때만 받아 설치합니다."),
-  open: t("업데이트 보기"),
+  open: INSTALL_LABEL,
   later: t("나중에"),
 };
 

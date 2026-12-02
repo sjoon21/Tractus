@@ -4,8 +4,8 @@ import { t } from "../../i18n";
 import { Box, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// 사이드바 아래 줄 (App에서 옮김, 동작 그대로): 설정 · 모델 · 노트 개수.
-export function SidebarFooter({ viewKind, noteCount, go }: { viewKind: string; noteCount: number; go: (v: View) => Promise<void> }) {
+// 사이드바 아래 줄 (App에서 옮김, 동작 그대로): 설정 · 모델.
+export function SidebarFooter({ viewKind, go }: { viewKind: string; go: (v: View) => Promise<void> }) {
   return (
     <>
     <footer className="flex items-center gap-0.5 border-t border-sidebar-border px-2 py-1.5">
@@ -17,7 +17,6 @@ export function SidebarFooter({ viewKind, noteCount, go }: { viewKind: string; n
         <Box aria-hidden />
         {MODELS_LABEL}
       </Button>
-      <span className="ml-auto pr-2 text-[11px] text-subtle-foreground tabular-nums">{t("노트 {n}개", { n: noteCount })}</span>
     </footer>
     </>
   );

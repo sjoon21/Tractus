@@ -65,7 +65,7 @@ export const NoteRow = memo(function NoteRow({
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground tabular-nums">
           {noteTime(m)}
-          {m.sample ? <Badge>{SAMPLE_BADGE}</Badge> : isMemo(m) ? <Badge>{t("메모")}</Badge> : isRecorded(m) ? <Badge variant="memo" title={keptTitle(m.tracks_bytes)}>{slot === "running" ? ROW_RUNNING : slot === "queued" ? ROW_QUEUED : RECORDED_BADGE}</Badge> : !m.has_summary && <Badge>{t("요약 없음")}</Badge>}
+          {m.sample ? <Badge>{SAMPLE_BADGE}</Badge> : isMemo(m) ? <Badge>{t("메모")}</Badge> : isRecorded(m) ? <Badge variant="memo" title={keptTitle(m.tracks_bytes)}>{slot === "running" ? ROW_RUNNING : slot === "queued" ? ROW_QUEUED : RECORDED_BADGE}</Badge> : null}
           {tags.slice(0, TAGS_SHOWN).map((tag) => (
             <span key={tag} className="max-w-[6.5em] truncate before:text-subtle-foreground before:content-['#']">
               {tag}

@@ -438,18 +438,9 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
   const engine = list ? engineSummary(list.models) : null;
   const dialog = asking && removeDialog(asking);
   return (
-    <section className="h-full overflow-y-auto" aria-labelledby="models-title">
+    <section className="h-full overflow-y-auto" aria-label={t("모델")}>
       <PageHeader title={t("모델")} onBack={onBack} />
       <PageBody wide>
-        <div className="flex flex-col gap-1 px-1">
-          <h2 id="models-title" className="m-0 text-[13px] font-semibold">
-            {t("모델과 기능")}
-          </h2>
-          <p className="m-0 max-w-[640px] text-xs leading-relaxed text-muted-foreground">
-            {t("음성 인식과 참석자 구분 같은 기능은 이 Mac에 받아 두는 모델 파일로 돕니다. 필수 모델만 있어도 녹음하고 텍스트로 바꾸고 요약할 수 있습니다. 나머지는 필요한 기능만 설치하세요. 없는 모델이 필요한 단추는 이유를 알려 주고 이 화면으로 안내합니다.")}
-          </p>
-        </div>
-
         {error && (
           <div className="text-xs text-destructive" role="alert">
             {error.text}

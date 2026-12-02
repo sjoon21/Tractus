@@ -3,9 +3,9 @@ import type { Dict } from "../i18n";
 
 export default {
   // MeetingView
-  "‘{name}’ 님의 목소리를 등록했습니다 (표본 {n}개). 다음 녹음부터 자동으로 알아봅니다": [
-    "Voice registered for “{name}” ({n} sample). They’ll be recognized in future recordings",
-    "Voice registered for “{name}” ({n} samples). They’ll be recognized in future recordings",
+  "‘{name}’ 님의 목소리를 등록했습니다 (표본 {n}개)": [
+    "Voice registered for “{name}” ({n} sample)",
+    "Voice registered for “{name}” ({n} samples)",
   ],
   "이름을 바꾸지 못했습니다: {error} (목소리: {voiceError})": "Couldn’t rename: {error} (voice: {voiceError})",
   "이름은 ‘{name}’(으)로 바꿨지만 목소리는 등록하지 못했습니다: {error}": "Renamed to “{name}”, but couldn’t register the voice: {error}",
@@ -16,7 +16,7 @@ export default {
   "‘목소리 선명하게’를 켜지 못했습니다: {error}": "Couldn’t turn on “Clear voice”: {error}",
   "인쇄 창을 열지 못했습니다: {error}": "Couldn’t open the print dialog: {error}",
   "바꿔도 내용이 같거나 비게 되어 바꾸지 않았습니다": "Nothing replaced: the text would be unchanged or empty",
-  "사전에 추가했습니다 — {term} (다음 녹음부터 더 정확하게 인식합니다)": "Added to custom vocabulary — {term} (recognized more accurately in future recordings)",
+  "사전에 추가했습니다 — {term}": "Added to custom vocabulary — {term}",
   "이미 사전에 있습니다 — {term}": "Already in custom vocabulary — {term}",
   "사전에 추가하지 못했습니다: {error}": "Couldn’t add to custom vocabulary: {error}",
   "저장 위치를 고르지 못했습니다: {error}": "Couldn’t choose a save location: {error}",
@@ -193,7 +193,6 @@ export default {
   "다음부터 묻지 않기": "Don’t ask again",
   "고른 방법이 설정의 ‘녹음을 끝내면’에 저장됩니다.": "Your choice is saved to “After recording” in Settings.",
   "녹음을 끝내면": "After recording",
-  "나중에 변환하면 ‘변환 전’ 노트로 저장됩니다.": "If you transcribe later, it’s saved as a “Not transcribed” note.",
   "매번 묻기": "Ask every time",
   "저장만 하고 나중에 변환하기": "Save and transcribe later",
 
@@ -222,7 +221,7 @@ export default {
   "볼륨": "Volume",
   "요약을 메모에 붙였습니다": "Added the summary to your memo",
   "메모에 붙이지 못했습니다: {error}": "Couldn’t add it to your memo: {error}",
-  "사전에 추가할까요? — {term} (다음 녹음부터 더 정확하게 인식합니다)": "Add to custom vocabulary? — {term} (recognized more accurately from your next recording)",
+  "사전에 추가할까요? — {term}": "Add to custom vocabulary? — {term}",
   // MinutesPanel (회의록 탭) // words-ok: 회의록은 문서 이름
   "저장이 끝난 뒤에 만들 수 있습니다": "You can create it after saving finishes",
   "회의록 만들기": "Create minutes", // words-ok: 회의록은 문서 이름

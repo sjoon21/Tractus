@@ -129,7 +129,6 @@ export function FolderTree({ expanded, onToggle, onExpand, notes }: { expanded: 
 
   return (
     <>
-      {org.tree.length === 0 && edit?.kind !== "create" && <p className="px-2 py-1 text-xs text-subtle-foreground">{t("폴더를 만들어 노트를 나눠 두세요.")}</p>}
       <ul aria-label={t("폴더")}>
         {flat(org.tree)}
         {edit?.kind === "create" && edit.parent === null && createRow(null, 1)}

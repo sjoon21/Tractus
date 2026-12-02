@@ -69,7 +69,6 @@ export const AFTER_ASK = {
 
 export const AFTER_SETTING = {
   label: t("녹음을 끝내면"),
-  hint: t("나중에 변환하면 ‘변환 전’ 노트로 저장됩니다."),
   options: [
     { value: "ask", label: t("매번 묻기") },
     { value: "convert", label: t("바로 변환하기") },

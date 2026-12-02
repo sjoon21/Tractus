@@ -74,7 +74,7 @@ export type View =
   | { kind: "meeting"; id: string; seek?: Seek }
   | { kind: "search"; q: string }
   | { kind: "record" }
-  | { kind: "settings"; toUpdate?: number } // toUpdate: 업데이트 절로 내려간다 (누를 때마다 새 값)
+  | { kind: "settings"; toUpdate?: number; installUpdate?: number } // toUpdate: 업데이트 절로 내려간다 (누를 때마다 새 값). installUpdate: 이동과 동시에 설치 시작
   | { kind: "models" }
   | { kind: "dictionary" };
 
@@ -476,7 +476,7 @@ export function App() {
   useEffect(
     () =>
       attachAlignJobs(({ ok, state }) => {
-        if (ok) notify({ text: t("단어 싱크를 맞췄습니다. 단어를 누르면 그 단어부터 재생합니다") });
+        if (ok) notify({ text: t("단어 싱크를 맞췄습니다") });
         else if (state.error) notify({ ...errorView(state.error, state.errorCode, JOB_ERROR.align), error: true });
       }),
     [notify],
@@ -498,11 +498,14 @@ export function App() {
   // 업데이트 확인 (update.ts): 미리 만든 앱(번들)에서만, 시작 약 10초 뒤 한 번. 받지도 설치하지도 않는다: 처음 보는 버전이면 큰 창, 이미 닫은 버전이거나
   // 녹음 중·다른 창이 열려 있으면 작은 알림이고, 둘 다 설정의 업데이트 절로 간다. 실패는 조용히 무시한다 (오프라인이 흔하다). 설정 화면의 `업데이트 확인`은 따로 돈다
   const [updateAsk, setUpdateAsk] = useState<{ version: string; notes: string | null } | null>(null);
-  const openUpdate = useCallback(() => void go({ kind: "settings", toUpdate: Date.now() }), [go]);
-  const closeUpdate = (open: boolean) => {
+  const openUpdate = useCallback((install = false) => {
+    const now = Date.now();
+    void go({ kind: "settings", toUpdate: now, installUpdate: install ? now : undefined });
+  }, [go]);
+  const closeUpdate = (install: boolean) => {
     if (updateAsk) markSeen(updateAsk.version);
     setUpdateAsk(null);
-    if (open) openUpdate();
+    if (install) openUpdate(true);
   };
   useEffect(() => {
     const id = setTimeout(async () => {
@@ -513,7 +516,7 @@ export function App() {
         // 시작 점검(첫 실행)은 바쁜 것으로 치지 않는다: 큰 창을 남겨 두었다가 점검을 닫으면 띄운다 (점검 뒤의 알림은 모달 아래라 누를 수 없다)
         const busy = recordingRef.current || viewRef.current.kind === "record" || (!checkupOpenRef.current && !!document.querySelector("dialog[open]"));
         if (updateNotice(u.version, seenVersion(), busy) === "dialog") setUpdateAsk({ version: u.version, notes: noteExcerpt(u.body) });
-        else notify({ text: newVersionToast(u.version), action: { label: OPEN_SETTINGS_LABEL, run: openUpdate } });
+        else notify({ text: newVersionToast(u.version), action: { label: OPEN_SETTINGS_LABEL, run: () => openUpdate(false) } });
         // 설정의 업데이트 절이 이 결과로 시작하게 넘긴다: 가서 `업데이트 확인`을 다시 누르지 않아도 `업데이트 설치`가 보인다 (받지는 않는다). 이미 그 절에서 확인했으면 놓는다
         if (remembered.state.phase !== "idle") return void u.close().catch(() => {});
         remembered.update = u;
@@ -904,7 +907,7 @@ export function App() {
           <NoteLibrary notes={meetings} activeId={activeId} onOpen={openMeeting} convertSlots={convertSlots} onConvert={convertNote} onDelete={askDelete} />
         </nav>
 
-        <SidebarFooter viewKind={view.kind} noteCount={meetings.length} go={go} />
+        <SidebarFooter viewKind={view.kind} go={go} />
         </div>
       </aside>
 
@@ -929,7 +932,7 @@ export function App() {
         )}
         {view.kind === "search" && <SearchView key={view.q} query={view.q} onOpen={openMeeting} memoIds={memoIds} />}
         {view.kind === "record" && <RecordView rec={rec} captions={live} job={progressKind === "save" ? finish.job : waitDir ? { ...IDLE_JOB, running: true, stage: "wait_convert" } : transcribe.job} progressKind={progressKind} choosing={afterAsk !== null} send={sendRec} retry={() => (progressKind === "save" ? finishDir.current && finishRecording(finishDir.current) : transcribe.current.current && startTranscribe(transcribe.current.current.dir, transcribe.current.current.target))} unconverted={unconverted ? UNCONVERTED_SAVED : null} attachTitle={attach.phase !== "idle" ? (attach.target?.title ?? null) : null} />}
-        {view.kind === "settings" && <SettingsView toUpdate={view.toUpdate} onBack={goBack} onSaved={() => void Promise.all([refresh(), caps.refresh(), readLive()])} relaunchBlocked={recording || transcribing || imp.job.running || queue.length > 0} />}
+        {view.kind === "settings" && <SettingsView toUpdate={view.toUpdate} installUpdate={view.installUpdate} onBack={goBack} onSaved={() => void Promise.all([refresh(), caps.refresh(), readLive()])} relaunchBlocked={recording || transcribing || imp.job.running || queue.length > 0} />}
         {view.kind === "models" && <ModelsView onBack={goBack} />}
         {view.kind === "dictionary" && <DictionaryView onBack={goBack} notify={notify} />}
       </main>

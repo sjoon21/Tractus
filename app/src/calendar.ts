@@ -13,7 +13,6 @@ export const CAL_DENIED = t("캘린더 접근이 거부되어 있습니다. 시�
 export const CAL_PRIVACY = t("시스템 설정 열기");
 /** 요청했는데 권한 창이 뜨지 않았다 (터미널에서 띄운 개발용 앱 등 macOS가 묻지 않은 경우) */
 export const CAL_NO_PROMPT = t("macOS가 권한 창을 띄우지 않았습니다. 시스템 설정 › 개인정보 보호 및 보안 › 캘린더에서 Tractus를 허용하세요.");
-export const CAL_LIST_HINT = t("끈 캘린더의 일정은 홈에 보이지 않습니다.");
 export const CARD_LABEL = t("곧 시작하는 일정");
 export const CARD_RECORD = t("이 일정으로 녹음");
 /** 이번 주 띠: 일정과 이은 메모 노트를 미리 만든다 (그 일정의 녹음은 이 노트에 추가된다) */

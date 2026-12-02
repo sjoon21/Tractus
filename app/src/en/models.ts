@@ -226,9 +226,6 @@ export default {
   "{name} 자세히": "{name} details",
   "사용하지 않음": "Not in use",
   "‘{name}’을(를) 삭제했습니다.": "Deleted “{name}”.",
-  "모델과 기능": "Models and features",
-  "음성 인식과 참석자 구분 같은 기능은 이 Mac에 받아 두는 모델 파일로 돕니다. 필수 모델만 있어도 녹음하고 텍스트로 바꾸고 요약할 수 있습니다. 나머지는 필요한 기능만 설치하세요. 없는 모델이 필요한 단추는 이유를 알려 주고 이 화면으로 안내합니다.":
-    "Features like speech recognition and speaker detection run on model files stored on this Mac. The required models are enough to record, transcribe, and summarize. Install the rest only for the features you need. Buttons that need a missing model explain why and bring you here.",
   "모델 폴더": "Models folder",
   "디스크 여유 {size}": "{size} free on disk",
   "설치됨 {installed}/{total}개 ({size})": "{installed}/{total} installed ({size})",
@@ -258,7 +255,6 @@ export default {
 
   // Checkup.tsx
   "확인하는 중…": "Checking…",
-  "점검 결과와 상관없이 앱은 계속 쓸 수 있습니다. 설정이나 홈 화면에서 언제든 다시 열 수 있습니다.": "You can keep using the app whatever the results. Reopen this anytime from Settings or Home.",
   복사했습니다: "Copied",
   "복사하지 못했습니다. 직접 선택해 복사하세요": "Couldn’t copy. Select the text and copy it manually",
   "점검 마치기": "Done",
@@ -271,13 +267,10 @@ export default {
   "녹음·변환이 끝난 뒤 누르세요.": "Available after recording and transcription finish.",
   "저장소에서 만든 앱은 scripts/update.sh로 업데이트합니다.": "Apps built from the repository update with scripts/update.sh.",
   "Windows 판은 아직 앱 안에서 업데이트하지 않습니다. 새 버전은 소개 사이트에서 받으세요.": "The Windows version doesn’t update in the app yet. Get new versions from the website.",
-  "‘업데이트 설치’를 누를 때만 받습니다(약 240 MB).": "Downloads only when you click “Install update” (about 240 MB).",
   "지금 버전 {version}": "Current version {version}",
   "지금 버전을 읽는 중…": "Reading current version…",
   "새 버전이 있습니다: {version}": "New version available: {version}",
   "새 버전이 나왔습니다: {version}": "A new version is out: {version}",
-  "무엇이 바뀌었는지 확인해 보세요. 설정에서 ‘업데이트 설치’를 누를 때만 받아 설치합니다.": "See what’s changed. The update downloads and installs only when you click “Install update” in Settings.",
-  "업데이트 보기": "View update",
   "나중에": "Later",
   "최신입니다.": "You’re up to date.",
   "새 버전 {version}": "New version {version}",

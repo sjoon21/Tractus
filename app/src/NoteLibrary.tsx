@@ -33,7 +33,7 @@ function SectionHead({ id, title, count, open, onToggle, children }: { id: strin
       <button type="button" className="flex h-full flex-1 items-center gap-1 rounded-md outline-none hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-expanded={open} aria-controls={id} onClick={onToggle}>
         <span>{title}</span>
         <ChevronRight className={cn("size-3 opacity-0 transition group-hover/head:opacity-100", open && "rotate-90")} aria-hidden />
-        {count !== undefined && <span className={COUNT}>{count}</span>}
+        {!open && count !== undefined && <span className={COUNT}>{count}</span>}
       </button>
       {children}
     </h2>
@@ -105,7 +105,7 @@ export function NoteLibrary({
           <button type="button" className={cn(SIDE_HEAD, "group/head w-full rounded-md outline-none hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring")} aria-expanded={open} aria-controls={id} aria-label={t("{month}, 노트 {n}개", { month: label, n: m.count })} onClick={() => !filtered && toggleMonth(m.key, open)}>
             <span>{label}</span>
             <ChevronRight className={cn("size-3 opacity-0 transition group-hover/head:opacity-100", !open && "opacity-60", open && "rotate-90")} aria-hidden />
-            <span className={COUNT}>{m.count}</span>
+            {!open && <span className={COUNT}>{m.count}</span>}
           </button>
         </h3>
         {open && <div id={id}>{m.days.map(renderDay)}</div>}
@@ -162,7 +162,7 @@ export function NoteLibrary({
         <div className={cn(SIDE_HEAD, "pr-0")}>
           <h2 className="m-0 flex items-center gap-1.5 text-[11px] font-semibold">
             <span>{t("전체 노트")}</span>
-            <span className="font-normal tabular-nums">{filtered ? `${shown.length} / ${notes.length}` : notes.length}</span>
+            {filtered && <span className="font-normal tabular-nums">{`${shown.length} / ${notes.length}`}</span>}
           </h2>
           <div className="ml-auto flex items-center">
             <select className="h-6 max-w-[7.5rem] appearance-none rounded-md bg-transparent px-1.5 text-right text-[11px] font-medium text-subtle-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("노트 순서")} value={org.sort} onChange={(e) => org.setSort(e.target.value as SortKey)}>

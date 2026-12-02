@@ -4,7 +4,7 @@ import { api, errText, type CalendarStatus } from "./api";
 import { Button } from "@/components/ui/button";
 import { Row, Section } from "@/components/ui/section";
 import { Switch } from "@/components/ui/switch";
-import { CAL_CONNECT, CAL_CONNECT_HINT, CAL_DENIED, CAL_DISCONNECT, CAL_LIST_HINT, CAL_NO_PROMPT, CAL_PRIVACY, CAL_SECTION } from "./calendar";
+import { CAL_CONNECT, CAL_CONNECT_HINT, CAL_DENIED, CAL_DISCONNECT, CAL_NO_PROMPT, CAL_PRIVACY, CAL_SECTION } from "./calendar";
 
 export function CalendarSection() {
   const [st, setSt] = useState<CalendarStatus | null>(null);
@@ -31,7 +31,7 @@ export function CalendarSection() {
   return (
     <Section
       title={CAL_SECTION}
-      description={connected ? CAL_LIST_HINT : CAL_CONNECT_HINT}
+      description={connected ? undefined : CAL_CONNECT_HINT}
       actions={
         connected ? (
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => api.calendarSet(false, st.hidden))}>

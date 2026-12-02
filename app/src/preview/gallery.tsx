@@ -201,7 +201,7 @@ function Gallery() {
 
       <Block title="Section + Row" note="설정처럼 이름/조작이 짝인 목록">
         <Section title="녹음" description="구역 제목과 설명">
-          <Row label="녹음을 끝내면" hint="나중에 변환하면 ‘변환 전’ 노트로 저장됩니다" control={<Select defaultValue="a"><option value="a">매번 묻기</option></Select>} />
+          <Row label="녹음을 끝내면" control={<Select defaultValue="a"><option value="a">매번 묻기</option></Select>} />
           <Row label="실시간 텍스트 변환" hint="말하는 동안 미리 보여 줍니다" control={<Switch aria-label="실시간" />} />
         </Section>
       </Block>
@@ -293,11 +293,10 @@ function Gallery() {
         <div className={cn(DIALOG, "!m-0 !block")}>
           <div className={DIALOG_BODY}>
             <h2 className={DIALOG_TITLE}>새 버전이 나왔습니다: 0.5.4</h2>
-            <p className={DIALOG_TEXT}>무엇이 바뀌었는지 확인해 보세요. 설정에서 ‘업데이트 설치’를 누를 때만 받아 설치합니다.</p>
           </div>
           <div className={DIALOG_FOOTER}>
             <Button variant="outline">나중에</Button>
-            <Button>업데이트 보기</Button>
+            <Button>업데이트 설치</Button>
           </div>
         </div>
       </Block>

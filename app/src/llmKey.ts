@@ -22,8 +22,6 @@ export function keyProblem(raw: string): string | null {
   return null;
 }
 
-export const keyStatusText = (saved: boolean | null): string => (saved === null ? t("확인 중…") : saved ? t("키가 등록되어 있습니다") : t("등록된 키가 없습니다"));
-
 /** 코어가 AI 공급자 설정이 없다고 알리는 오류 코드: 이 앱에서는 키를 등록하면 풀린다 */
 export const KEY_ERROR_CODE = "llm_config";
 

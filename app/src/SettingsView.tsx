@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { readTheme, saveTheme, THEME_OPTIONS, type ThemePref } from "./themePref";
 import { LANG_OPTIONS, readLangPref, t, type LangPref } from "./i18n";
 import { api, errDetail, errText, type McpStatus, type Settings, type VoiceList, type VoicePerson } from "./api";
-import { CALL_DETECT_HINT, CALL_DETECT_LABEL, CALL_STOP_HINT, CALL_STOP_LABEL, MINI_HINT, MINI_LABEL } from "./trayText";
+import { CALL_DETECT_HINT, CALL_DETECT_LABEL, CALL_DETECT_TITLE, CALL_STOP_LABEL, MINI_HINT, MINI_LABEL, TRAY_KEEP_HINT, TRAY_KEEP_LABEL, TRAY_SHOW_LABEL } from "./trayText";
 import { AFTER_SETTING, afterRecord, type AfterRecord } from "./afterRecord";
 import { ErrorDetail } from "./ErrorDetail";
 import { CHECKUP_OPEN, MODELS_OPEN } from "./caps";
@@ -21,16 +21,15 @@ import { statusLine } from "./lib";
 import { LlmKeySection } from "./LlmKeySettings";
 import { ObsidianSection } from "./ObsidianSettings";
 import { CalendarSection } from "./CalendarSettings";
-import { HELP_REPLAY, HELP_REPLAY_BUTTON, HELP_REPLAY_HINT, HELP_SECTION, HELP_TIPS, HELP_TIPS_HINT, resetOnboard } from "./onboarding";
+import { HELP_REPLAY, HELP_REPLAY_BUTTON, HELP_SECTION, HELP_TIPS, resetOnboard } from "./onboarding";
 import { readTips, resetTips, tipsOff } from "./tips";
 import { readTalk, writeTalk } from "./tact/prefs";
 import { TemplatesSection } from "./TemplatesSettings";
 import { isWindows } from "./platform";
-import { TRAY_KEEP_HINT, TRAY_KEEP_LABEL, TRAY_SHOW_HINT, TRAY_SHOW_LABEL } from "./trayText";
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
-import { UPDATE_SECTION_ID, CHECK_LABEL, INSTALL_LABEL, NOTES_LABEL, noUpdateNote, notesVersion, RELAUNCH_LABEL, RELAUNCH_WAIT, remembered, UPDATE_HINT, updateReduce, updateText, versionLine, type UpdateEvent, type UpdateState } from "./update";
+import { UPDATE_SECTION_ID, CHECK_LABEL, INSTALL_LABEL, NOTES_LABEL, noUpdateNote, notesVersion, RELAUNCH_LABEL, RELAUNCH_WAIT, remembered, updateReduce, updateText, versionLine, type UpdateEvent, type UpdateState } from "./update";
 
 // 변환 엔진 위치는 모델 화면에서 바꾼다 (옮기기까지 함께 한다). 실행 파일 경로는 BinField (자동 / 직접 지정)
 const FIELDS: { key: "home"; label: string; hint: string }[] = [{ key: "home", label: t("데이터 위치"), hint: t("노트와 녹음이 저장되는 폴더") }];
@@ -40,7 +39,7 @@ const LIVE_FULL = t("미리보기는 저장하지 않고, 녹음을 끝내면 �
 
 /** relaunchBlocked: 녹음·변환·가져오기 중(App의 idleBlockers와 같은 조건). 업데이트 절의 `다시 열기`를 잠근다 */
 /** toUpdate: 값이 바뀔 때마다 업데이트 절로 내려가 초점을 준다 (시작 때 새 버전 창·알림) */
-export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate }: { onSaved: () => void; relaunchBlocked: boolean; onBack: () => void; toUpdate?: number }) {
+export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, installUpdate }: { onSaved: () => void; relaunchBlocked: boolean; onBack: () => void; toUpdate?: number; installUpdate?: number }) {
   const [s, setS] = useState<Settings | null>(null);
   const [base, setBase] = useState<Settings | null>(null); // 마지막으로 읽거나 저장한 값 (바뀐 것이 있는지 본다)
   const [msg, setMsg] = useState<string | null>(null);
@@ -191,10 +190,9 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate }: { o
           {/* 통화 감지는 macOS 앱(번들 ID)만 본다 (calls.rs start가 다른 플랫폼에서 돌지 않는다) */}
           {!windows && (
             <>
-              <Row label={CALL_DETECT_LABEL} hint={CALL_DETECT_HINT} htmlFor="call-detect" control={<Switch id="call-detect" checked={callOn} onChange={(e) => void setCall(e.target.checked, autoStopOn)} />} />
+              <Row label={CALL_DETECT_LABEL} hint={CALL_DETECT_HINT} htmlFor="call-detect" control={<Switch id="call-detect" title={CALL_DETECT_TITLE} checked={callOn} onChange={(e) => void setCall(e.target.checked, autoStopOn)} />} />
               <Row
                 label={CALL_STOP_LABEL}
-                hint={CALL_STOP_HINT}
                 htmlFor="call-autostop"
                 className={callOn ? undefined : "opacity-60"}
                 control={<Switch id="call-autostop" checked={autoStopOn && callOn} disabled={!callOn} onChange={(e) => void setCall(callOn, e.target.checked)} />}
@@ -203,7 +201,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate }: { o
           )}
           <Row
             label={AFTER_SETTING.label}
-            hint={AFTER_SETTING.hint}
             htmlFor="after-record"
             control={
               <Select id="after-record" name="after_record" value={after} onChange={(e) => void setAfter(e.target.value as AfterRecord)}>
@@ -266,7 +263,7 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate }: { o
         <ObsidianSection initial={s} />
 
         <Section title={t("메뉴 막대")}>
-          <Row label={TRAY_SHOW_LABEL} hint={TRAY_SHOW_HINT} htmlFor="tray-show" control={<Switch id="tray-show" checked={trayOn} onChange={(e) => void setTray(e.target.checked, keepOn)} />} />
+          <Row label={TRAY_SHOW_LABEL} htmlFor="tray-show" control={<Switch id="tray-show" checked={trayOn} onChange={(e) => void setTray(e.target.checked, keepOn)} />} />
           <Row
             label={TRAY_KEEP_LABEL}
             hint={TRAY_KEEP_HINT}
@@ -277,7 +274,7 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate }: { o
         </Section>
 
         <form id="settings-form" onSubmit={save}>
-          <Section title={t("경로와 실행 파일")} description={t("개발과 문제 해결에 쓰는 설정입니다. 바꾼 뒤 저장해야 적용됩니다.")}>
+          <Section title={t("경로와 실행 파일")}>
             {FIELDS.map((f) => (
               <Row
                 key={f.key}
@@ -287,20 +284,27 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate }: { o
                 below={<Input id={`settings-${f.key}`} className="font-mono text-xs" value={s[f.key]} onChange={(e) => setS({ ...s, [f.key]: e.target.value })} spellCheck={false} />}
               />
             ))}
-            <BinField kind="tractus" value={s.tractus_bin} onChange={(v) => setS({ ...s, tractus_bin: v })} report={caps.report} />
-            <BinField kind="rec" value={s.rec_bin} onChange={(v) => setS({ ...s, rec_bin: v })} report={caps.report} />
-            <Row
-              label={t("테스트용 모의 녹음 (가상 신호)")}
-              hint={t("마이크 권한 없이 녹음 과정을 시험합니다")}
-              htmlFor="fake-recorder"
-              control={<Switch id="fake-recorder" checked={s.fake_recorder} onChange={(e) => setS({ ...s, fake_recorder: e.target.checked })} />}
-            />
+            <details open={Boolean(s.tractus_bin || s.rec_bin || s.fake_recorder)} className="group">
+              <summary className="cursor-pointer select-none px-4 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+                {t("고급 (개발·문제 해결)")}
+              </summary>
+              <div className="divide-y divide-border border-t border-border">
+                <BinField kind="tractus" value={s.tractus_bin} onChange={(v) => setS({ ...s, tractus_bin: v })} report={caps.report} />
+                <BinField kind="rec" value={s.rec_bin} onChange={(v) => setS({ ...s, rec_bin: v })} report={caps.report} />
+                <Row
+                  label={t("테스트용 모의 녹음 (가상 신호)")}
+                  hint={t("마이크 권한 없이 녹음 과정을 시험합니다")}
+                  htmlFor="fake-recorder"
+                  control={<Switch id="fake-recorder" checked={s.fake_recorder} onChange={(e) => setS({ ...s, fake_recorder: e.target.checked })} />}
+                />
+              </div>
+            </details>
           </Section>
         </form>
 
         <HelpSection />
 
-        <UpdateSection relaunchBlocked={relaunchBlocked} toUpdate={toUpdate} />
+        <UpdateSection relaunchBlocked={relaunchBlocked} toUpdate={toUpdate} installUpdate={installUpdate} />
       </PageBody>
 
       {(dirty || msg) && (
@@ -347,7 +351,7 @@ function HelpSection() {
     <Section title={HELP_SECTION}>
       <Row
         label={HELP_REPLAY}
-        hint={msg ?? HELP_REPLAY_HINT}
+        hint={msg ?? undefined}
         control={
           <Button
             variant="outline"
@@ -365,7 +369,6 @@ function HelpSection() {
       />
       <Row
         label={HELP_TIPS}
-        hint={HELP_TIPS_HINT}
         htmlFor="help-tips"
         control={
           <Switch
@@ -436,7 +439,7 @@ function ThemeSection() {
       />
       <Row
         label={t("언어")}
-        hint={langErr ?? t("바꾸면 앱 화면을 다시 엽니다.")}
+        hint={langErr ?? undefined}
         control={
           <Segmented<LangPref>
             label={t("언어")}
@@ -457,16 +460,30 @@ function ThemeSection() {
 }
 
 /** 업데이트 (v3.34, docs/desktop.md §3.5). 자동 설치는 없다: 확인·설치·다시 열기 모두 단추로만. 미리 만든 앱(번들)에서만 확인한다 */
-function UpdateSection({ relaunchBlocked, toUpdate }: { relaunchBlocked: boolean; toUpdate?: number }) {
+function UpdateSection({ relaunchBlocked, toUpdate, installUpdate }: { relaunchBlocked: boolean; toUpdate?: number; installUpdate?: number }) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [bundle, setBundle] = useState<boolean | null>(null); // null: 아직 모른다 (단추를 그리지 않는다)
   const [st, setStRaw] = useState<UpdateState>(() => remembered.state);
+  const lastInstallRef = useRef<number | undefined>(undefined);
   // 모듈의 상태(update.remembered)가 원본이다: 확인·받는 중에 화면을 떠나면 이 컴포넌트가 내려가 React의 setState 갱신 함수는 돌지 않으므로,
   // 거기서 줄이면 `확인 중`·`받는 중`에 멈춘 채 남아 돌아와도 단추가 영영 잠긴다. 모듈에서 줄이고 React에는 결과만 준다
   const dispatch = (ev: UpdateEvent) => setStRaw((remembered.state = updateReduce(remembered.state, ev)));
   // installed: 디스크의 앱은 이미 새 버전이라 다시 확인하면 같은 버전을 또 받게 된다. `다시 열기`만 남긴다
   const busy = st.phase === "checking" || st.phase === "downloading" || st.phase === "installed";
+
+  const onInstall = async () => {
+    const u = remembered.update;
+    if (!u) return;
+    dispatch({ type: "install" });
+    try {
+      await u.downloadAndInstall((event) => dispatch({ type: "download", event }));
+      remembered.update = null;
+      dispatch({ type: "installed" });
+    } catch (e) {
+      dispatch({ type: "fail", error: e });
+    }
+  };
 
   // 단추·릴리스 노트가 그려진 뒤(bundle을 안 뒤) 내려간다: 먼저 내려가면 늘어난 아래쪽이 잘린다
   useEffect(() => {
@@ -476,7 +493,11 @@ function UpdateSection({ relaunchBlocked, toUpdate }: { relaunchBlocked: boolean
     const el = document.getElementById(UPDATE_SECTION_ID);
     el?.scrollIntoView({ block: "start" });
     el?.focus({ preventScroll: true });
-  }, [toUpdate, bundle]);
+    if (installUpdate && lastInstallRef.current !== installUpdate && bundle && remembered.state.phase === "found" && remembered.update) {
+      lastInstallRef.current = installUpdate;
+      void onInstall();
+    }
+  }, [toUpdate, installUpdate, bundle]);
   useEffect(() => {
     getVersion().then(setVersion, () => setVersion("?"));
     api.updateAvailable().then(setBundle, () => setBundle(false));
@@ -490,19 +511,6 @@ function UpdateSection({ relaunchBlocked, toUpdate }: { relaunchBlocked: boolean
       remembered.update = u;
       if (u) dispatch({ type: "found", version: u.version, body: u.body });
       else dispatch({ type: "latest" });
-    } catch (e) {
-      dispatch({ type: "fail", error: e });
-    }
-  };
-
-  const onInstall = async () => {
-    const u = remembered.update;
-    if (!u) return;
-    dispatch({ type: "install" });
-    try {
-      await u.downloadAndInstall((event) => dispatch({ type: "download", event }));
-      remembered.update = null;
-      dispatch({ type: "installed" });
     } catch (e) {
       dispatch({ type: "fail", error: e });
     }
@@ -522,7 +530,7 @@ function UpdateSection({ relaunchBlocked, toUpdate }: { relaunchBlocked: boolean
     <Section id={UPDATE_SECTION_ID} tabIndex={-1} className="outline-none" title={t("업데이트")}>
       <Row
         label={<span className="tabular-nums">{versionLine(version)}</span>}
-        hint={bundle === false ? noUpdateNote() : bundle ? UPDATE_HINT : undefined}
+        hint={bundle === false ? noUpdateNote() : undefined}
         control={
           bundle && (
             <>
