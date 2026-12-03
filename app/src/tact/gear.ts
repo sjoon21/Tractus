@@ -109,19 +109,19 @@ export function sampleGear(o: { state: BotState; prevState?: BotState; blend?: n
     }
     tail.push({ x: px, y: py, r: (k === 5 ? 0.17 : 0.075) * hw, k: k === 5 ? 6 : 3 });
   }
-  // 귀덮개와 머리띠: 시선 방향으로 살짝 따라가며 먼 쪽 귀덮개는 좁아진다(2.5D 원근)
+  // 귀덮개와 머리띠: 컨셉 이미지 비율에 맞춰 도톰하고 큼직한 양쪽 스피커 + 시선 2.5D 원근
   const cups = [-1, 1].map((side) => ({
-    x: cx + side * 0.97 * hw + 0.08 * gx * hw,
+    x: cx + side * 0.96 * hw + 0.08 * gx * hw,
     y: cy + 0.08 * hh + 0.1 * frontY * hh + side * Math.sin(rollRad) * 0.32 * hw,
-    rx: 0.2 * hw * (1 - side * 0.14 * gx),
-    ry: 0.33 * hh,
+    rx: 0.27 * hw * (1 - side * 0.14 * gx),
+    ry: 0.43 * hh,
   }));
   const [lc, rc] = cups as [Gear["cups"][0], Gear["cups"][0]];
   const apexY = cy - 1.32 * hh + 0.1 * frontY * hh;
   const rollY = Math.sin(rollRad) * 0.25 * hw;
-  const band = `M${n(lc.x - 0.02 * hw)} ${n(lc.y - 0.2 * hh)}C${n(cx - 1.06 * hw + 0.06 * gx * hw)} ${n(apexY - rollY)} ${n(cx + 1.06 * hw + 0.06 * gx * hw)} ${n(apexY + rollY)} ${n(rc.x + 0.02 * hw)} ${n(rc.y - 0.2 * hh)}`;
+  const band = `M${n(lc.x - 0.02 * hw)} ${n(lc.y - 0.26 * hh)}C${n(cx - 1.06 * hw + 0.06 * gx * hw)} ${n(apexY - rollY)} ${n(cx + 1.06 * hw + 0.06 * gx * hw)} ${n(apexY + rollY)} ${n(rc.x + 0.02 * hw)} ${n(rc.y - 0.26 * hh)}`;
   const glow = clamp(f("glow") * (1 - f("pulse") + f("pulse") * (0.5 + 0.5 * Math.sin(t * 3.2))), 0, 1);
-  return { ears, tail, seam: earSeam(ears, cx, y0, hh, gx, angs[1]! - angs[0]!, hw), band, bandW: 0.13 * hw, cups, glow };
+  return { ears, tail, seam: earSeam(ears, cx, y0, hh, gx, angs[1]! - angs[0]!, hw), band, bandW: 0.145 * hw, cups, glow };
 }
 
 const n = (v: number) => Math.round(v * 100) / 100;
