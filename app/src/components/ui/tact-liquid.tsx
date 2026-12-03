@@ -12,7 +12,7 @@ import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow"
 import { SMALL_EYE_BOOST, getPalette, lodFor, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import type { BotFrame, BotState } from "@/tact/types";
 import { type Liquid, type Scene, createLiquid } from "@/tact/liquid";
-import { renderCheeksMarkup, renderEye, renderHeadsetMarkup, renderInnerEarsMarkup, renderSeamMarkup } from "@/tact/gear";
+import { renderCheeksMarkup, renderEye, renderHeadsetMarkup, renderSeamMarkup } from "@/tact/gear";
 import { type Reaction, REACT_SEC, giggleShake, pickReaction, reactionLids } from "@/tact/react";
 import { cn } from "./utils";
 
@@ -183,10 +183,9 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
     })
     .join("");
   // 헤드셋은 몸·귀 위, 눈 아래에 같은 변형으로 그린다
-  const headset = renderHeadsetMarkup(f.gear, pal.gear, pal.led, 250 / cssSize, !small, `${ids.uid}-h`);
-  const inner = small ? "" : renderInnerEarsMarkup(f.gear, f.state === "error");
-  // 귀 구분선은 셰이더 윤곽선(약 0.7px)과 같은 굵기로 SVG에서 긋는다(WebGL·SVG 공통)
-  const eyesG = `<g>${inner}${small ? "" : renderSeamMarkup(f.gear, pal.line, gl ? 145 / cssSize : 1)}${headset}${eyes}</g>`;
+  const headset = renderHeadsetMarkup(f.gear, pal.gear, pal.led, 250 / cssSize, !small, `${ids.uid}-h`, pal.shade);
+  // 두 폼폼 귀 사이 골짜기 음영(먹선 대신 따뜻한 코랄 음영)
+  const eyesG = `<g>${small ? "" : renderSeamMarkup(f.gear, pal.shade, gl ? 145 / cssSize : 1.2)}${headset}${eyes}</g>`;
 
   if (small) return `<g transform="${outer}"><path d="${f.bodyPath}" style="fill:${pal.fill}"/>${f.gear.ears.map((e) => `<circle cx="${r2(e.x)}" cy="${r2(e.y)}" r="${r2(e.r)}" style="fill:${pal.fill}"/>`).join("")}${eyesG}</g>`;
 
@@ -207,11 +206,11 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
     return `<g transform="${outer}">${eyesG}</g>`;
   }
   const id = (s: string) => `${ids.uid}-${s}`;
+  const litVar = f.state === "error" ? "var(--tact-lit-muted)" : "var(--tact-lit)";
   const defs =
-    `<radialGradient id="${id("depth")}" gradientUnits="userSpaceOnUse" cx="${r2(cx - R * 0.18)}" cy="${r2(cy - R * 0.3)}" r="${r2(R * 1.4)}">` +
-    `<stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="0.8" stop-color="#000" stop-opacity="0.16"/><stop offset="1" stop-color="#000" stop-opacity="0.34"/></radialGradient>` +
-    `<linearGradient id="${id("rim")}" gradientUnits="userSpaceOnUse" x1="${r2(cx - R * 0.6)}" y1="${r2(cy - R)}" x2="${r2(cx + R * 0.3)}" y2="${r2(cy + R * 0.2)}"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
-    `<radialGradient id="${id("caus")}"><stop offset="0" style="stop-color:var(--tact-glow-2)" stop-opacity="0.55"/><stop offset="1" style="stop-color:var(--tact-glow-2)" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="${id("depth")}" gradientUnits="userSpaceOnUse" cx="${r2(cx + R * 0.14)}" cy="${r2(cy - R * 0.24)}" r="${r2(R * 1.25)}">` +
+    `<stop offset="0" stop-color="#fff" stop-opacity="0.26"/><stop offset="0.52" stop-color="#fff" stop-opacity="0"/><stop offset="0.86" style="stop-color:${pal.shade}" stop-opacity="0.26"/><stop offset="1" style="stop-color:${litVar}" stop-opacity="0.45"/></radialGradient>` +
+    `<linearGradient id="${id("rim")}" gradientUnits="userSpaceOnUse" x1="${r2(cx + R * 0.5)}" y1="${r2(cy - R)}" x2="${r2(cx - R * 0.3)}" y2="${r2(cy + R * 0.6)}"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="1" style="stop-color:${litVar}" stop-opacity="0.35"/></linearGradient>` +
     `<clipPath id="${id("clip")}"><path d="${f.bodyPath}"/>${orbs.map((o) => `<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r2(o.r)}"/>`).join("")}</clipPath>`;
 
   const fillTwice = (shape: string) => `${shape.replace("/>", ` style="fill:${pal.fill}"/>`)}${shape.replace("/>", ` fill="url(#${id("depth")})"/>`)}`;
@@ -221,8 +220,7 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
     `</g>`;
   const lit =
     `<g clip-path="url(#${id("clip")})">` +
-    `<path d="${f.bodyPath}" fill="none" stroke="url(#${id("rim")})" stroke-width="${r2(R * 0.09)}" opacity="0.35"/>` +
-    (f.state === "error" ? "" : `<ellipse cx="${r2(cx + R * 0.06)}" cy="${r2(cy + R * 0.7)}" rx="${r2(R * 0.4)}" ry="${r2(R * 0.12)}" fill="url(#${id("caus")})" opacity="0.5"/>`) +
+    `<path d="${f.bodyPath}" fill="none" stroke="url(#${id("rim")})" stroke-width="${r2(R * 0.11)}" opacity="0.5"/>` +
     `</g>`;
   return `<defs>${defs}</defs><g transform="${outer}">${body}${lit}${eyesG}</g>`;
 }
@@ -447,15 +445,8 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
             <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
             <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
             <feComposite in="SourceGraphic" in2="goo" operator="atop" result="body" />
-            <feMorphology in="goo" operator="dilate" radius={1} result="thick" />
-            <feFlood style={{ floodColor: getPalette(state).line }} result="ink" />
-            <feComposite in="ink" in2="thick" operator="in" result="line" />
-            <feMerge result="inked">
-              <feMergeNode in="line" />
-              <feMergeNode in="body" />
-            </feMerge>
-            <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="7" result="fur" />
-            <feDisplacementMap in="inked" in2="fur" scale="1.2" xChannelSelector="R" yChannelSelector="G" />
+            <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="2" seed="7" result="fur" />
+            <feDisplacementMap in="body" in2="fur" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
           </filter>
         </defs>
         <g ref={g} />

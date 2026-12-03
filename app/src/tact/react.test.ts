@@ -31,12 +31,13 @@ describe("귀·헤드셋", () => {
     expect(at("idle", 1, 0.1).ears[0]!.x).not.toBeCloseTo(at("idle", 1).ears[0]!.x);
     expect(at("idle", 1, 2).ears[0]!.x).toBeCloseTo(at("idle", 1).ears[0]!.x);
   });
-  test("귀가 붙어 있으면 곡선 구분선과 안쪽 귀 음영이 있고, 오류로 처져 벌어지면 구분선이 없다", () => {
+  test("귀가 붙어 있으면 곡선 골짜기 선이 있고, 쉬는 중에는 불빛이 꺼지고 찾을 때 켜지며 오류로 벌어지면 선이 없다", () => {
     for (let t = 0; t < 6; t += 0.37) {
       const g = at("idle", t);
       expect(g.seam).toMatch(/^M.*Q/);
-      expect(g.innerEars).toHaveLength(2);
+      expect(g.glow).toBe(0);
     }
+    expect(at("retrieve", 1).glow).toBeGreaterThan(0);
     expect(at("error", 3).seam).toBeNull();
   });
   test("시선이 돌아가면 귀·귀덮개가 2.5D 패럴랙스로 움직이고, 볼은 좌우가 뒤집히지 않는다", () => {

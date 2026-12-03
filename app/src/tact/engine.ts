@@ -46,12 +46,14 @@ export const BLEND_SEC = 0.42;
 
 export interface Palette {
   fill: string;
+  /** 검은기 없는 따뜻한 음영·귀 사이 골짜기 */
+  shade: string;
   eyeFill: string;
   /** 헤드셋 */
   gear: string;
   /** 귀덮개 상태 불빛 */
   led: string;
-  /** 만화풍 윤곽선(2026-12-03) */
+  /** 귀 구분선(shade와 동일) */
   line: string;
 }
 
@@ -428,12 +430,14 @@ export function sampleBot(opts: PoseOptions): BotFrame {
 }
 
 export function getPalette(state: BotState): Palette {
+  const shade = state === "error" ? "var(--tact-shade-muted)" : "var(--tact-shade)";
   return {
     fill: state === "error" ? "var(--tact-muted)" : "var(--tact)",
+    shade,
     eyeFill: "var(--tact-eye)",
     gear: "var(--tact-gear)",
     led: "var(--tact-led)",
-    line: state === "error" ? "var(--tact-line-muted)" : "var(--tact-line)",
+    line: shade,
   };
 }
 
@@ -446,7 +450,7 @@ export function renderPlushBodyMarkup(
   const orbs = [...frame.gear.ears, ...frame.gear.tail]
     .map((m) => `<circle cx="${m.x}" cy="${m.y}" r="${m.r}" style="fill:${pal.fill}" />`)
     .join("");
-  return `<g filter="url(#${gooFilterId})"><path d="${frame.bodyPath}" style="fill:${pal.fill}" />${orbs}</g><path d="${frame.bodyPath}" fill="url(#${glossGradId})" opacity="0.7" />`;
+  return `<g filter="url(#${gooFilterId})"><path d="${frame.bodyPath}" style="fill:${pal.fill}" />${orbs}</g><path d="${frame.bodyPath}" fill="url(#${glossGradId})" opacity="0.85" />`;
 }
 
 /** 작은 단계(≤20px)의 몸: goo 필터·광택·꼬리 없이 몸 path와 귀 원만(16px에서 꼬리 원은 0.4px로 뭉개진다) */

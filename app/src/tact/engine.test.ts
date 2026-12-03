@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { getPalette, renderEyesMarkup, renderPlushBodyMarkup, sampleBot } from "./engine";
-import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderInnerEarsMarkup, renderSeamMarkup } from "./gear";
+import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderSeamMarkup } from "./gear";
 import type { BlobShape, BotState } from "./types";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
@@ -10,9 +10,8 @@ const all = (s: BotState, shape: BlobShape = "soft-drop") => {
   const p = getPalette(s);
   return (
     renderPlushBodyMarkup(f, p, "f", "g") +
-    renderInnerEarsMarkup(f.gear, s === "error") +
-    renderSeamMarkup(f.gear, p.line, 1.5) +
-    renderHeadsetMarkup(f.gear, p.gear, p.led, 2, true, "h") +
+    renderSeamMarkup(f.gear, p.shade, 1.5) +
+    renderHeadsetMarkup(f.gear, p.gear, p.led, 2, true, "h", p.shade) +
     renderCheeksMarkup(eyeCenters(f.eyes), f.scale) +
     renderEyesMarkup(f, p)
   );
@@ -25,7 +24,7 @@ describe("택트 엔진", () => {
   });
   test("색은 토큰이고 style 속성으로 쓴다 (표현 속성의 var()는 믿지 않는다)", () => {
     expect(all("idle")).toContain('style="fill:var(--tact)"');
-    expect(all("idle")).toContain('style="fill:var(--tact-led)"');
+    expect(all("retrieve")).toContain('style="fill:var(--tact-led)"');
     expect(all("error")).toContain('style="fill:var(--tact-muted)"');
     for (const s of STATES) expect(all(s)).not.toMatch(/#[0-9a-f]{6}/i); // 몸·귀·헤드셋·볼·눈에 hex 없음
   });

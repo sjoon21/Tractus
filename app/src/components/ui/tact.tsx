@@ -8,7 +8,7 @@
 // follow일 때 누르면 한 번 통 튀고, 포인터가 20초 없으면 조용해진다(숨쉬기·깜빡임만, 30fps). 홈 자리(docs/design/tact.md)
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, renderEyesMarkup, renderPlushBodyMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
-import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderInnerEarsMarkup, renderSeamMarkup } from "@/tact/gear";
+import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderSeamMarkup } from "@/tact/gear";
 import { seedPhase } from "@/tact/eyes";
 import { FOLLOW_REST, QUIET_FPS, followLook, pointerLook, stepFollow, stepQuiet } from "@/tact/follow";
 import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
@@ -23,12 +23,12 @@ type Ids = { gloss: string; goo: string; h: string };
 function layers(frame: BotFrame, ids: Ids, size: number): [string, string] {
   const pal = getPalette(frame.state);
   // 귀·꼬리는 몸 모양 안에(털), 헤드셋은 몸 위(눈 층)에. 작은 크기에서도 머리띠가 1.2px보다 가늘어지지 않게 한다
-  const headset = renderHeadsetMarkup(frame.gear, pal.gear, pal.led, (1.2 * 208) / size, size >= 24, ids.h);
-  if (lodFor(size) === "small") return [renderBodyMarkup(frame, pal, (0.6 * 208) / size), headset + renderEyesMarkup(frame, pal)];
+  const headset = renderHeadsetMarkup(frame.gear, pal.gear, pal.led, (1.2 * 208) / size, size >= 24, ids.h, pal.shade);
+  if (lodFor(size) === "small") return [renderBodyMarkup(frame, pal, 0), headset + renderEyesMarkup(frame, pal)];
   const cheeks = frame.state === "error" ? "" : renderCheeksMarkup(eyeCenters(frame.eyes), frame.scale);
   return [
     renderPlushBodyMarkup(frame, pal, ids.goo, ids.gloss),
-    renderInnerEarsMarkup(frame.gear, frame.state === "error") + renderSeamMarkup(frame.gear, pal.line, Math.max(1, 115 / size)) + headset + cheeks + renderEyesMarkup(frame, pal),
+    renderSeamMarkup(frame.gear, pal.shade, Math.max(1, 115 / size)) + headset + cheeks + renderEyesMarkup(frame, pal),
   ];
 }
 
@@ -141,24 +141,18 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       <defs>
-        <radialGradient id={ids.gloss} cx="35%" cy="28%" r="55%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.16" />
+        <radialGradient id={ids.gloss} cx="55%" cy="32%" r="65%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
           <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0.26" />
+          <stop offset="86%" style={{ stopColor: getPalette(state).shade }} stopOpacity="0.26" />
+          <stop offset="100%" style={{ stopColor: state === "error" ? "var(--tact-lit-muted)" : "var(--tact-lit)" }} stopOpacity="0.45" />
         </radialGradient>
         <filter id={ids.goo} x="-40%" y="-40%" width="180%" height="180%" colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
           <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
           <feComposite in="SourceGraphic" in2="goo" operator="atop" result="body" />
-          <feMorphology in="goo" operator="dilate" radius={Math.max(1, 115 / size)} result="thick" />
-          <feFlood style={{ floodColor: getPalette(state).line }} result="ink" />
-          <feComposite in="ink" in2="thick" operator="in" result="line" />
-          <feMerge result="inked">
-            <feMergeNode in="line" />
-            <feMergeNode in="body" />
-          </feMerge>
-          <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="7" result="fur" />
-          <feDisplacementMap in="inked" in2="fur" scale="1.2" xChannelSelector="R" yChannelSelector="G" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="2" seed="7" result="fur" />
+          <feDisplacementMap in="body" in2="fur" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
       {still.map((h, i) => (

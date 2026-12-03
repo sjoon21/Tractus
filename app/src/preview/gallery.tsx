@@ -17,6 +17,7 @@ import { Row, Section } from "@/components/ui/section";
 import { Select } from "@/components/ui/select";
 import { Switch, checkClass } from "@/components/ui/switch";
 import { Tact } from "@/components/ui/tact";
+import { TactLiquid } from "@/components/ui/tact-liquid";
 import type { BotState } from "../tact/types";
 import { Textarea } from "@/components/ui/textarea";
 import { MENU, MENU_ITEM } from "@/components/menu";
@@ -158,7 +159,7 @@ function Gallery() {
         </div>
       </Block>
 
-      <Block title="Tact" note="택트 얼굴: 상태 6가지 × 16·36px, 마지막은 animate (docs/design/tact.md)">
+      <Block title="Tact" note="택트 얼굴: 상태 6가지 × 16·36px, animate, 홈 큰 택트 160px(WebGL2 폼폼 인형 · 클릭 반응) (docs/design/tact.md)">
         <div className="flex flex-wrap items-end gap-5">
           {(["idle", "retrieve", "thinking", "writing", "done", "error"] as BotState[]).map((s) => (
             <Cell key={s} label={s}>
@@ -170,6 +171,9 @@ function Gallery() {
           ))}
           <Cell label="animate">
             <Tact state="idle" size={36} animate label="택트" />
+          </Cell>
+          <Cell label="홈 160px (WebGL · 눌러서 반응)">
+            <TactLiquid state="idle" size={160} follow label="홈 택트" />
           </Cell>
         </div>
       </Block>
