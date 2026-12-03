@@ -1,4 +1,5 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
+import type { Gear } from "./gear";
 export type BotState = "idle" | "retrieve" | "thinking" | "writing" | "done" | "error";
 
 export type BlobShape = "round" | "soft-drop" | "squircle" | "pebble";
@@ -27,6 +28,8 @@ export interface SampleOptions {
   quiet?: number;
   /** 눌린 뒤 지난 초. 0.6초 동안 한 번 통 튄다(상태를 바꾸지 않는다). 없으면 튀지 않는다 */
   pokeAge?: number;
+  /** 귀가 떨리기 시작한 뒤 지난 초. 없으면 pokeAge를 쓴다(홈의 여러 반응은 튀지 않고 귀만 떨기도 한다) */
+  boingAge?: number;
   style?: Partial<BotStyleConfig>;
   reducedMotion?: boolean;
   /** Render radius in SVG viewBox units (viewBox is -100..100) */
@@ -41,45 +44,30 @@ export interface RenderedEye {
   alpha: number;
 }
 
-export interface DecorDot {
-  x: number;
-  y: number;
-  r: number;
-  opacity: number;
-  accent?: boolean;
-}
-
-export interface DecorRing {
-  cx: number;
-  cy: number;
-  r: number;
-  strokeWidth: number;
-  opacity: number;
-  dash?: string;
-}
-
 export interface MetaballOrb {
   x: number;
   y: number;
   r: number;
+  /** 몸과 잇는 부드러움(셰이더 smooth-min k). 없으면 기본(16). 꼬리는 작게 줘 가늘게 남긴다 */
+  k?: number;
 }
 
 export interface BotFrame {
   state: BotState;
   bodyPath: string;
+  /** 몸 기울기(라디안): WebGL 셰이더가 SVG와 같은 기울기로 그리도록 넘긴다 */
+  bodyRot: number;
   eyes: RenderedEye[];
-  dots: DecorDot[];
-  rings: DecorRing[];
-  metaballs: MetaballOrb[];
-  auraOpacity: number;
   offX: number;
   offY: number;
   scale: number;
+  /** 귀·꼬리·헤드셋(gear.ts): 귀·꼬리는 몸과 함께 털로, 헤드셋은 몸 위에 그린다 */
+  gear: Gear;
 }
 
 export const DEFAULT_STYLE: BotStyleConfig = {
   shape: "soft-drop",
-  eyeScale: 1.4,
+  eyeScale: 1.8, // 2026-12-03 소유자: 눈을 더 크게 (1.4 → 1.8)
   eyeGap: 1,
   wobble: 1,
 };

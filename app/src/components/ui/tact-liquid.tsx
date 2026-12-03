@@ -1,5 +1,6 @@
 // 액체 택트(홈의 큰 택트): 엔진(app/src/tact) 프레임 위에 몸 연기와 재질을 얹는다. 리서치는 docs/design/tact.md "액체 택트"(2026-12-01).
 // - 몸: WebGL2 레이마칭(tact/liquid.ts). 실패하면 SVG 재질(깊이 그라디언트, 시선 반사광, 테두리 빛, 바닥 빛)
+// - 털 인형 재질(2026-12-03): goo 필터 뒤 feTurbulence + feDisplacementMap으로 윤곽을 잘게 흩는다(SVG 몸·tact.tsx 같음)
 // - 출렁임: 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번(상태 전환에는 걸지 않는다: 진동은 하나만)
 // - done은 엔진 그대로(끄덕임 + ^^). error: 바닥 쪽으로 녹아 퍼지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
 // - Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
@@ -11,6 +12,8 @@ import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow"
 import { SMALL_EYE_BOOST, getPalette, lodFor, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import type { BotFrame, BotState } from "@/tact/types";
 import { type Liquid, type Scene, createLiquid } from "@/tact/liquid";
+import { renderCheeksMarkup, renderEye, renderHeadsetMarkup, renderInnerEarsMarkup, renderSeamMarkup } from "@/tact/gear";
+import { type Reaction, REACT_SEC, giggleShake, pickReaction, reactionLids } from "@/tact/react";
 import { cn } from "./utils";
 
 const SCALE = 70;
@@ -56,7 +59,7 @@ const POSE: Record<BotState, { sy: number; f: number; z: number; r: number }> = 
 };
 
 // 눈꺼풀: [왼눈, 오른눈] 위(높이 0..1·각도°·휘어짐), 아래(높이·휘어짐). 각도는 +면 안쪽 끝이 내려간다(집중), −면 안쪽이 올라간다(처짐)
-type Lid = { up: number; ang: number; bend: number; low: number; lowBend: number };
+type Lid = import("@/tact/react").Lid;
 const L = (up = 0, ang = 0, bend = 0, low = 0, lowBend = 0): Lid => ({ up, ang, bend, low, lowBend });
 const LIDS: Record<BotState, [Lid, Lid]> = {
   idle: [L(), L()],
@@ -91,8 +94,8 @@ function bbox(d: string) {
   return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const;
 }
 
-/** 눈 하나의 눈꺼풀(눈 좌표). 몸 색으로 덮고 눈 모양 안에서만 보인다 */
-function lids(d: string, lid: Lid, side: number, fill: string, clipId: string) {
+/** 눈 하나의 눈꺼풀 path(눈 좌표). gear.renderEye가 마스크로 깎는다 */
+function lids(d: string, lid: Lid, side: number) {
   const [x0, x1, y0, y1] = bbox(d);
   const w = x1 - x0;
   const h = y1 - y0;
@@ -106,7 +109,7 @@ function lids(d: string, lid: Lid, side: number, fill: string, clipId: string) {
     const e = y1 - lid.low * h;
     out += `<path d="M${r2(x0 - w)} ${r2(y1 + h)}L${r2(x1 + w)} ${r2(y1 + h)}L${r2(x1 + w)} ${r2(e)}Q${r2(mx)} ${r2(e - lid.lowBend * h)} ${r2(x0 - w)} ${r2(e)}Z"/>`;
   }
-  return out ? `<clipPath id="${clipId}"><path d="${d}"/></clipPath><g clip-path="url(#${clipId})" style="fill:${fill}">${out}</g>` : "";
+  return out;
 }
 
 type Anim = {
@@ -115,14 +118,12 @@ type Anim = {
   last: number;
   state: BotState;
   eye: Spring;
-  melt: Spring;
   rippleAt: number;
   rippleAmp: number;
   surpriseUntil: number;
   scene: Scene | null;
   pending: { state: BotState; at: number } | null;
   body: Sod;
-  orbs: Sod[][];
   eyes: Sod[][];
   lid: [Lid, Lid];
   blinkAt: number;
@@ -131,27 +132,30 @@ type Anim = {
   fol: typeof FOLLOW_REST;
   ptr: { x: number; y: number } | null;
   pokeAt: number;
+  /** 누르는 중(몸이 말랑하게 눌린다)·마지막 반응과 그 시각·최근에 누른 시각들(react.ts) */
+  pressed: boolean;
+  react: Reaction | null;
+  reactAt: number;
+  taps: number[];
 };
 
-function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: boolean, gl = false) {
+function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: boolean, cssSize: number, gl = false) {
   const pal = getPalette(f.state);
   const R = SCALE;
   const cx = f.offX;
   const cy = f.offY;
   const age = a.clock - a.rippleAt;
   const rip = age >= 0 && age < 2 ? a.rippleAmp * Math.exp(-age / 0.35) * Math.sin(TAU * 3.2 * age) : 0;
-  const m = Math.max(0, a.melt.x);
   const ps = a.body.y;
-  const sx = ((1 + rip) * (1 + 0.16 * m)) / Math.sqrt(ps);
-  const sy = (1 - rip) * (1 - 0.22 * m) * ps;
+  const sx = (1 + rip) / Math.sqrt(ps);
+  const sy = (1 - rip) * ps;
   const footY = cy + R * 0.95;
-  const outer = `translate(${r2(cx)} ${r2(footY)}) scale(${r2(sx * 1000) / 1000} ${r2(sy * 1000) / 1000}) translate(${r2(-cx)} ${r2(-footY)})`;
+  const jx = giggleShake(a.react, a.clock - a.reactAt) * R;
+  const outer = `translate(${r2(cx + jx)} ${r2(footY)}) scale(${r2(sx * 1000) / 1000} ${r2(sy * 1000) / 1000}) translate(${r2(-cx)} ${r2(-footY)})`;
 
-  const core = 1;
-  const coreT = "";
   const eyeK = a.eye.x;
 
-  // 눈: 엔진 path + 크기 스프링 + Vector식 시선 + 눈꺼풀. 몸이 줄면 눈도 같이 준다(엔진 빈틈 1번)
+  // 눈: 엔진 path + 크기 스프링 + Vector식 시선 + 눈꺼풀
   const blink = (() => {
     const u = (a.clock - a.blinkAt) / 0.16;
     return u < 0 || u > 1 ? 0 : 1 - Math.abs(2 * u - 1);
@@ -169,63 +173,56 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
       const q = Math.min(1, speed / 160);
       const ky = eyeK * vert * (1 - 0.25 * q);
       const kx = eyeK * vert * (1 + 0.1 * q);
-      const side = ex < cx ? 1 : -1;
-      const lid = eyeK > 1.2 ? L() : a.lid[i]!;
+      // 좌우는 눈 인덱스로 고정(시선이 크게 돌아도 기울기가 뒤집히지 않는다)
+      const side = i === 0 ? 1 : -1;
+      const lid = eyeK > 1.14 ? L() : a.lid[i]!;
       const shut = { ...lid, up: Math.max(lid.up, blink * 1.05) };
-      return `<g transform="matrix(${n.slice(0, 4).join(" ")} ${r2(ex)} ${r2(ey)}) scale(${r2(kx * 1000) / 1000} ${r2(ky * 1000) / 1000})" opacity="${r2(e.alpha)}"><path d="${e.d}" style="fill:${pal.eyeFill}"/>${lids(e.d, shut, side, pal.fill, `${ids.uid}-ec${i}`)}</g>`;
+      const cheek = f.state === "error" ? "" : renderCheeksMarkup([{ x: ex, y: ey, alpha: e.alpha, side: i === 0 ? -1 : 1 }], R);
+      const tf = `matrix(${n.slice(0, 4).join(" ")} ${r2(ex)} ${r2(ey)}) scale(${r2(kx * 1000) / 1000} ${r2(ky * 1000) / 1000})`;
+      return cheek + renderEye(e.d, tf, e.alpha, pal.eyeFill, lids(e.d, shut, side), `${ids.uid}-e${i}`);
     })
     .join("");
-  const eyesG = `<g>${eyes}</g>`;
+  // 헤드셋은 몸·귀 위, 눈 아래에 같은 변형으로 그린다
+  const headset = renderHeadsetMarkup(f.gear, pal.gear, pal.led, 250 / cssSize, !small, `${ids.uid}-h`);
+  const inner = small ? "" : renderInnerEarsMarkup(f.gear, f.state === "error");
+  // 귀 구분선은 셰이더 윤곽선(약 0.7px)과 같은 굵기로 SVG에서 긋는다(WebGL·SVG 공통)
+  const eyesG = `<g>${inner}${small ? "" : renderSeamMarkup(f.gear, pal.line, gl ? 145 / cssSize : 1)}${headset}${eyes}</g>`;
 
-  if (small) return `<g transform="${outer}"><path d="${f.bodyPath}" style="fill:${pal.fill}"/>${eyesG}</g>`;
+  if (small) return `<g transform="${outer}"><path d="${f.bodyPath}" style="fill:${pal.fill}"/>${f.gear.ears.map((e) => `<circle cx="${r2(e.x)}" cy="${r2(e.y)}" r="${r2(e.r)}" style="fill:${pal.fill}"/>`).join("")}${eyesG}</g>`;
 
-  // 엔진 방울은 하나씩 늦게 따라온다
-  const orbs: { x: number; y: number; r: number }[] = f.metaballs.map((o, i) => ({ x: a.orbs[i]?.[0]!.y ?? o.x, y: a.orbs[i]?.[1]!.y ?? o.y, r: o.r })).filter((o) => o.r > 1.2);
-  if (m > 0.05) {
-    // 녹을 때 바닥으로 떨어지는 방울
-    for (let i = 0; i < 2; i++) {
-      const p = (a.clock * 0.55 + i * 0.5) % 1;
-      orbs.push({ x: cx + (i ? 0.32 : -0.26) * R, y: cy + R * (0.85 + p * 0.6 * m), r: R * 0.13 * (1 - p * 0.7) * m });
-    }
-  }
+  // 몸에 붙는 것은 귀·꼬리뿐이다. 털·goo로 몸과 함께 그린다
+  const orbs = [...f.gear.ears, ...f.gear.tail];
 
   if (gl) {
-    // 몸 path 상자 → 타원, 바깥 변형(출렁임·녹기·자세)을 점에 직접 적용해 셰이더로 넘긴다
+    // 몸 path 상자 → 타원, 바깥 변형(출렁임·자세·간지럼 흔들림)을 점에 직접 적용해 셰이더로 넘긴다
     const [x0, x1, y0, y1] = bbox(f.bodyPath);
-    const tx = (x: number) => cx + (x - cx) * sx;
+    const tx = (x: number) => cx + jx + (x - cx) * sx;
     const ty = (y: number) => footY + (y - footY) * sy;
     a.scene = {
       body: [tx((x0 + x1) / 2), ty((y0 + y1) / 2), ((x1 - x0) / 2) * sx, ((y1 - y0) / 2) * sy],
-      orbs: orbs.map((o) => [tx(o.x), ty(o.y), o.r * Math.sqrt(sx * sy)] as [number, number, number]),
-      melt: m,
-      error: f.state === "error",
+      rot: f.bodyRot,
+      orbs: orbs.map((o) => [tx(o.x), ty(o.y), o.r * Math.sqrt(sx * sy), o.k ?? 0] as [number, number, number, number]),
+      cssSize,
     };
     return `<g transform="${outer}">${eyesG}</g>`;
   }
   const id = (s: string) => `${ids.uid}-${s}`;
-  const gx = f.eyes.length ? (f.eyes.reduce((s, e) => s + translateOf(e.matrix)[0], 0) / f.eyes.length - cx) / (R * 0.5) : 0;
-  const gy = f.eyes.length ? (f.eyes.reduce((s, e) => s + translateOf(e.matrix)[1], 0) / f.eyes.length - cy) / (R * 0.5) : 0;
-  const hx = cx + R * (-0.3 + gx * 0.1);
-  const hy = cy + R * (-0.46 + gy * 0.06);
   const defs =
     `<radialGradient id="${id("depth")}" gradientUnits="userSpaceOnUse" cx="${r2(cx - R * 0.18)}" cy="${r2(cy - R * 0.3)}" r="${r2(R * 1.4)}">` +
     `<stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="0.8" stop-color="#000" stop-opacity="0.16"/><stop offset="1" stop-color="#000" stop-opacity="0.34"/></radialGradient>` +
-    `<radialGradient id="${id("spec")}"><stop offset="0" stop-color="#fff" stop-opacity="0.8"/><stop offset="0.55" stop-color="#fff" stop-opacity="0.22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="${id("rim")}" gradientUnits="userSpaceOnUse" x1="${r2(cx - R * 0.6)}" y1="${r2(cy - R)}" x2="${r2(cx + R * 0.3)}" y2="${r2(cy + R * 0.2)}"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
     `<radialGradient id="${id("caus")}"><stop offset="0" style="stop-color:var(--tact-glow-2)" stop-opacity="0.55"/><stop offset="1" style="stop-color:var(--tact-glow-2)" stop-opacity="0"/></radialGradient>` +
-    `<clipPath id="${id("clip")}"><path d="${f.bodyPath}" transform="${coreT}"/>${orbs.map((o) => `<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r2(o.r)}"/>`).join("")}</clipPath>`;
+    `<clipPath id="${id("clip")}"><path d="${f.bodyPath}"/>${orbs.map((o) => `<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r2(o.r)}"/>`).join("")}</clipPath>`;
 
   const fillTwice = (shape: string) => `${shape.replace("/>", ` style="fill:${pal.fill}"/>`)}${shape.replace("/>", ` fill="url(#${id("depth")})"/>`)}`;
   const body =
-    `<g filter="url(#${ids.goo})"><g transform="${coreT}">${fillTwice(`<path d="${f.bodyPath}"/>`)}</g>` +
+    `<g filter="url(#${ids.goo})">${fillTwice(`<path d="${f.bodyPath}"/>`)}` +
     orbs.map((o) => fillTwice(`<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r2(o.r)}"/>`)).join("") +
     `</g>`;
   const lit =
     `<g clip-path="url(#${id("clip")})">` +
-    `<g transform="${coreT}"><path d="${f.bodyPath}" fill="none" stroke="url(#${id("rim")})" stroke-width="${r2(R * 0.05)}" opacity="0.8"/></g>` +
-    (f.state === "error" ? "" : `<ellipse cx="${r2(cx + R * 0.06)}" cy="${r2(cy + R * 0.7 * core)}" rx="${r2(R * 0.4)}" ry="${r2(R * 0.12)}" fill="url(#${id("caus")})" opacity="0.5"/>`) +
-    `<ellipse cx="${r2(hx)}" cy="${r2(hy)}" rx="${r2(R * 0.32 * core)}" ry="${r2(R * 0.17 * core)}" transform="rotate(-28 ${r2(hx)} ${r2(hy)})" fill="url(#${id("spec")})"/>` +
-    `<circle cx="${r2(hx - R * 0.08)}" cy="${r2(hy - R * 0.03)}" r="${r2(R * 0.045)}" fill="#fff" opacity="0.85"/>` +
+    `<path d="${f.bodyPath}" fill="none" stroke="url(#${id("rim")})" stroke-width="${r2(R * 0.09)}" opacity="0.35"/>` +
+    (f.state === "error" ? "" : `<ellipse cx="${r2(cx + R * 0.06)}" cy="${r2(cy + R * 0.7)}" rx="${r2(R * 0.4)}" ry="${r2(R * 0.12)}" fill="url(#${id("caus")})" opacity="0.5"/>`) +
     `</g>`;
   return `<defs>${defs}</defs><g transform="${outer}">${body}${lit}${eyesG}</g>`;
 }
@@ -254,14 +251,12 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
     last: 0,
     state,
     eye: { x: 1, v: 0 },
-    melt: { x: 0, v: 0 },
     rippleAt: -10,
     rippleAmp: 0,
     surpriseUntil: -10,
     scene: null,
     pending: null,
     body: new Sod(POSE[state].f, POSE[state].z, POSE[state].r, POSE[state].sy),
-    orbs: [],
     eyes: [],
     lid: [{ ...LIDS[state][0] }, { ...LIDS[state][1] }],
     blinkAt: -10,
@@ -270,6 +265,10 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
     fol: FOLLOW_REST,
     ptr: null,
     pokeAt: -10,
+    pressed: false,
+    react: null,
+    reactAt: -10,
+    taps: [],
   });
   const svg = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -318,28 +317,26 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
       }
       if (dt > 0) {
         s.clock += dt;
-        s.body.step(dt, s.pending ? 0.95 : POSE[s.state].sy);
-        const k = 1 - Math.exp(-dt * 10);
-        LIDS[s.state].forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
-        spring(s.eye, s.clock < s.surpriseUntil ? 1.5 : 1, dt, 260, 0.38);
-        spring(s.melt, s.state === "error" ? 1 : 0, dt, 30, 0.9);
+        // 누르는 동안 말랑하게 눌리고, 떼면 2차 동역학이 넘쳐 통 돌아온다. 뾰로통하면 조금 움츠린다
+        const age = s.clock - s.reactAt;
+        s.body.step(dt, s.pressed ? 0.84 : s.pending ? 0.95 : s.react === "pout" && age < REACT_SEC.pout ? 0.93 : POSE[s.state].sy);
+        const k = 1 - Math.exp(-dt * (s.react === "wink" ? 22 : 10));
+        (reactionLids(s.react, age) ?? LIDS[s.state]).forEach((want, i) => LID_KEYS.forEach((key) => (s.lid[i]![key] += (want[key] - s.lid[i]![key]) * k)));
+        spring(s.eye, s.clock < s.surpriseUntil ? 1.28 : 1, dt, 260, 0.38);
         const el = svg.current;
         if (follow && lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
       } else if (reduced) {
         // 동작 줄이기: 처진 몸·자세는 끝난 모습 그대로, 포인터 시선은 쓰지 않는다
         s.body = new Sod(1, 1, 0, POSE[s.state].sy);
-        s.melt.x = s.state === "error" ? 1 : 0;
         LIDS[s.state].forEach((want, i) => (s.lid[i] = { ...want }));
         s.fol = FOLLOW_REST;
       }
-      const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed, look: followLook(s.fol), pokeAge: s.clock - s.pokeAt, reducedMotion: reduced, scale: SCALE, size, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
+      const cssSize = svg.current?.clientWidth || size;
+      const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed, look: followLook(s.fol), pokeAge: s.clock - s.pokeAt, boingAge: s.clock - s.reactAt, reducedMotion: reduced, scale: SCALE, size: cssSize, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
       if (s.g0 === null && f.eyes.length) s.g0 = (f.eyes.reduce((t, e) => t + translateOf(e.matrix)[1], 0) / f.eyes.length - f.offY) / SCALE;
-      // 방울은 하나씩 조금씩 늦게 따라온다(개수가 바뀌어도 남는 방울은 이어 간다)
-      if (s.orbs.length !== f.metaballs.length) s.orbs = f.metaballs.map((o, i) => s.orbs[i] ?? [new Sod(3.2 - i * 0.5, 0.45, 0, o.x), new Sod(3.2 - i * 0.5, 0.45, 0, o.y)]);
       // 두 눈: 오른눈이 늦게 따라온다. 빠르게 옮겨 가면 가끔 깜빡임을 겹친다
       if (s.eyes.length !== f.eyes.length) s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));
       if (dt > 0) {
-        f.metaballs.forEach((o, i) => (s.orbs[i]![0]!.step(dt, o.x), s.orbs[i]![1]!.step(dt, o.y)));
         let fast = 0;
         f.eyes.forEach((e, i) => {
           const [x, y] = translateOf(e.matrix);
@@ -353,11 +350,10 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
           else s.blinkAt = s.clock - 0.9; // 이번 이동은 건너뛰되 곧바로 다시 세지 않게
         }
       } else {
-        // 멈춘 그림: 따라오는 눈·방울을 제자리에 둔다
-        s.orbs = f.metaballs.map((o, i) => [new Sod(3.2 - i * 0.5, 0.45, 0, o.x), new Sod(3.2 - i * 0.5, 0.45, 0, o.y)]);
+        // 멈춘 그림: 따라오는 눈을 제자리에 둔다
         s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));
       }
-      if (g.current) g.current.innerHTML = markup(f, s, ids, small, Boolean(liquid.current));
+      if (g.current) g.current.innerHTML = markup(f, s, ids, small, cssSize, Boolean(liquid.current));
       if (liquid.current && s.scene) liquid.current.draw(s.scene, f.state === "error");
     };
 
@@ -418,16 +414,48 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
     };
   }, [animate, follow, ids, seed, size, small, glOn]);
 
+  // 누르면 눌리고, 떼면(창 어디서든) 반응 하나(react.ts). 놀람은 눈 크기 스프링, 통 튀기는 엔진 poke를 쓴다
+  const press = () => {
+    const s = a.current;
+    s.pressed = true;
+    const up = () => {
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      s.pressed = false;
+      const { kind, taps } = pickReaction(s.taps, s.clock, s.react, Math.random());
+      s.taps = taps;
+      s.react = kind;
+      s.reactAt = s.clock;
+      if (kind === "hop") s.pokeAt = s.clock;
+      if (kind === "surprise") {
+        s.surpriseUntil = s.clock + REACT_SEC.surprise;
+        s.rippleAt = s.clock;
+        s.rippleAmp = 0.1;
+      }
+    };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
   // 캔버스는 상자보다 1.5배 크게(방울이 상자 밖으로 나간다), 뷰박스 −150..150
   return (
-    <div className={cn("relative shrink-0", className)} style={className ? undefined : { width: size, height: size }} onPointerDown={follow ? () => void (a.current.pokeAt = a.current.clock) : undefined}>
+    <div className={cn("relative shrink-0", className)} style={className ? undefined : { width: size, height: size }} onPointerDown={follow ? press : undefined}>
       {glOn && <canvas ref={canvas} aria-hidden className="pointer-events-none absolute -top-1/4 -left-1/4 size-[150%]" />}
-      <svg ref={svg} viewBox="-100 -100 200 200" fill="none" className="relative size-full overflow-visible" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      <svg ref={svg} viewBox="-104 -116 208 208" fill="none" className="relative size-full overflow-visible" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
         <defs>
           <filter id={ids.goo} x="-60%" y="-60%" width="220%" height="220%" colorInterpolationFilters="sRGB">
             <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
             <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
-            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" result="body" />
+            <feMorphology in="goo" operator="dilate" radius={1} result="thick" />
+            <feFlood style={{ floodColor: getPalette(state).line }} result="ink" />
+            <feComposite in="ink" in2="thick" operator="in" result="line" />
+            <feMerge result="inked">
+              <feMergeNode in="line" />
+              <feMergeNode in="body" />
+            </feMerge>
+            <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="7" result="fur" />
+            <feDisplacementMap in="inked" in2="fur" scale="1.2" xChannelSelector="R" yChannelSelector="G" />
           </filter>
         </defs>
         <g ref={g} />

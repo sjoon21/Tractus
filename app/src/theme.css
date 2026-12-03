@@ -55,13 +55,18 @@
   --memo: #8a6114;
   --memo-wash: rgba(255, 204, 0, 0.16);
 
-  /* 택트(AI 봇): 몸·오류 몸·눈·링 그라디언트·경고 점 (docs/design/tact.md) */
-  --tact: #7c3aed;
-  --tact-muted: #52525b;
-  --tact-eye: #ffffff;
-  --tact-glow-1: #8b5cf6;
-  --tact-glow-2: #0ea5e9;
+  /* 택트(AI 봇): 몸·오류 몸·눈·볼·헤드셋·불빛·윤곽선 (docs/design/tact.md) */
+  --tact: #f2709c; /* 털 인형 분홍 (2026-12-03, 소유자 참고 이미지) */
+  --tact-muted: #8e8e96;
+  --tact-eye: #1c1a1d; /* 검은 알약 눈 */
+  --tact-glow-1: #fb7aa8;
+  --tact-glow-2: #f7a1c4;
   --tact-warn: #ef4444;
+  --tact-cheek: #d93f73;
+  --tact-gear: #262329; /* 무광 차콜 헤드셋 */
+  --tact-led: #5eead4; /* 귀덮개 상태 불빛 */
+  --tact-line: #5e1c3a; /* 만화풍 윤곽선 */
+  --tact-line-muted: #3f3f46;
 
   --spk-0: #1f7a74;
   --spk-1: #6e4fa8;
@@ -114,12 +119,17 @@
   --memo: #f2c14e;
   --memo-wash: rgba(255, 214, 10, 0.12);
 
-  --tact: #8b5cf6;
-  --tact-muted: #71717a;
-  --tact-eye: #ffffff;
-  --tact-glow-1: #a78bfa;
-  --tact-glow-2: #38bdf8;
+  --tact: #f47ea6;
+  --tact-muted: #9898a2;
+  --tact-eye: #1c1a1d;
+  --tact-glow-1: #fb8fb5;
+  --tact-glow-2: #ffd1e1;
   --tact-warn: #f87171;
+  --tact-cheek: #d93f73;
+  --tact-gear: #3d3845; /* 다크 배경과 분리되는 따뜻한 차콜 헤드셋 */
+  --tact-led: #6ee7d8; /* 귀덮개 상태 불빛 */
+  --tact-line: #a33b67; /* 다크 배경과 분홍 몸 사이 중간 명도 윤곽선 */
+  --tact-line-muted: #5c5c66;
 
   --spk-0: #5cc2b8;
   --spk-1: #a98be0;

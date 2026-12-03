@@ -1,7 +1,7 @@
 // 크기별 단계(docs/design/tact.md, 개선안 5위): 작은 택트는 몸·눈·깜빡임만 그리고, 키운 눈이 몸 밖으로 나가지 않는다
 import { describe, expect, test } from "vitest";
 import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, sampleBot } from "./engine";
-import type { BotState } from "./types";
+import { DEFAULT_STYLE, type BotState } from "./types";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
 const pairs = (d: string) => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
@@ -23,10 +23,12 @@ describe("택트 크기별 단계", () => {
     expect([LOD_FPS.small, LOD_FPS.medium, LOD_FPS.large]).toEqual([30, 30, 60]);
   });
 
-  test("작은 단계의 몸은 path 하나뿐이다(goo·광택·메타볼 없음)", () => {
+  test("작은 단계의 몸은 path 하나와 귀 원뿐이다(goo·광택·꼬리 없음)", () => {
     const html = renderBodyMarkup(sampleBot({ state: "retrieve", time: 3, scale: 70, size: 16 }), getPalette("retrieve"));
     expect(html.match(/<path /g)).toHaveLength(1);
-    expect(html).not.toMatch(/filter|circle|url\(/);
+    expect(html.match(/<circle /g)).toHaveLength(4); // 귀 2×2 (작은 아이콘에서는 0.4px 꼬리를 뺀다)
+    expect(html).not.toMatch(/filter|url\(/);
+    expect(SMALL_EYE_BOOST).toBeGreaterThan(DEFAULT_STYLE.eyeScale);
   });
 
   test("작은 단계에서 키운 눈은 어떤 상태·순간에도 몸 안에 있다", () => {

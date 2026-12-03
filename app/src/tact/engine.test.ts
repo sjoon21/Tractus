@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { getPalette, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, sampleBot } from "./engine";
+import { getPalette, renderEyesMarkup, renderPlushBodyMarkup, sampleBot } from "./engine";
+import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderInnerEarsMarkup, renderSeamMarkup } from "./gear";
 import type { BlobShape, BotState } from "./types";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
@@ -7,7 +8,14 @@ const SHAPES: BlobShape[] = ["round", "soft-drop", "squircle", "pebble"];
 const all = (s: BotState, shape: BlobShape = "soft-drop") => {
   const f = sampleBot({ state: s, time: 1.3, style: { shape } });
   const p = getPalette(s);
-  return renderRingsMarkup(f, "r") + renderMetaballBodyMarkup(f, p, "f", "g") + renderEyesMarkup(f, p) + renderDotsMarkup(f, p);
+  return (
+    renderPlushBodyMarkup(f, p, "f", "g") +
+    renderInnerEarsMarkup(f.gear, s === "error") +
+    renderSeamMarkup(f.gear, p.line, 1.5) +
+    renderHeadsetMarkup(f.gear, p.gear, p.led, 2, true, "h") +
+    renderCheeksMarkup(eyeCenters(f.eyes), f.scale) +
+    renderEyesMarkup(f, p)
+  );
 };
 
 describe("택트 엔진", () => {
@@ -17,10 +25,14 @@ describe("택트 엔진", () => {
   });
   test("색은 토큰이고 style 속성으로 쓴다 (표현 속성의 var()는 믿지 않는다)", () => {
     expect(all("idle")).toContain('style="fill:var(--tact)"');
+    expect(all("idle")).toContain('style="fill:var(--tact-led)"');
     expect(all("error")).toContain('style="fill:var(--tact-muted)"');
-    for (const s of STATES) expect(all(s)).not.toMatch(/#[0-9a-f]{6}/i); // 몸·눈·점·링에 hex 없음 (gloss 정의는 부품의 <defs>에 있다)
+    for (const s of STATES) expect(all(s)).not.toMatch(/#[0-9a-f]{6}/i); // 몸·귀·헤드셋·볼·눈에 hex 없음
   });
-  test("thinking은 점 없이 메타볼 3개", () => { const f = sampleBot({ state: "thinking", time: 1 }); expect(f.dots).toEqual([]); expect(f.metaballs).toHaveLength(3); });
+  test("몸 기울기(bodyRot)가 유한하며 오류·찾기에서 기울어진다", () => {
+    for (const s of STATES) expect(Number.isFinite(sampleBot({ state: s, time: 1 }).bodyRot)).toBe(true);
+    expect(sampleBot({ state: "error", time: 1 }).bodyRot).not.toBe(0);
+  });
   test("상태 전환 중간 프레임이 이어진다", () => {
     const at = (blend: number) => sampleBot({ state: "writing", prevState: "idle", blend, time: 1 }).bodyPath;
     expect(at(0)).not.toBe(at(1)); expect(at(0.5)).not.toContain("NaN");

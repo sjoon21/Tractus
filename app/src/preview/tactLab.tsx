@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import type { BotState } from "../tact/types";
+import { Tact } from "@/components/ui/tact";
 import { TactLiquid } from "@/components/ui/tact-liquid";
 
 const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "error"];
-const SIZES = [16, 36, 192];
+const TACT_SIZES = [16, 20, 24, 36];
 
 type Step = [BotState, number];
 // 질문 흐름은 bot-lab의 질문 시퀀스와 같은 길이다(starting=thinking, actions.ts ASK_FACE)
@@ -87,21 +88,39 @@ function Lab() {
           </span>
         </div>
         <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-          <h2 className="m-0 text-sm font-semibold">v4 시안 (WebGL2 액체)</h2>
-          <div className="flex items-end gap-6">
-            {SIZES.slice(0, 2).map((n) => (
+          <h2 className="m-0 text-sm font-semibold">작은·보통 택트 (SVG · Dock 60px 원 포함)</h2>
+          <div className="flex flex-wrap items-end gap-6">
+            {TACT_SIZES.map((n) => (
               <figure key={n} className="m-0 flex flex-col items-center gap-1.5">
-                <TactLiquid state={state} size={n} surprise={surprise} gl={false} label={`v4 ${n}px`} />
-                <figcaption className="text-[11px] text-subtle-foreground">{n}px (SVG)</figcaption>
+                <Tact state={state} size={n} animate label={`택트 ${n}px`} />
+                <figcaption className="text-[11px] text-subtle-foreground">{n}px</figcaption>
               </figure>
             ))}
+            <figure className="m-0 flex flex-col items-center gap-1.5">
+              <div className="grid size-15 place-items-center rounded-full border border-border bg-card p-0.5 shadow-pop">
+                <span className="grid size-full place-items-center rounded-full bg-card">
+                  <Tact state={state} size={56} animate label="Dock 56px" />
+                </span>
+              </div>
+              <figcaption className="text-[11px] text-subtle-foreground">Dock 60px 원 (56px)</figcaption>
+            </figure>
           </div>
-          <div className="flex h-[360px] items-center justify-center rounded-md bg-muted">
-            <TactLiquid state={state} size={SIZES[2]} surprise={surprise} follow label="v4 192px" />
+        </section>
+        <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+          <h2 className="m-0 text-sm font-semibold">홈 큰 택트 (WebGL2 털 인형 · SVG 대체 비교)</h2>
+          <div className="flex flex-wrap items-center justify-center gap-10 rounded-md bg-muted py-10">
+            <figure className="m-0 flex flex-col items-center gap-2">
+              <TactLiquid state={state} size={128} surprise={surprise} gl={false} label="SVG 대체 128px" />
+              <figcaption className="text-[11px] text-subtle-foreground">128px (SVG 대체)</figcaption>
+            </figure>
+            <figure className="m-0 flex flex-col items-center gap-2">
+              <TactLiquid state={state} size={192} surprise={surprise} follow label="WebGL2 192px" />
+              <figcaption className="text-[11px] text-subtle-foreground">192px (WebGL2 · 눌러서 반응)</figcaption>
+            </figure>
           </div>
         </section>
         <p className="m-0 font-mono text-xs text-muted-foreground">
-          192px 몸은 WebGL2 레이마칭(실패하면 SVG), 16·36px과 눈·눈꺼풀은 SVG. 포인터를 따라보고, done = 튀었다 합쳐짐, error = 녹아내림, 상태가 바뀌면 출렁임
+          홈 큰 택트는 WebGL2 털 인형 셰이더(실패하면 SVG), 작은·Dock 택트는 SVG. 192px는 포인터를 따라보고 누르면 통 튀기·간지럼·놀람·윙크(5연타 뾰로통)로 반응한다
         </p>
       </div>
     </div>
