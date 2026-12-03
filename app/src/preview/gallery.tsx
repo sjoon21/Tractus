@@ -17,6 +17,7 @@ import { Row, Section } from "@/components/ui/section";
 import { Select } from "@/components/ui/select";
 import { Switch, checkClass } from "@/components/ui/switch";
 import { Tact } from "@/components/ui/tact";
+import { TactLiquid } from "@/components/ui/tact-liquid";
 import type { BotState } from "../tact/types";
 import { Textarea } from "@/components/ui/textarea";
 import { MENU, MENU_ITEM } from "@/components/menu";
@@ -158,7 +159,7 @@ function Gallery() {
         </div>
       </Block>
 
-      <Block title="Tact" note="택트 얼굴: 상태 6가지 × 16·36px, 마지막은 animate (docs/design/tact.md)">
+      <Block title="Tact" note="택트 얼굴: 상태 6가지 × 16·36px, animate, 홈 큰 택트 160px(WebGL2 폼폼 인형 · 클릭 반응) (docs/design/tact.md)">
         <div className="flex flex-wrap items-end gap-5">
           {(["idle", "retrieve", "thinking", "writing", "done", "error"] as BotState[]).map((s) => (
             <Cell key={s} label={s}>
@@ -170,6 +171,9 @@ function Gallery() {
           ))}
           <Cell label="animate">
             <Tact state="idle" size={36} animate label="택트" />
+          </Cell>
+          <Cell label="홈 160px (WebGL · 눌러서 반응)">
+            <TactLiquid state="idle" size={160} follow label="홈 택트" />
           </Cell>
         </div>
       </Block>
@@ -206,15 +210,19 @@ function Gallery() {
         </Section>
       </Block>
 
-      <Block title="Dock" note="가운데 화면 아래에 뜨는 도구 막대(M 크기). 맨 앞은 택트 단추(메뉴는 패널 지름길), 탭 · 도구 묶음을 구분선으로 나눈다">
-        <div className="rounded-lg border border-border bg-background">
-          <Dock size="md" label="도구 막대">
-            <DockGroup>
-              <button type="button" aria-haspopup="menu" aria-label="택트" className="flex h-10 items-center gap-1.5 rounded-full pr-3.5 pl-[3px] text-[14px] font-medium hover:bg-accent">
-                <Tact state="idle" size={36} />
-                택트
+      <Block title="Dock" note="가운데 화면 아래에 뜨는 도구 막대(M 크기). 맨 앞은 알약 끝에 걸쳐 솟은 60px 택트 원 단추(56px 얼굴), 탭 · 도구 묶음을 구분선으로 나눈다">
+        <div className="rounded-lg border border-border bg-background pt-3">
+          <Dock
+            size="md"
+            label="도구 막대"
+            lead={
+              <button type="button" aria-haspopup="dialog" aria-label="택트" className="grid size-15 place-items-center rounded-full border border-border bg-card p-0.5 shadow-pop">
+                <span className="grid size-full place-items-center rounded-full bg-card">
+                  <Tact state="idle" size={56} />
+                </span>
               </button>
-            </DockGroup>
+            }
+          >
             <DockGroup>
               <div role="tablist" className="flex gap-0.5">
                 {["요약", "회의록", "메모"].map((k) => (

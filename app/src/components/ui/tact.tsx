@@ -7,7 +7,8 @@
 // `follow`는 큰 단계(≥96px)에서만 포인터를 따라본다(follow.ts). 움직일 때만 돌므로 '동작 줄이기'에서는 꺼진다.
 // follow일 때 누르면 한 번 통 튀고, 포인터가 20초 없으면 조용해진다(숨쉬기·깜빡임만, 30fps). 홈 자리(docs/design/tact.md)
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
-import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, renderDotsMarkup, renderEyesMarkup, renderMetaballBodyMarkup, renderRingsMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
+import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, renderEyesMarkup, renderPlushBodyMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
+import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderSeamMarkup } from "@/tact/gear";
 import { seedPhase } from "@/tact/eyes";
 import { FOLLOW_REST, QUIET_FPS, followLook, pointerLook, stepFollow, stepQuiet } from "@/tact/follow";
 import { FILLER_AFTER_MS, fillerFor } from "@/tact/lines";
@@ -17,12 +18,18 @@ import { cn } from "./utils";
 
 const MAX_DT = 0.064;
 
-type Ids = { ring: string; gloss: string; goo: string };
+type Ids = { gloss: string; goo: string; h: string };
 
-function layers(frame: BotFrame, ids: Ids, small: boolean): [string, string, string, string] {
+function layers(frame: BotFrame, ids: Ids, size: number): [string, string] {
   const pal = getPalette(frame.state);
-  if (small) return ["", renderBodyMarkup(frame, pal), renderEyesMarkup(frame, pal), ""];
-  return [renderRingsMarkup(frame, ids.ring), renderMetaballBodyMarkup(frame, pal, ids.goo, ids.gloss), renderEyesMarkup(frame, pal), renderDotsMarkup(frame, pal)];
+  // 귀·꼬리는 몸 모양 안에(털), 헤드셋은 몸 위(눈 층)에. 작은 크기에서도 머리띠가 1.2px보다 가늘어지지 않게 한다
+  const headset = renderHeadsetMarkup(frame.gear, pal.gear, pal.led, (1.2 * 208) / size, size >= 24, ids.h, pal.shade);
+  if (lodFor(size) === "small") return [renderBodyMarkup(frame, pal, 0), headset + renderEyesMarkup(frame, pal)];
+  const cheeks = frame.state === "error" ? "" : renderCheeksMarkup(eyeCenters(frame.eyes), frame.scale);
+  return [
+    renderPlushBodyMarkup(frame, pal, ids.goo, ids.gloss),
+    renderSeamMarkup(frame.gear, pal.shade, Math.max(1, 115 / size)) + headset + cheeks + renderEyesMarkup(frame, pal),
+  ];
 }
 
 // 몸을 상자의 약 70%로 키운다(엔진 기본 56%는 36px에서도 작아 보였다). 찾기 링은 상자 밖으로 조금 넘친다(overflow visible)
@@ -34,9 +41,9 @@ const sizing = (size: number): Pick<SampleOptions, "scale" | "size" | "style"> =
 /** className: 상자 크기를 CSS로 바꿀 때(홈은 창 폭마다). 단계(lodFor)는 size로 정한다 */
 export function Tact({ state, size, animate = false, follow = false, label, className }: { state: BotState; size: number; animate?: boolean; follow?: boolean; label?: string; className?: string }) {
   const uid = useId().replace(/:/g, "");
-  const ids = useMemo<Ids>(() => ({ ring: `tact-ring-${uid}`, gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}` }), [uid]);
+  const ids = useMemo<Ids>(() => ({ gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}`, h: `tact-h-${uid}` }), [uid]);
   const seed = useMemo(() => [...uid].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0), [uid]);
-  const still = useMemo(() => layers(sampleBot({ state, time: seedPhase(seed), seed, ...sizing(size) }), ids, lodFor(size) === "small"), [state, ids, size, seed]);
+  const still = useMemo(() => layers(sampleBot({ state, time: seedPhase(seed), seed, ...sizing(size) }), ids, size), [state, ids, size, seed]);
   const svg = useRef<SVGSVGElement>(null);
   const gs = useRef<(SVGGElement | null)[]>([]);
   const anim = useRef({ track: startTrack(state), clock: seedPhase(seed), last: 0, running: false, size, seed, follow, fol: FOLLOW_REST, ptr: null as { x: number; y: number } | null, moved: 0, quiet: 0, pokeAt: -Infinity });
@@ -45,7 +52,7 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
 
   const draw = () => {
     const a = anim.current;
-    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, look: followLook(a.fol), quiet: a.quiet, pokeAge: a.clock - a.pokeAt, ...sizing(a.size) }), ids, lodFor(a.size) === "small");
+    const html = layers(sampleBot({ ...trackOptions(a.track, a.clock), time: a.clock, seed: a.seed, look: followLook(a.fol), quiet: a.quiet, pokeAge: a.clock - a.pokeAt, ...sizing(a.size) }), ids, a.size);
     html.forEach((h, i) => {
       const g = gs.current[i];
       if (g) g.innerHTML = h;
@@ -127,26 +134,25 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
       ref={svg}
       width={size}
       height={size}
-      viewBox="-100 -100 200 200"
+      viewBox="-104 -116 208 208"
       fill="none"
       className={cn("shrink-0 overflow-visible", className)}
       onPointerDown={follow ? () => void (anim.current.pokeAt = anim.current.clock) : undefined}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       <defs>
-        <linearGradient id={ids.ring} x1="-80" y1="-80" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" style={{ stopColor: "var(--tact-glow-1)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--tact-glow-2)" }} />
-        </linearGradient>
-        <radialGradient id={ids.gloss} cx="35%" cy="28%" r="55%">
+        <radialGradient id={ids.gloss} cx="55%" cy="32%" r="65%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
-          <stop offset="60%" stopColor="#ffffff" stopOpacity="0.04" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0.14" />
+          <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="86%" style={{ stopColor: getPalette(state).shade }} stopOpacity="0.26" />
+          <stop offset="100%" style={{ stopColor: state === "error" ? "var(--tact-lit-muted)" : "var(--tact-lit)" }} stopOpacity="0.45" />
         </radialGradient>
         <filter id={ids.goo} x="-40%" y="-40%" width="180%" height="180%" colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
           <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
-          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" result="body" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="2" seed="7" result="fur" />
+          <feDisplacementMap in="body" in2="fur" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
       {still.map((h, i) => (

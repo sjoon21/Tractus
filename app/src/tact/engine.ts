@@ -1,7 +1,8 @@
 // bot-lab에서 옮김 (docs/design/tact.md)
 import { blinkAt, eyeOutline, lerpEye, projectEyes, seedPhase, type EyeSpec, type HeadGaze } from "./eyes";
+import { sampleGear } from "./gear";
 import { applyLook } from "./follow";
-import { TAU, clamp, easeOutCubic, lerp, loopNoise, noise, r2, smoothstep } from "./math";
+import { TAU, clamp, lerp, loopNoise, noise, r2, smoothstep } from "./math";
 import {
   PROFILE_SAMPLES,
   applyWave,
@@ -17,9 +18,6 @@ import {
   type BlobShape,
   type BotFrame,
   type BotState,
-  type DecorDot,
-  type DecorRing,
-  type MetaballOrb,
   type SampleOptions,
 } from "./types";
 
@@ -31,32 +29,32 @@ export interface StatePose {
   gaze: HeadGaze;
   split: number;
   eyes: [EyeSpec, EyeSpec];
-  dots: DecorDot[];
-  rings: DecorRing[];
-  auraOpacity: number;
   allowBlink: boolean;
-  /** 메타볼: 몸 중심 기준, 몸 반지름 단위 */
-  orbs: MetaballOrb[];
   /** 전환이 강제로 감긴 눈꺼풀 상한(1 = 강제 없음) */
   lid: number;
 }
 
-/** 크기별 단계: 작음 ≤20px(몸·눈·깜빡임만), 보통 24–64px, 큼 ≥96px */
+/** 크기별 단계: 작음 ≤20px(몸·귀·헤드셋·눈·깜빡임만), 보통 24–64px, 큼 ≥96px */
 export type Lod = "small" | "medium" | "large";
 export const lodFor = (size: number): Lod => (size <= 20 ? "small" : size >= 96 ? "large" : "medium");
 export const LOD_FPS: Record<Lod, number> = { small: 30, medium: 30, large: 60 };
-/** 작은 단계의 눈 배율. 메타볼·점이 빠진 자리를 눈이 대신 말하고, 어떤 상태에서도 몸 밖으로 나가지 않는다(lod.test.ts) */
-export const SMALL_EYE_BOOST = 1.5;
+/** 작은 단계의 눈 배율. 기본(1.8)보다 살짝 크게 그려 16·20px에서도 표정이 읽히고, 어떤 상태에서도 몸 밖으로 나가지 않는다(lod.test.ts) */
+export const SMALL_EYE_BOOST = 1.9;
 
 /** 상태 전환 섞기 길이(초) */
 export const BLEND_SEC = 0.42;
 
 export interface Palette {
   fill: string;
+  /** 검은기 없는 따뜻한 음영·귀 사이 골짜기 */
+  shade: string;
   eyeFill: string;
-  warn: string;
-  glowStart: string;
-  glowEnd: string;
+  /** 헤드셋 */
+  gear: string;
+  /** 귀덮개 상태 불빛 */
+  led: string;
+  /** 귀 구분선(shade와 동일) */
+  line: string;
 }
 
 export interface SvgLayerIds {
@@ -69,6 +67,9 @@ const BASE_EYE: EyeSpec = { w: 0.165, h: 0.34, open: 1, arc: 0, slit: 0, squint:
 
 /** 작은 크기(16~20px)에서도 눈이 사라지지 않게 지키는 최소 두께(px) */
 const MIN_EYE_PX = 1.2;
+
+/** 몸 가로 늘임(동그라미 대비) */
+const BODY_WIDE = 1.1;
 
 /** 상태별 깜빡임 빠르기(생각할 때는 느리게, 쓸 때는 빠르게) */
 const BLINK_RATE: Partial<Record<BotState, number>> = { thinking: 0.7, writing: 1.3 };
@@ -135,7 +136,7 @@ function buildBase(
   seed: number,
   age: number,
   quiet = 0,
-): Omit<StatePose, "orbs" | "lid"> {
+): Omit<StatePose, "lid"> {
   const mt = reducedMotion ? 0 : t;
   const w = reducedMotion ? 0 : wobble;
   // 조용할 때 남는 움직임(숨쉬기는 w 그대로)
@@ -144,7 +145,7 @@ function buildBase(
 
   switch (state) {
     case "idle": {
-      // 꿀렁이는 숨(v1 그대로: 가로 ±2.4%·세로 ∓2.2%, 3초)과 들썩임에 seed 시선 배회를 얹는다.
+      // 꿀렁이는 숨(가로 ±2.4%·세로 ∓2.2%, 3초)과 들썩임에 seed 시선 배회를 얹는다.
       // 흔들림 주기(yaw 6.1·pitch 4.7·roll 5.3초 + 짝)는 서로 나누어떨어지지 않아 반복이 보이지 않는다
       const breath = Math.sin(mt * 2.1);
       const look = wander(seed, mt);
@@ -160,16 +161,12 @@ function buildBase(
         },
         split: 16.5,
         eyes: [{ ...BASE_EYE }, { ...BASE_EYE }],
-        dots: [],
-        rings: [],
-        auraOpacity: 0.25,
         allowBlink: true,
       };
     }
 
     case "retrieve": {
       const scan = Math.sin(mt * 2.4);
-      const pulse = (mt * 0.85) % 1;
       const radii = applyWave(prof, mt * 3.0, 0.018 * w, 2, 0.5);
       return {
         sil: makeSilhouette(radii, {
@@ -189,19 +186,6 @@ function buildBase(
           { ...BASE_EYE, h: 0.36, open: 0.95, slit: 0.2 },
           { ...BASE_EYE, h: 0.36, open: 0.95, slit: 0.2 },
         ],
-        dots: [],
-        rings: reducedMotion
-          ? [{ cx: 0, cy: 0, r: 1.24, strokeWidth: 2.2, opacity: 0.35, dash: "8 6" }]
-          : [
-              {
-                cx: 0,
-                cy: 0,
-                r: 1.05 + pulse * 0.42,
-                strokeWidth: 2.4,
-                opacity: (1 - pulse) * 0.55,
-              },
-            ],
-        auraOpacity: 0.55,
         allowBlink: true,
       };
     }
@@ -227,10 +211,6 @@ function buildBase(
           { ...BASE_EYE, h: 0.3, open: 0.85, squint: 0.22, tilt: -4 },
           { ...BASE_EYE, h: 0.3, open: 0.85, squint: 0.32 + Math.sin(mt * 1.7) * 0.06 * w, tilt: 4 },
         ],
-        // Rising metaballs act as organic thinking droplets
-        dots: [],
-        rings: [],
-        auraOpacity: 0.75,
         allowBlink: true,
       };
     }
@@ -240,18 +220,6 @@ function buildBase(
       const sx = 1 - 0.045 * beat * w;
       const sy = 1 + 0.05 * beat * w;
       const radii = applyWave(prof, mt * 4.2, 0.028 * w, 4);
-      const sparkleAngle = mt * 2.1;
-      const dots: DecorDot[] = [0, 1].map((i) => {
-        const a = sparkleAngle + i * Math.PI;
-        const dist = 1.24 + 0.05 * Math.sin(mt * 4 + i);
-        return {
-          x: Math.cos(a) * dist,
-          y: Math.sin(a) * dist * 0.72 - 0.12,
-          r: i === 0 ? 0.08 : 0.06,
-          opacity: 0.85,
-          accent: true,
-        };
-      });
       return {
         sil: makeSilhouette(radii, { sx, sy, rot: Math.sin(mt * 2.6) * 0.05 * w }),
         offX: Math.sin(mt * 2.6) * 0.03 * w,
@@ -267,15 +235,12 @@ function buildBase(
           { ...BASE_EYE, w: 0.175, h: 0.35, open: 1, slit: 0.4 },
           { ...BASE_EYE, w: 0.175, h: 0.35, open: 1, slit: 0.4 },
         ],
-        dots,
-        rings: [{ cx: 0, cy: 0, r: 1.18, strokeWidth: 2, opacity: 0.42 }],
-        auraOpacity: 1,
         allowBlink: true,
       };
     }
 
     case "done": {
-      // 한 번 끄덕이고(바닥 기준) ^^로 웃었다가 풀린다. 방울·링·반짝이는 없다(몸은 볼록한 한 덩어리)
+      // 한 번 끄덕이고(바닥 기준) ^^로 웃었다가 풀린다
       const breath = Math.sin((TAU * mt) / (3.9 * 1.25)) * w;
       const sq = nod(age);
       const sy = 1 + sq + 0.012 * breath;
@@ -291,9 +256,6 @@ function buildBase(
         gaze: { yaw: 0, pitch: 4, roll: 0 },
         split: 17.5,
         eyes: [{ ...eye }, { ...eye }],
-        dots: [],
-        rings: [],
-        auraOpacity: 0.85,
         // 풀린 뒤 1.5초는 깜빡이지 않는다(웃음 직후 깜빡임이 겹치지 않게)
         allowBlink: reducedMotion || age > 2.56,
       };
@@ -316,9 +278,6 @@ function buildBase(
           { ...BASE_EYE, w: 0.2, h: 0.24, open: 0.45, tilt: 14 },
           { ...BASE_EYE, w: 0.2, h: 0.24, open: 0.45, tilt: -14 },
         ],
-        dots: [{ x: 0.85, y: -0.98, r: 0.11, opacity: 0.95, accent: false }],
-        rings: [],
-        auraOpacity: 0.15,
         allowBlink: true,
       };
     }
@@ -326,7 +285,6 @@ function buildBase(
 }
 
 function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
-  const out = 1 - t;
   return {
     sil: blendSilhouette(a.sil, b.sil, t),
     offX: lerp(a.offX, b.offX, t),
@@ -338,18 +296,7 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
     },
     split: lerp(a.split, b.split, t),
     eyes: [lerpEye(a.eyes[0], b.eyes[0], t), lerpEye(a.eyes[1], b.eyes[1], t)],
-    dots: [
-      ...a.dots.map((d) => ({ ...d, opacity: d.opacity * out })),
-      ...b.dots.map((d) => ({ ...d, opacity: d.opacity * t })),
-    ].filter((d) => d.opacity > 0.02),
-    rings: [
-      ...a.rings.map((r) => ({ ...r, opacity: r.opacity * out })),
-      ...b.rings.map((r) => ({ ...r, opacity: r.opacity * t })),
-    ].filter((r) => r.opacity > 0.02),
-    auraOpacity: lerp(a.auraOpacity, b.auraOpacity, t),
     allowBlink: t < 0.5 ? a.allowBlink : b.allowBlink,
-    // 떠나는 방울은 몸 속으로 가라앉으며 줄고, 들어오는 방울은 몸 속에서 나온다(표면에 혹이 남지 않게)
-    orbs: [...a.orbs.map((o) => ({ x: o.x * out, y: o.y * out, r: o.r * out })), ...b.orbs.map((o) => ({ x: o.x * t, y: o.y * t, r: o.r * t }))].filter((o) => o.r > 0.015),
     lid: lerp(a.lid, b.lid, t),
   };
 }
@@ -357,7 +304,7 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
 function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean, seed: number, age = Infinity, quiet = 0): StatePose {
   // 동작 줄이기에서는 사건이 없다: 늘 다 지나간 뒤의 모습
   const a = reduced ? Infinity : age;
-  return { ...buildBase(state, shape, t, wobble, reduced, seed, a, quiet), orbs: buildOrbs(state, t, wobble, reduced), lid: 1 };
+  return { ...buildBase(state, shape, t, wobble, reduced, seed, a, quiet), lid: 1 };
 }
 
 // 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 섞는 중간에 0.2초 깜빡여 가린다. 가는 틈(slit)은 작은 변화라 세지 않는다
@@ -421,50 +368,6 @@ export function retarget(tr: Track, next: BotState, time: number, base: Omit<Sam
   return { state: next, prev: tr.state, at: time, prevAt: tr.at, from };
 }
 
-function buildOrbs(state: BotState, t: number, wobble: number, reduced: boolean): MetaballOrb[] {
-  const mt = reduced ? 0 : t;
-  const w = reduced ? 0 : wobble;
-
-  const orbs: { dx: number; dy: number; r: number }[] = [];
-  if (state === "idle") {
-    for (let i = 0; i < 2; i++) {
-      // 몸 가장자리를 밀어내며 도는 방울이 꿀렁임을 만든다(v1 궤도)
-      const a = mt * 1.1 + i * Math.PI;
-      const dist = (0.76 + 0.18 * Math.sin(mt * 1.8 + i * 2)) * w;
-      orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.7, r: 0.24 });
-    }
-  } else if (state === "retrieve") {
-    // 몸 둘레를 도는 방울(소유자가 좋아함, 2026-12-01)
-    for (let i = 0; i < 4; i++) {
-      const a = mt * 1.7 + (i * TAU) / 4;
-      const dist = 0.85 + 0.28 * Math.sin(mt * 3.1 + i) * w;
-      orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist * 0.85, r: 0.22 });
-    }
-  } else if (state === "thinking") {
-    for (let i = 0; i < 3; i++) {
-      const cycle = (mt * 0.7 + i * 0.33) % 1;
-      const rise = Math.sin(cycle * Math.PI) * 0.65 * w;
-      orbs.push({
-        dx: -0.35 + i * 0.35 + Math.sin(mt * 2 + i) * 0.08 * w,
-        dy: -0.68 - rise,
-        r: 0.21 * (1 - cycle * 0.35),
-      });
-    }
-  } else if (state === "writing") {
-    for (let i = 0; i < 5; i++) {
-      const a = mt * 2.6 + (i * TAU) / 5;
-      const dist = 0.82 + 0.24 * Math.cos(mt * 4.0 + i * 1.3) * w;
-      orbs.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist, r: 0.2 });
-    }
-  } else if (state === "error") {
-    // 바닥 쪽으로 처진 방울 둘(녹아 퍼지는 모습, 소유자가 좋아함)
-    orbs.push({ dx: -0.58, dy: 0.68, r: 0.23 });
-    orbs.push({ dx: 0.58, dy: 0.72, r: 0.21 });
-  }
-  // done은 방울이 없다(튀어 나갔다 합쳐지는 방울은 징그럽게 읽혔다, 2026-12-01)
-
-  return orbs.map((o) => ({ x: o.dx, y: o.dy, r: o.r }));
-}
 
 /** Samples a deterministic metaball slime frame for a given state and timestamp. */
 export function sampleBot(opts: PoseOptions): BotFrame {
@@ -481,8 +384,10 @@ export function sampleBot(opts: PoseOptions): BotFrame {
 
   const offX = pose.sil.cx + pose.offX;
   const offY = pose.sil.cy + pose.offY;
+  // 몸은 동그라미보다 양옆으로 조금 넓다(2026-12-03 소유자). 귀·헤드셋·꼬리는 이 윤곽에서 자리를 잡는다
   const shiftedSil: Silhouette = {
     ...pose.sil,
+    sx: pose.sil.sx * BODY_WIDE,
     cx: offX,
     cy: offY,
   };
@@ -512,77 +417,47 @@ export function sampleBot(opts: PoseOptions): BotFrame {
     return { d, matrix, alpha: depthAlpha };
   });
 
-  const dots = pose.dots.map((d) => ({
-    x: r2((d.x + pose.offX) * scale),
-    y: r2((d.y + pose.offY) * scale),
-    r: r2(d.r * scale),
-    opacity: r2(d.opacity),
-    accent: d.accent,
-  }));
-
-  const rings = pose.rings.map((ring) => ({
-    cx: r2((ring.cx + pose.offX) * scale),
-    cy: r2((ring.cy + pose.offY) * scale),
-    r: r2(ring.r * scale),
-    strokeWidth: ring.strokeWidth,
-    opacity: r2(ring.opacity),
-    dash: ring.dash,
-  }));
-
-  const metaballs = pose.orbs
-    .map((o) => ({ x: r2((offX + o.x) * scale), y: r2((offY + o.y) * scale), r: r2(o.r * scale) }))
-    .filter((m) => m.r > 1.2);
-
   return {
     state: opts.state,
     bodyPath,
+    bodyRot: r2(pose.sil.rot),
     eyes,
-    dots,
-    rings,
-    metaballs,
-    auraOpacity: r2(easeOutCubic(pose.auraOpacity)),
     offX: r2(offX * scale),
     offY: r2(offY * scale),
     scale,
+    gear: sampleGear({ state: opts.state, prevState: opts.prevState, blend: opts.blend, time: opts.time, pts: bodyPts, gaze, reduced, quiet: opts.quiet, pokeAge: opts.boingAge ?? opts.pokeAge }),
   };
 }
 
 export function getPalette(state: BotState): Palette {
+  const shade = state === "error" ? "var(--tact-shade-muted)" : "var(--tact-shade)";
   return {
     fill: state === "error" ? "var(--tact-muted)" : "var(--tact)",
+    shade,
     eyeFill: "var(--tact-eye)",
-    warn: "var(--tact-warn)",
-    glowStart: "var(--tact-glow-1)",
-    glowEnd: "var(--tact-glow-2)",
+    gear: "var(--tact-gear)",
+    led: "var(--tact-led)",
+    line: shade,
   };
 }
 
-export function renderRingsMarkup(frame: BotFrame, ringGradId: string): string {
-  return frame.rings
-    .map(
-      (ring) =>
-        `<circle cx="${ring.cx}" cy="${ring.cy}" r="${ring.r}" fill="none" stroke="url(#${ringGradId})" stroke-width="${ring.strokeWidth}" opacity="${ring.opacity}"${
-          ring.dash ? ` stroke-dasharray="${ring.dash}"` : ""
-        } />`,
-    )
-    .join("");
-}
-
-export function renderMetaballBodyMarkup(
+export function renderPlushBodyMarkup(
   frame: BotFrame,
   pal: Palette,
   gooFilterId: string,
   glossGradId: string,
 ): string {
-  const orbs = frame.metaballs
+  const orbs = [...frame.gear.ears, ...frame.gear.tail]
     .map((m) => `<circle cx="${m.x}" cy="${m.y}" r="${m.r}" style="fill:${pal.fill}" />`)
     .join("");
-  return `<g filter="url(#${gooFilterId})"><path d="${frame.bodyPath}" style="fill:${pal.fill}" />${orbs}</g><path d="${frame.bodyPath}" fill="url(#${glossGradId})" opacity="0.7" />`;
+  return `<g filter="url(#${gooFilterId})"><path d="${frame.bodyPath}" style="fill:${pal.fill}" />${orbs}</g><path d="${frame.bodyPath}" fill="url(#${glossGradId})" opacity="0.85" />`;
 }
 
-/** 작은 단계의 몸: goo 필터·광택·메타볼 없이 path 하나(16px에서 blur는 뭉개지기만 하고 비용만 든다) */
-export function renderBodyMarkup(frame: BotFrame, pal: Palette): string {
-  return `<path d="${frame.bodyPath}" style="fill:${pal.fill}" />`;
+/** 작은 단계(≤20px)의 몸: goo 필터·광택·꼬리 없이 몸 path와 귀 원만(16px에서 꼬리 원은 0.4px로 뭉개진다) */
+export function renderBodyMarkup(frame: BotFrame, pal: Palette, line = 0): string {
+  const shapes = (style: string) => `<path d="${frame.bodyPath}" style="${style}" />${frame.gear.ears.map((e) => `<circle cx="${r2(e.x)}" cy="${r2(e.y)}" r="${r2(e.r)}" style="${style}" />`).join("")}`;
+  // 윤곽선: 모든 조각을 굵은 선으로 먼저 그리고 그 위에 채우면 겹친 안쪽 선은 가려지고 바깥 윤곽만 남는다
+  return (line > 0 ? `<g stroke-width="${r2(line * 2)}" stroke-linejoin="round">${shapes(`fill:${pal.line};stroke:${pal.line}`)}</g>` : "") + shapes(`fill:${pal.fill}`);
 }
 
 export function renderEyesMarkup(frame: BotFrame, pal: Palette): string {
@@ -591,17 +466,6 @@ export function renderEyesMarkup(frame: BotFrame, pal: Palette): string {
     .map(
       (e) =>
         `<path d="${e.d}" transform="${e.matrix}" style="fill:${pal.eyeFill}" opacity="${r2(e.alpha)}" />`,
-    )
-    .join("");
-}
-
-export function renderDotsMarkup(frame: BotFrame, pal: Palette): string {
-  return frame.dots
-    .map(
-      (d) =>
-        `<circle cx="${d.x}" cy="${d.y}" r="${d.r}" style="fill:${
-          d.accent ? pal.glowEnd : pal.warn
-        }" opacity="${d.opacity}" />`,
     )
     .join("");
 }

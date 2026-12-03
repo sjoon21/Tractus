@@ -120,8 +120,29 @@ export function NoteDock({
     dragged.current = true;
     if (g.target !== pos) onMove(g.target);
   };
+  // 택트는 알약 앞 끝에 걸쳐 솟은 원 안에 산다(목업 "가운데에 떠오른 봇", 2026-12-03 소유자 요청: Dock 높이에 맞춰 작게 그리면 자글자글하다)
+  const tactBtn = (
+    <button
+      ref={btn}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={tactName(busy.text)}
+      onClick={() => {
+        bubble?.onClose();
+        setOpen((o) => !o);
+      }}
+      className="group grid size-15 place-items-center rounded-full border border-border bg-card p-0.5 shadow-pop outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+      // 진행 고리: 교정 진행률만큼 원 둘레를 칠한다
+      style={progress !== null ? { background: `conic-gradient(var(--primary) ${progress * 360}deg, var(--card) 0)` } : undefined}
+    >
+      <span className="grid size-full place-items-center rounded-full bg-card group-aria-expanded:bg-accent">
+        <Tact state={busy.state} size={56} animate />
+      </span>
+    </button>
+  );
   return (
-    <Dock size="md" label={t("도구 막대")} align={ALIGN[shown]} vertical={vertical}>
+    <Dock size="md" label={t("도구 막대")} align={ALIGN[shown]} vertical={vertical} lead={tactBtn}>
       <DockGroup>
         <button
           ref={grip}
@@ -156,23 +177,12 @@ export function NoteDock({
             <div aria-hidden className={cn("pointer-events-none fixed z-50 border-2 border-dashed border-tact/45", ghost.side ? "rounded-[26px]" : "rounded-full")} style={{ left: ghost.box.left, top: ghost.box.top, width: ghost.box.width, height: ghost.box.height }} />,
             document.body,
           )}
-        <button
-          ref={btn}
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-label={tactName(busy.text)}
-          onClick={() => {
-            bubble?.onClose();
-            setOpen((o) => !o);
-          }}
-          className={cn("relative flex h-10 shrink-0 items-center gap-1.5 rounded-full text-[14px] font-medium tabular-nums outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent", vertical || !busy.text ? "w-10 justify-center" : "pr-3.5 pl-[3px]")}
-        >
-          <Tact state={busy.state} size={36} animate />
-          {/* 얼굴만 둔다: 이름은 aria-label. 일하는 동안만 진행 글자를 붙인다(세로에서는 아래 막대만) */}
-          {!vertical && busy.text && <span className="whitespace-nowrap">{busy.text}</span>}
-          {progress !== null && <span aria-hidden className={cn("absolute bottom-1 h-0.5 origin-left rounded-full bg-primary transition-transform", vertical ? "right-1.5 left-1.5" : "right-3.5 left-[42px]")} style={{ transform: `scaleX(${progress})` }} />}
-        </button>
+        {/* 일하는 동안 진행 글자(이름과 진행은 택트 단추의 aria-label에 있다). 세로에서는 단추 둘레 고리만 */}
+        {!vertical && busy.text && (
+          <span aria-hidden className="whitespace-nowrap px-1.5 text-[14px] font-medium tabular-nums">
+            {busy.text}
+          </span>
+        )}
         {bubble && !open && btn.current && <TactBubble anchor={btn.current} side={vertical ? "left" : "top"} {...bubble} />}
         {open && btn.current && <TactMenu anchor={btn.current} side={vertical ? "left" : "below"} actions={actions} onAction={onAction} onOpenChat={() => openTab("ask")} onClose={() => setOpen(false)} />}
       </DockGroup>

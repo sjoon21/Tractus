@@ -28,10 +28,6 @@ describe("택트 한 번만 일어나는 사건", () => {
     expect(doneArc(Infinity, true)).toBeCloseTo(0.85); // 동작 줄이기: 웃는 눈 그대로
   });
 
-  test("done에는 방울이 없다", () => {
-    expect(at("done", 0.5).metaballs).toEqual([]);
-  });
-
   test("error는 한 번 움찔한 뒤 가만히 있다", () => {
     expect(Math.abs(at("error", 0.43).offX - at("error", 5).offX)).toBeGreaterThan(0.05 * SCALE);
     const still = (t: number) => ({ ...at("error", t), eyes: [] });
