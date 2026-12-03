@@ -14,12 +14,12 @@ export function useGlossarySuggest(notify: Notify) {
       for (const x of terms) asked.current.add(x);
       const term = terms.join(", ");
       notify({
-        text: t("사전에 추가할까요? — {term} (다음 녹음부터 더 정확하게 인식합니다)", { term }),
+        text: t("사전에 추가할까요? — {term}", { term }),
         action: {
           label: t("추가"),
           run: () =>
             void api.glossaryAdd(terms).then(
-              ({ added }) => notify({ text: added ? t("사전에 추가했습니다 — {term} (다음 녹음부터 더 정확하게 인식합니다)", { term }) : t("이미 사전에 있습니다 — {term}", { term }) }),
+              ({ added }) => notify({ text: added ? t("사전에 추가했습니다 — {term}", { term }) : t("이미 사전에 있습니다 — {term}", { term }) }),
               (e) => notify({ text: t("사전에 추가하지 못했습니다: {error}", { error: errText(e) }), error: true }),
             ),
         },

@@ -34,7 +34,7 @@ export function useSpeakerEditing({ id, data, queue, notify }: { id: string; dat
           () => api.editSpeakers(id, { op: "rename", label, name }),
         );
         if ("meeting" in r) commit(r.meeting);
-        if ("samples" in r) notify({ text: t("‘{name}’ 님의 목소리를 등록했습니다 (표본 {n}개). 다음 녹음부터 자동으로 알아봅니다", { name, n: r.samples }) });
+        if ("samples" in r) notify({ text: t("‘{name}’ 님의 목소리를 등록했습니다 (표본 {n}개)", { name, n: r.samples }) });
         else if ("renameError" in r) setEditError(t("이름을 바꾸지 못했습니다: {error} (목소리: {voiceError})", { error: errText(r.renameError), voiceError: errText(r.voiceError) }));
         else setEditError(t("이름은 ‘{name}’(으)로 바꿨지만 목소리는 등록하지 못했습니다: {error}", { name, error: errText(r.voiceError) }));
       });

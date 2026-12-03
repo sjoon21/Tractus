@@ -25,8 +25,6 @@ const readDismissed = (): Set<string> => {
   }
 };
 
-const SENT_NOTE = t("회의록·스마트 교정을 쓰면 사전 단어도 함께 AI 공급자로 보냅니다."); // words-ok: 탭 이름 `회의록`
-
 export function DictionaryView({ onBack, notify }: { onBack: () => void; notify: Notify }) {
   const [list, setList] = useState<{ terms: string[]; max: number } | null>(null);
   const [loadError, setLoadError] = useState<{ text: string; detail: string | null } | null>(null);
@@ -76,8 +74,8 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
       if (!terms.length) return;
       const { added, skipped } = await api.glossaryAdd(terms);
       const term = terms.join(", ");
-      if (added > 1) notify({ text: t("사전에 {n}개를 추가했습니다 (다음 녹음부터 더 정확하게 인식합니다)", { n: added }) });
-      else if (added) notify({ text: t("사전에 추가했습니다 — {term} (다음 녹음부터 더 정확하게 인식합니다)", { term }) });
+      if (added > 1) notify({ text: t("사전에 {n}개를 추가했습니다", { n: added }) });
+      else if (added) notify({ text: t("사전에 추가했습니다 — {term}", { term }) });
       else if (!skipped) notify({ text: t("이미 사전에 있습니다 — {term}", { term }) });
       if (skipped) notify({ text: t("{n}개는 추가하지 못했습니다 (40자가 넘거나 사전이 가득 찼습니다)", { n: skipped }), error: true });
       setDraft("");
@@ -165,15 +163,11 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
     <>
       <PageHeader title={t("사전")} onBack={onBack} />
       <PageBody>
-        <div className="flex flex-col gap-1.5">
-          <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">{t("이름·제품명·전문 용어처럼 잘못 알아듣기 쉬운 단어를 적어 두면, 다음 녹음부터 텍스트로 변환할 때 더 정확하게 알아듣습니다.")}</p>
-          <p className="m-0 text-xs text-subtle-foreground">{SENT_NOTE}</p>
-          {skipsVocab && (
-            <p role="note" className="m-0 text-xs text-foreground">
-              {t("지금 고른 변환 엔진은 사전 단어를 쓰지 않습니다.")}
-            </p>
-          )}
-        </div>
+        {skipsVocab && (
+          <p role="note" className="m-0 text-xs text-foreground">
+            {t("지금 고른 변환 엔진은 사전 단어를 쓰지 않습니다.")}
+          </p>
+        )}
 
         <div className="flex flex-col gap-2">
           <Input
@@ -186,7 +180,7 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
               e.preventDefault(); // 한 줄 입력칸은 줄바꿈을 지우므로 붙여 넣은 글을 직접 나눈다
               setPasted(splitTerms(text));
             }}
-            placeholder={t("단어를 적고 Enter")}
+            placeholder={t("이름, 제품명, 전문 용어 추가 (Enter)")}
             aria-label={t("사전에 단어 추가")}
             className="max-w-md"
             disabled={busy}
@@ -209,7 +203,7 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
         </div>
 
         {suggestions.length > 0 && (
-          <Section title={t("고쳐 쓴 낱말")} description={t("대화 내용에서 고친 낱말입니다. 사전에 넣으면 다음 녹음부터 더 정확하게 알아듣습니다.")}>
+          <Section title={t("고쳐 쓴 낱말")}>
             <ul className="m-0 flex list-none flex-wrap gap-1.5 px-4 py-3">
               {suggestions.map(({ term, count }) => (
                 <li key={term} className="flex h-7 items-center rounded-full border border-dashed border-border-strong bg-card text-[13px]">
@@ -241,10 +235,7 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
               actions={terms.length > FIND_MIN && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("사전에서 찾기")} aria-label={t("사전에서 찾기")} className="h-7 w-48" />}
             >
               {!terms.length ? (
-                <div className="px-4 py-6 text-[13px] text-muted-foreground">
-                  <p className="m-0">{t("아직 단어가 없습니다. 위 칸에 적거나, 대화 내용을 고칠 때 사전에 추가할 수 있습니다.")}</p>
-                  <p className="m-0 mt-1 text-xs text-subtle-foreground">{t("데이터 폴더를 바꿨다면 이전 폴더의 glossary.md를 확인하세요.")}</p>
-                </div>
+                <p className="m-0 px-4 py-6 text-[13px] text-muted-foreground">{t("아직 단어가 없습니다.")}</p>
               ) : !shown.length ? (
                 <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">{t("맞는 단어가 없습니다")}</p>
               ) : (

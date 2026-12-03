@@ -37,13 +37,14 @@ describe("sidebar library", () => {
     expect(html).toContain("폴더 없음");
     expect(html).toContain('aria-label="노트 순서"');
     expect(html).toContain("전체 노트");
-    expect(html).toContain("2002"); // 전체 노트 수
+    expect(html).not.toContain(">2002<"); // 걸러지지 않았을 때는 전체 노트 수를 반복하지 않는다
     expect(html).toContain('aria-pressed="false"');
     expect(html.match(/class="note-row[ "]/g)?.length).toBe(2002 + 1); // 목록 + 즐겨찾기 한 줄
     expect(ms).toBeLessThan(2000);
   });
   test("shows the filter summary and the empty message", () => {
     const html = render(createElement(NoteLibrary, { notes, activeId: null, onOpen() {} }), value({ filter: { query: "없는제목", tags: ["회의"], folder: "F1" } }));
+    expect(html).toContain("0 / 2002");
     expect(html).toContain("폴더: 업무 / 프로젝트".replace(" / 프로젝트", ""));
     expect(html).toContain("태그: 회의");
     expect(html).toContain("조건에 맞는 노트가 없습니다.");
@@ -63,7 +64,8 @@ describe("note header", () => {
   test("no folder, no tags", () => {
     const html = render(createElement(NoteOrganizer, { id: "N2" }));
     expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain("폴더 없음");
-    expect(html).toContain("태그 추가 (Enter 또는 쉼표)");
+    expect(html).toContain('aria-label="폴더 고르기 (지금은 폴더 없음)"');
+    expect(html).not.toContain(">폴더 없음<");
+    expect(html).toContain('placeholder="태그 추가"');
   });
 });

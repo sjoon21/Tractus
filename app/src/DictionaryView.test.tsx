@@ -46,7 +46,7 @@ describe("사전 화면", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await flush();
     expect(api.glossaryAdd).toHaveBeenCalledWith(["Project Atlas"]);
-    expect(notify).toHaveBeenCalledWith({ text: expect.stringContaining("사전에 추가했습니다 — Project Atlas") });
+    expect(notify).toHaveBeenCalledWith({ text: "사전에 추가했습니다 — Project Atlas" });
     expect(api.glossaryList).toHaveBeenCalledTimes(2); // 더한 뒤 다시 읽는다
   });
 
@@ -58,7 +58,7 @@ describe("사전 화면", () => {
     fireEvent.click(screen.getByText("3개 추가"));
     await flush();
     expect(api.glossaryAdd).toHaveBeenCalledWith(["a", "b", "c"]);
-    expect(notify).toHaveBeenCalledWith({ text: expect.stringContaining("사전에 2개를 추가했습니다") });
+    expect(notify).toHaveBeenCalledWith({ text: "사전에 2개를 추가했습니다" });
     expect(notify).toHaveBeenCalledWith({ text: "1개는 추가하지 못했습니다 (40자가 넘거나 사전이 가득 찼습니다)", error: true });
   });
 

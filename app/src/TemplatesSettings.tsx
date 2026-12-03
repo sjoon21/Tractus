@@ -82,9 +82,6 @@ export function TemplatesSection() {
           <h2 id="templates-title" className="m-0 text-[13px] font-semibold">
             {t("요약 템플릿")}
           </h2>
-          <p className="m-0 mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            {t("요약 방법을 정해 두고 요약 탭에서 고릅니다. 기본 유형은 복사해서 고칠 수 있습니다.")}
-          </p>
         </div>
         {list && !editing && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ id: null, draft: EMPTY })}>
@@ -239,13 +236,11 @@ function TemplateForm({ id, initial, busy, onSave, onCancel }: { id: string | nu
             <span className={ERR} role="alert">
               {tried || d.prompt.trim() ? check.prompt : null}
             </span>
-            {!(tried || d.prompt.trim()) || !check.prompt ? t("섹션 구성과 어투를 정합니다. 근거 표시와 출력 형식은 항상 앱이 정한 규칙을 따릅니다.") : null}
           </span>
           <span className={cn("shrink-0 text-xs tabular-nums text-muted-foreground", check.prompt && d.prompt.trim() && "text-destructive")}>{promptCounter(d.prompt)}</span>
         </div>
       </div>
       <div className="flex items-center justify-end gap-1.5">
-        <span className="mr-auto text-xs text-subtle-foreground">{t("⌘Enter로 저장합니다.")}</span>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
           {t("취소")}
         </Button>

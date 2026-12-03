@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Row, Section } from "@/components/ui/section";
 import { cn } from "@/components/ui/utils";
-import { OK_BADGE } from "@/components/settings/tone";
+import { OK_TEXT } from "@/components/settings/tone";
 import { api, errDetail, errText, type LlmSettings } from "./api";
 import { PROVIDERS } from "./ask";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -26,7 +26,6 @@ import {
   isLlmChoice,
   keyProblem,
   keyReady,
-  keyStatusText,
   KEY_CHANGED,
   LLM_CHOICES,
   normalizeBaseUrl,
@@ -83,7 +82,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
               <ErrorDetail detail={msg.detail} />
             </>
           ) : (
-            keyStatusText(null)
+            t("불러오는 중…")
           )}
         </div>
       </Section>
@@ -192,7 +191,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
       if (r.models.length > 0) {
         const list = chatModels(r.models);
         setModels(list);
-        return setMsg({ text: t("AI 모델 {n}개를 불러왔습니다. AI 모델 칸에서 고를 수 있습니다.", { n: list.length }), detail: null, ok: true });
+        return setMsg({ text: t("AI 모델 {n}개를 불러왔습니다.", { n: list.length }), detail: null, ok: true });
       }
       const v = errorView(r.message, r.code, t("불러온 AI 모델이 없습니다"));
       setMsg({ text: v.text, detail: v.detail });
@@ -235,9 +234,12 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
                         {PROVIDERS[p].label}
                         {p === "custom" ? " " + t("(OpenAI 호환)") : ""}
                       </span>
-                      <Badge variant={on ? "default" : "outline"} className={cn(on && OK_BADGE)}>
-                        {on ? t("등록됨") : t("미등록")}
-                      </Badge>
+                      {on && (
+                        <>
+                          <span className={cn("size-1.5 rounded-full bg-current", OK_TEXT)} aria-hidden />
+                          <span className="sr-only">{t("등록됨")}</span>
+                        </>
+                      )}
                       {on && cfg.default === p && <Badge>{t("기본")}</Badge>}
                     </button>
                   </li>
@@ -268,7 +270,6 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
           <Row
             label={t("{name} API 키", { name: label })}
             htmlFor={ids.key}
-            hint={<span role="status">{keyStatusText(saved)}</span>}
             control={
               <Input
                 id={ids.key}
@@ -276,6 +277,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
                 type="password"
                 name="llm-api-key"
                 value={key}
+                placeholder={saved ? "••••••••" : "sk-…"}
                 onChange={(e) => setKey(e.target.value)}
                 onCompositionStart={() => (composing.current = true)}
                 onCompositionEnd={() => (composing.current = false)}

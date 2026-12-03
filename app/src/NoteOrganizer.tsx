@@ -44,7 +44,7 @@ export function NoteOrganizer({ id }: { id: string }) {
           onClick={(e) => setPicking((p) => (p ? null : e.currentTarget))}
         >
           <Folder aria-hidden />
-          <span className="max-w-[14rem] truncate">{path || t("폴더 없음")}</span>
+          {path && <span className="max-w-[14rem] truncate">{path}</span>}
         </button>
         {picking && (
           <FolderPicker
@@ -116,9 +116,10 @@ function TagEditor({ id }: { id: string }) {
         <Hash className="pointer-events-none absolute left-1.5 size-3.5 text-subtle-foreground" aria-hidden />
         <input
           ref={input}
-          className={cn("h-6 rounded-md bg-transparent pr-1.5 pl-6 text-xs outline-none transition-colors placeholder:text-subtle-foreground hover:bg-accent focus:w-52 focus:bg-accent focus-visible:ring-2 focus-visible:ring-ring", tags.length ? "w-24" : "w-52")}
+          className="h-6 w-20 rounded-md bg-transparent pr-1.5 pl-6 text-xs outline-none transition-colors placeholder:text-subtle-foreground hover:bg-accent focus:w-44 focus:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           value={draft}
-          placeholder={tags.length ? t("태그 추가") : t("태그 추가 (Enter 또는 쉼표)")}
+          placeholder={t("태그 추가")}
+          title={t("태그 추가 (Enter 또는 쉼표)")}
           aria-label={t("태그 추가 (Enter 또는 쉼표로 더하고, 비어 있을 때 Backspace로 마지막 태그를 뺍니다)")}
           aria-invalid={!!error}
           aria-describedby={error ? `${list}-error` : undefined}

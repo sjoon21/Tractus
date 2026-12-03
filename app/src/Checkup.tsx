@@ -105,7 +105,6 @@ export function Checkup({ onClose }: { onClose: () => void }) {
         </h2>
         <p className={cn(DIALOG_TEXT, "text-foreground")} aria-live="polite">
           {caps.loading || checking ? t("확인하는 중…") : checkupHeadline(sections)}
-          <span className="mt-0.5 block text-xs text-muted-foreground">{t("점검 결과와 상관없이 앱은 계속 쓸 수 있습니다. 설정이나 홈 화면에서 언제든 다시 열 수 있습니다.")}</span>
         </p>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-4">
@@ -129,7 +128,7 @@ export function Checkup({ onClose }: { onClose: () => void }) {
                       <p className="m-0 text-[13px]">
                         {r.label} <span className="sr-only">{STATUS_LABEL[r.status]}</span>
                       </p>
-                      <p className="m-0 mt-0.5 text-xs leading-relaxed break-words text-muted-foreground">{r.detail}</p>
+                      {(r.status !== "ok" || r.fix) && r.detail && <p className="m-0 mt-0.5 text-xs leading-relaxed break-words text-muted-foreground">{r.detail}</p>}
                       {r.copy && (
                         <p className="m-0 mt-1.5 flex flex-wrap items-center gap-1.5">
                           <code className="min-w-0 rounded-md bg-secondary px-2 py-1 font-mono text-[11px] break-all">{r.copy}</code>
