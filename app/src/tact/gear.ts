@@ -109,22 +109,22 @@ export function sampleGear(o: { state: BotState; prevState?: BotState; blend?: n
     }
     tail.push({ x: px, y: py, r: (k === 5 ? 0.17 : 0.075) * hw, k: k === 5 ? 6 : 3 });
   }
-  // 귀덮개와 머리띠: 머리띠 길이를 줄여 양쪽 스피커를 머리 위쪽 사선(귀 밑동에 닿을락 말락)에 밀착시킨다
+  // 귀덮개와 머리띠: 머리띠 길이를 줄여 양쪽 스피커를 머리 위쪽 사선(귀 밑동에 닿을락 말락)에 아담하게 밀착시킨다
   const rollDeg = (rollRad * 180) / Math.PI;
   const cups = [-1, 1].map((side) => ({
-    x: cx + side * 0.84 * hw + 0.08 * gx * hw,
-    y: cy - 0.28 * hh + 0.1 * frontY * hh + side * Math.sin(rollRad) * 0.28 * hw,
-    rx: 0.25 * hw * (1 - side * 0.14 * gx),
-    ry: 0.41 * hh,
-    deg: side * -28 + rollDeg,
+    x: cx + side * 0.81 * hw + 0.08 * gx * hw,
+    y: cy - 0.34 * hh + 0.1 * frontY * hh + side * Math.sin(rollRad) * 0.28 * hw,
+    rx: 0.19 * hw * (1 - side * 0.14 * gx),
+    ry: 0.31 * hh,
+    deg: side * -30 + rollDeg,
   }));
   const [lc, rc] = cups as [Gear["cups"][0], Gear["cups"][0]];
-  const apexY = cy - 1.14 * hh + 0.1 * frontY * hh;
+  const apexY = cy - 1.11 * hh + 0.1 * frontY * hh;
   const rollY = Math.sin(rollRad) * 0.22 * hw;
   // 짧은 머리띠가 두 귀덮개의 기울어진 윗끝을 꺾임 없이 잇는다
-  const band = `M${n(lc.x + 0.17 * hw)} ${n(lc.y - 0.36 * hh)}C${n(cx - 0.42 * hw + 0.06 * gx * hw)} ${n(apexY - rollY)} ${n(cx + 0.42 * hw + 0.06 * gx * hw)} ${n(apexY + rollY)} ${n(rc.x - 0.17 * hw)} ${n(rc.y - 0.36 * hh)}`;
+  const band = `M${n(lc.x + 0.13 * hw)} ${n(lc.y - 0.27 * hh)}C${n(cx - 0.42 * hw + 0.06 * gx * hw)} ${n(apexY - rollY)} ${n(cx + 0.42 * hw + 0.06 * gx * hw)} ${n(apexY + rollY)} ${n(rc.x - 0.13 * hw)} ${n(rc.y - 0.27 * hh)}`;
   const glow = clamp(f("glow") * (1 - f("pulse") + f("pulse") * (0.5 + 0.5 * Math.sin(t * 3.2))), 0, 1);
-  return { ears, tail, seam: earSeam(ears, cx, y0, hh, gx, angs[1]! - angs[0]!, hw), band, bandW: 0.145 * hw, cups, glow };
+  return { ears, tail, seam: earSeam(ears, cx, y0, hh, gx, angs[1]! - angs[0]!, hw), band, bandW: 0.115 * hw, cups, glow };
 }
 
 const n = (v: number) => Math.round(v * 100) / 100;
