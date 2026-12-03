@@ -33,8 +33,8 @@ export interface Gear {
   band: string;
   /** 머리띠 두께 */
   bandW: number;
-  /** 귀덮개 두 개 */
-  cups: { x: number; y: number; rx: number; ry: number }[];
+  /** 귀덮개 두 개(머리 곡면을 따라 사선으로 기운 각도 deg 포함) */
+  cups: { x: number; y: number; rx: number; ry: number; deg: number }[];
   /** 귀덮개 불빛 0..1 */
   glow: number;
 }
@@ -109,17 +109,20 @@ export function sampleGear(o: { state: BotState; prevState?: BotState; blend?: n
     }
     tail.push({ x: px, y: py, r: (k === 5 ? 0.17 : 0.075) * hw, k: k === 5 ? 6 : 3 });
   }
-  // 귀덮개와 머리띠: 컨셉 이미지 비율에 맞춰 도톰하고 큼직한 양쪽 스피커 + 시선 2.5D 원근
+  // 귀덮개와 머리띠: 머리띠 길이를 줄여 양쪽 스피커를 머리 위쪽 사선(귀 밑동에 닿을락 말락)에 밀착시킨다
+  const rollDeg = (rollRad * 180) / Math.PI;
   const cups = [-1, 1].map((side) => ({
-    x: cx + side * 0.96 * hw + 0.08 * gx * hw,
-    y: cy + 0.08 * hh + 0.1 * frontY * hh + side * Math.sin(rollRad) * 0.32 * hw,
-    rx: 0.27 * hw * (1 - side * 0.14 * gx),
-    ry: 0.43 * hh,
+    x: cx + side * 0.84 * hw + 0.08 * gx * hw,
+    y: cy - 0.28 * hh + 0.1 * frontY * hh + side * Math.sin(rollRad) * 0.28 * hw,
+    rx: 0.25 * hw * (1 - side * 0.14 * gx),
+    ry: 0.41 * hh,
+    deg: side * -28 + rollDeg,
   }));
   const [lc, rc] = cups as [Gear["cups"][0], Gear["cups"][0]];
-  const apexY = cy - 1.32 * hh + 0.1 * frontY * hh;
-  const rollY = Math.sin(rollRad) * 0.25 * hw;
-  const band = `M${n(lc.x - 0.02 * hw)} ${n(lc.y - 0.26 * hh)}C${n(cx - 1.06 * hw + 0.06 * gx * hw)} ${n(apexY - rollY)} ${n(cx + 1.06 * hw + 0.06 * gx * hw)} ${n(apexY + rollY)} ${n(rc.x + 0.02 * hw)} ${n(rc.y - 0.26 * hh)}`;
+  const apexY = cy - 1.14 * hh + 0.1 * frontY * hh;
+  const rollY = Math.sin(rollRad) * 0.22 * hw;
+  // 짧은 머리띠가 두 귀덮개의 기울어진 윗끝을 꺾임 없이 잇는다
+  const band = `M${n(lc.x + 0.17 * hw)} ${n(lc.y - 0.36 * hh)}C${n(cx - 0.42 * hw + 0.06 * gx * hw)} ${n(apexY - rollY)} ${n(cx + 0.42 * hw + 0.06 * gx * hw)} ${n(apexY + rollY)} ${n(rc.x - 0.17 * hw)} ${n(rc.y - 0.36 * hh)}`;
   const glow = clamp(f("glow") * (1 - f("pulse") + f("pulse") * (0.5 + 0.5 * Math.sin(t * 3.2))), 0, 1);
   return { ears, tail, seam: earSeam(ears, cx, y0, hh, gx, angs[1]! - angs[0]!, hw), band, bandW: 0.145 * hw, cups, glow };
 }
@@ -133,7 +136,13 @@ const n = (v: number) => Math.round(v * 100) / 100;
 export function renderHeadsetMarkup(g: Gear, gear: string, ledFill: string, minStroke: number, detail: boolean, id: string, shade = "var(--tact-shade)"): string {
   const w = Math.max(g.bandW, minStroke);
   const line = (extra: string, width: number, style: string) => `<path d="${g.band}"${extra} ${style} stroke-width="${n(width)}" stroke-linecap="round" fill="none"/>`;
-  if (!detail) return line("", w, `style="stroke:${gear}"`) + g.cups.map((c) => `<ellipse cx="${n(c.x)}" cy="${n(c.y)}" rx="${n(c.rx)}" ry="${n(c.ry)}" style="fill:${gear}"/>`).join("");
+  if (!detail)
+    return (
+      line("", w, `style="stroke:${gear}"`) +
+      g.cups
+        .map((c) => `<ellipse cx="${n(c.x)}" cy="${n(c.y)}" rx="${n(c.rx)}" ry="${n(c.ry)}" transform="rotate(${n(c.deg)} ${n(c.x)} ${n(c.y)})" style="fill:${gear}"/>`)
+        .join("")
+    );
   const defs =
     `<defs><radialGradient id="${id}-shell" cx="0.38" cy="0.26" r="0.85"><stop offset="0" stop-color="white" stop-opacity="0.24"/><stop offset="0.45" stop-color="white" stop-opacity="0.04"/><stop offset="1" stop-color="black" stop-opacity="0.32"/></radialGradient></defs>`;
   // 머리띠: 분홍 이마 털 위 옅은 코랄 접촉 그림자 + 안쪽 쿠션 + 매트 블랙 껍데기 + 부드러운 윗면 새틴 빛
@@ -150,6 +159,7 @@ export function renderHeadsetMarkup(g: Gear, gear: string, ledFill: string, minS
       const lx = sx + side * c.rx * 0.32;
       const ly = c.y + c.ry * 0.42;
       return (
+        `<g transform="rotate(${n(c.deg)} ${n(c.x)} ${n(c.y)})">` +
         // 얼굴 쪽 두툼한 쿠션(가죽): 껍데기보다 안쪽에서 분홍 털을 감싼다
         `<ellipse cx="${n(c.x - side * c.rx * 0.38)}" cy="${n(c.y)}" rx="${n(c.rx * 0.66)}" ry="${n(c.ry * 0.94)}" style="fill:${gear}"/>` +
         `<ellipse cx="${n(c.x - side * c.rx * 0.38)}" cy="${n(c.y)}" rx="${n(c.rx * 0.66)}" ry="${n(c.ry * 0.94)}" fill="black" opacity="0.24"/>` +
@@ -161,7 +171,8 @@ export function renderHeadsetMarkup(g: Gear, gear: string, ledFill: string, minS
         (g.glow > 0.02
           ? (g.glow > 0.25 ? `<circle cx="${n(lx)}" cy="${n(ly)}" r="${n(c.rx * 0.32)}" style="fill:${ledFill}" opacity="${n(0.24 * g.glow)}"/>` : "") +
             `<circle cx="${n(lx)}" cy="${n(ly)}" r="${n(c.rx * 0.16)}" style="fill:${ledFill}" opacity="${n(0.4 + 0.6 * g.glow)}"/>`
-          : "")
+          : "") +
+        `</g>`
       );
     })
     .join("");
