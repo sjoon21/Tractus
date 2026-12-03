@@ -136,7 +136,8 @@ export function NoteDock({
       // 진행 고리: 교정 진행률만큼 원 둘레를 칠한다
       style={progress !== null ? { background: `conic-gradient(var(--primary) ${progress * 360}deg, var(--card) 0)` } : undefined}
     >
-      <span className="grid size-full place-items-center rounded-full bg-card group-aria-expanded:bg-accent">
+      {/* 택트 SVG는 매 프레임 다시 그려져 누른 요소가 떼기 전에 사라진다: WebKit(앱 창)은 그러면 click을 보내지 않으므로 그림은 포인터를 받지 않는다 */}
+      <span className="pointer-events-none grid size-full place-items-center rounded-full bg-card group-aria-expanded:bg-accent">
         <Tact state={busy.state} size={56} animate />
       </span>
     </button>
