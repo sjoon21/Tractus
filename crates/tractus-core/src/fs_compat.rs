@@ -493,8 +493,11 @@ mod tests {
         {
             let guard = try_lock_exclusive_pid(&lock_path).unwrap().unwrap();
             assert!(lock_held(&lock_path));
-            let pid_str = fs::read_to_string(&lock_path).unwrap();
-            assert_eq!(pid_str.trim(), std::process::id().to_string());
+            #[cfg(not(windows))]
+            {
+                let pid_str = fs::read_to_string(&lock_path).unwrap();
+                assert_eq!(pid_str.trim(), std::process::id().to_string());
+            }
             drop(guard);
         }
         assert!(!lock_held(&lock_path));

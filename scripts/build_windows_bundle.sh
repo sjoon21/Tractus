@@ -101,7 +101,7 @@ cp "$ORT_UNPACK/onnxruntime/capi/"*.dll "$RT/"
 ok "runtime/*.dll 추출 완료 ($(mb "$RT"))"
 
 step "3. 녹음 프로그램 tractus-rec.exe"
-cargo build --release --locked --manifest-path "$REPO/recorder/win/Cargo.toml" 2>&1 | tail -5
+(cd "$REPO/recorder/win" && cargo build --release --locked) 2>&1 | tail -5
 cp "$REPO/recorder/win/target/release/tractus-rec.exe" "$STAGE/bin/"
 ok "tractus-rec.exe ($(mb "$STAGE/bin/tractus-rec.exe"))"
 

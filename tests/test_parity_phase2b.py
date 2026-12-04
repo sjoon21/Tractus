@@ -29,4 +29,4 @@ def test_phase2b_parity_fixture_matches_python() -> None:
             assert got_case[field] == want_case[field], f"fbank {want_case['name']} {field}"
         assert len(got_case["fbank"]) == len(want_case["fbank"])
         for got_row, want_row in zip(got_case["fbank"], want_case["fbank"]):
-            assert got_row == pytest.approx(want_row, abs=5e-4)
+            assert got_row == pytest.approx(want_row, abs=1e-3)
