@@ -1596,6 +1596,228 @@ def build_phase1c_fixture() -> dict[str, Any]:
             os.environ.pop("TRACTUS_LANG", None)
 
 
+def build_phase1d_fixture() -> dict[str, Any]:
+    """Phase 1-D (ask · retrieval · mcp_server._cite) 골든 픽스처."""
+    import shutil
+    from tractus import ask as qa, mcp_server
+
+    eval_meetings = ROOT / "tests" / "fixtures" / "eval" / "meetings"
+    budget_id = "01KWZKT9M0T5YFCND21XGZFT8G"
+    search_id = "01M0C67Y40RMV2S860E7CD9PGX"
+    mobile_id = "01M1JFX480KZE86SXAN94C6Y0E"
+    okr_id = "01M2PZ6MR0KZ0R3C1T2RHWN1E4"
+    daon_id = "01M3QYXKE0WC2SE1CW214JX464"
+
+    parse_cases = []
+    for raw in [
+        '{"question": " 예산은? ", "history": []}',
+        "예산은 얼마야?\n",
+        '{"question": "예산", "history": [{"role": "user", "content": "첫 질문"}, {"role": "assistant", "content": "첫 답"}]}',
+        '{"question": ""}',
+        "   ",
+        '{"question": "q", "history": [{"role": "system", "content": "x"}]}',
+        "{oops",
+        json.dumps({"question": "가" * 2001}, ensure_ascii=False),
+    ]:
+        try:
+            q, hist = qa.parse_request(raw)
+            parse_cases.append({"input": raw, "ok": True, "question": q, "history": hist})
+        except ValueError as e:
+            parse_cases.append({"input": raw, "ok": False, "error": str(e)})
+
+    turns_10 = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"m{i}"} for i in range(10)]
+    turns_budget = [{"role": "user", "content": "가" * 7000}, {"role": "assistant", "content": "나" * 7000}]
+
+    recap_queries = [
+        ("지난주 결정사항 정리해 줘", False),
+        ("내가 해야 할 일을 모아 줘", False),
+        ("이번 달 회의 요약해 줘", False),
+        ("모든 노트의 할 일을 담당자별로", False),
+        ("지난주에 정한 것을 정리해 줘", False),
+        ("우리가 뭘 결정했지?", False),
+        ("What did we decide?", False),
+        ("list my action items", False),
+        ("summarize last week's meetings", False),
+        ("decisions across all notes", False),
+        ("GPU 서버 구매 결정은 회의마다 어떻게 바뀌었어?", False),
+        ("모바일 regression test 담당자는 누구야?", False),
+        ("9월 회의에서 정한 OKR은 뭐야?", False),
+        ("7월 회의에서 모바일 앱 출시일은 언제로 정했어?", False),
+        ("아직 정하지 못한 것은?", False),
+        ("회의 할 일정은?", False),
+        ("요약해 줘", False),
+        ("what did Minho say about the budget?", False),
+        ("결정사항은?", False),
+        ("결정사항은?", True),
+    ]
+    is_recap_cases = [{"question": q, "dated": dated, "expected": qa.is_recap(q, dated=dated)} for q, dated in recap_queries]
+
+    cite_cases = [
+        {"title": "  주간 [테스트]  회의 ", "where": "00:05:31", "expected": mcp_server._cite("  주간 [테스트]  회의 ", "00:05:31")},
+        {"title": "", "where": "1번째 줄", "expected": mcp_server._cite("", "1번째 줄")},
+        {"title": "디자인 점검", "where": "메모 2번째 줄", "expected": mcp_server._cite("디자인 점검", "메모 2번째 줄")},
+    ]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        shutil.copytree(eval_meetings, home / "meetings")
+
+        budget_dir = next((home / "meetings").glob(f"*{budget_id}"))
+        mobile_dir = next((home / "meetings").glob(f"*{mobile_id}"))
+        daon_dir = next((home / "meetings").glob(f"*{daon_id}"))
+
+        # BUDGET에 summaries/minutes.json과 메모 줄을 추가
+        (budget_dir / "summaries").mkdir()
+        (budget_dir / "summaries" / "minutes.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "kind": "minutes",
+                    "summary": [{"text": "예산 회의", "segment_ids": ["s0001"]}],
+                    "topics": [{"title": "GPU", "agreed": [{"text": "클라우드 GPU로 간다", "segment_ids": ["s0008"]}], "discussed": []}],
+                    "actions": [{"text": "backend 채용 공고 게시", "segment_ids": ["s0011"], "owner": "정하은", "team": None, "due": None}],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        budget_tr = json.loads((budget_dir / "transcript.json").read_text(encoding="utf-8"))
+        budget_tr["memo"] = [{"id": "m0001", "line": 1, "text": "메모: 예산 상한 3억 재확인"}]
+        (budget_dir / "transcript.json").write_text(json.dumps(budget_tr, ensure_ascii=False, indent=1), encoding="utf-8")
+
+        items_budget = qa.summary_items(budget_dir)
+        items_mobile = qa.summary_items(mobile_dir)
+        tr_budget_sources = qa.transcript_sources(budget_tr)
+        memo_budget_sources = qa.memo_sources(budget_tr)
+
+        idx = index.Index(home)
+        idx.sync(embed=False)
+        src_kw = qa.search_sources(idx, "edge n-gram analyzer")
+        followup_history = [
+            {"role": "user", "content": "Redis 캐시는 누가 맡았어?"},
+            {"role": "assistant", "content": "오태양 님입니다 [s0007]."},
+        ]
+        src_followup = qa.search_sources(idx, "그럼 그건 언제까지야?", history=followup_history)
+        src_dated = qa.search_sources(idx, "edge n-gram analyzer", date_from="2026-09-01")
+        src_global_scope = qa.global_sources(idx, "모든 노트의 할 일", meeting_ids={budget_id, mobile_id})
+        src_empty_scope = qa.global_sources(idx, "예산", meeting_ids=set())
+
+        # recap_sources: DAON summary 삭제, MOBILE summary에 없는 ID s0999 설정
+        (daon_dir / "summary.json").unlink()
+        mob_sum = json.loads((mobile_dir / "summary.json").read_text(encoding="utf-8"))
+        mob_sum["decisions"][0]["segment_ids"] = ["s0999"]
+        (mobile_dir / "summary.json").write_text(json.dumps(mob_sum, ensure_ascii=False), encoding="utf-8")
+        src_recap_sep = qa.recap_sources(idx, "9월 결정사항 정리해 줘", date_from="2026-09-01", date_to="2026-09-30")
+        src_recap_jul = qa.global_sources(idx, "7월에 결정한 것은?", date_from="2026-07-01", date_to="2026-07-31")
+        idx.close()
+
+        search_tr = json.loads((next((home / "meetings").glob(f"*{search_id}")) / "transcript.json").read_text(encoding="utf-8"))
+        okr_tr = json.loads((next((home / "meetings").glob(f"*{okr_id}")) / "transcript.json").read_text(encoding="utf-8"))
+        mobile_tr = json.loads((mobile_dir / "transcript.json").read_text(encoding="utf-8"))
+        daon_tr = json.loads((daon_dir / "transcript.json").read_text(encoding="utf-8"))
+
+        all_sources = (
+            qa.transcript_sources(budget_tr)
+            + qa.transcript_sources(search_tr)
+            + qa.transcript_sources(mobile_tr)
+            + qa.transcript_sources(okr_tr)
+            + qa.transcript_sources(daon_tr)
+        )
+        three_note_sources = qa.transcript_sources(budget_tr) + qa.transcript_sources(search_tr) + qa.transcript_sources(okr_tr)
+        two_note_sources = qa.transcript_sources(budget_tr) + qa.transcript_sources(search_tr)
+
+        msg_meeting = qa.build_messages(
+            "GPU 서버는?",
+            [{"role": "user", "content": "이전 질문"}, {"role": "assistant", "content": "이전 답"}],
+            tr_budget_sources,
+            "meeting",
+            today="2026-11-13",
+        )
+        msg_global_recap = qa.build_messages(
+            "7월에 결정한 것은?",
+            [],
+            src_recap_jul,
+            "global",
+            today="2026-11-13",
+        )
+
+        finalize_cases = []
+        for label, ans, src, scope in [
+            (
+                "meeting_norm_and_memo",
+                f"GPU [{budget_id}#s0008] (s0008) B [S0012 00:02:56, s0999] C [<{budget_id}#s0012>] D [m0001].",
+                tr_budget_sources,
+                "meeting",
+            ),
+            (
+                "global_ambiguity",
+                f"X [{search_id}#s0005] Y [s0013] Z [s0001] P [<meeting_id>#s0013] Q [<meeting_id>#s0007].",
+                two_note_sources,
+                "global",
+            ),
+            (
+                "global_pileup_dropped",
+                f"모두 일정이 밀렸다 [{budget_id}#s0002][{search_id}#s0002][{mobile_id}#s0002]. 보류 [{budget_id}#s0008][{okr_id}#s0009].",
+                all_sources,
+                "global",
+            ),
+            (
+                "global_three_notes_kept",
+                f"A [{budget_id}#s0002][{search_id}#s0002][{okr_id}#s0002].",
+                three_note_sources,
+                "global",
+            ),
+            (
+                "per_note_cap_3",
+                "A [s0001][s0002] [s0003][s0004][s0002]. B [s0005].",
+                tr_budget_sources,
+                "meeting",
+            ),
+        ]:
+            cleaned, cites = qa.finalize(ans, src, scope)
+            finalize_cases.append(
+                {
+                    "name": label,
+                    "answer": ans,
+                    "scope": scope,
+                    "sources": src,
+                    "expected_answer": cleaned,
+                    "expected_citations": cites,
+                }
+            )
+
+    return {
+        "parse_request": parse_cases,
+        "trim_history": {
+            "turns_10": qa.trim_history(turns_10),
+            "turns_budget": qa.trim_history(turns_budget),
+        },
+        "is_recap": is_recap_cases,
+        "cite_label": cite_cases,
+        "eval": {
+            "budget_id": budget_id,
+            "search_id": search_id,
+            "mobile_id": mobile_id,
+            "okr_id": okr_id,
+            "daon_id": daon_id,
+            "summary_items_budget": items_budget,
+            "summary_items_mobile": items_mobile,
+            "transcript_sources_budget": tr_budget_sources,
+            "memo_sources_budget": memo_budget_sources,
+            "search_sources_keyword": src_kw,
+            "search_sources_followup": src_followup,
+            "search_sources_date_from": src_dated,
+            "global_sources_scope": src_global_scope,
+            "global_sources_empty": src_empty_scope,
+            "recap_sources_sep": src_recap_sep,
+            "global_sources_jul": src_recap_jul,
+            "messages_meeting": msg_meeting,
+            "messages_global_recap": msg_global_recap,
+            "finalize": finalize_cases,
+        },
+    }
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     _write("glossary.json", build_glossary_fixture())
@@ -1606,6 +1828,7 @@ def main() -> None:
     _write("index_text.json", build_index_text_fixture())
     _write("phase1b.json", build_phase1b_fixture())
     _write("phase1c.json", build_phase1c_fixture())
+    _write("phase1d.json", build_phase1d_fixture())
 
 
 if __name__ == "__main__":
