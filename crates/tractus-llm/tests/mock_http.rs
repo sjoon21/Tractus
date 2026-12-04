@@ -5,9 +5,11 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tractus_core::summary_io::{meeting_summary_schema, parse_and_check_summary};
+use tractus_llm::embed::{resolve_upstage_embedder, EmbedWords, UpstageEmbedder, UPSTAGE_DIM, UPSTAGE_MAX_CHARS, UPSTAGE_MODEL_ID};
 use tractus_llm::workflows::polish_suggest;
 use tractus_llm::{
-    find_provider, resolve_provider, safe_hint, ChatMessage, LlmClient, LlmWords, Provider,
+    find_provider, resolve_provider, safe_hint, CancelToken, ChatMessage, LlmClient, LlmWords,
+    Provider,
 };
 
 const KEY: &str = "test-key-123";
@@ -636,4 +638,146 @@ fn polish_suggest_runs_windows_in_parallel_and_sorts_by_segment_order() {
     .unwrap();
     assert_eq!(p_loop.0.name, "custom");
     assert_eq!(p_loop.2, "");
+}
+
+#[test]
+fn upstage_embeddings_batches_reorders_retries_and_redacts_errors() {
+    let mut emb_1024 = vec![0.0_f64; UPSTAGE_DIM];
+    emb_1024[0] = 0.75;
+    emb_1024[7] = 0.25;
+
+    let make_data = |n: usize| -> Vec<Value> {
+        // 역순 index로 응답해 입력 순서 복원 검증
+        (0..n)
+            .rev()
+            .map(|i| {
+                let mut v = emb_1024.clone();
+                v[1] = i as f64;
+                json!({"object": "embedding", "index": i, "embedding": v})
+            })
+            .collect()
+    };
+
+    let srv = MockServer::start(vec![
+        ScriptReply::Json {
+            status: 503,
+            headers: vec![],
+            body: json!({"error": {"message": "secret note text leak test-key-123"}}),
+            delay: Duration::ZERO,
+        },
+        ScriptReply::Json {
+            status: 200,
+            headers: vec![],
+            body: json!({"data": make_data(100)}),
+            delay: Duration::ZERO,
+        },
+        ScriptReply::Json {
+            status: 200,
+            headers: vec![],
+            body: json!({"data": make_data(1)}),
+            delay: Duration::ZERO,
+        },
+        // 401 실패 시 본문·노트·키 비노출 검증
+        ScriptReply::Json {
+            status: 401,
+            headers: vec![],
+            body: json!({"error": {"message": "노트 비밀 문장 test-key-123"}}),
+            delay: Duration::ZERO,
+        },
+        // 잘못된 차원 응답 검증
+        ScriptReply::Json {
+            status: 200,
+            headers: vec![],
+            body: json!({"data": [{"index": 0, "embedding": [1.0, 2.0]}]}),
+            delay: Duration::ZERO,
+        },
+    ]);
+
+    let ew = EmbedWords::korean();
+    let lw = LlmWords::korean();
+    let cfg = resolve_upstage_embedder(
+        |k| match k {
+            "UPSTAGE_API_KEY" => Some(KEY.into()),
+            "UPSTAGE_BASE_URL" => Some(srv.base_url()),
+            "TRACTUS_LLM_BASE_URL" => Some("https://wrong.example.com/v1".into()),
+            _ => None,
+        },
+        &ew,
+        &lw,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(cfg.provider.base_url, srv.base_url());
+
+    let client = LlmClient::new().unwrap().with_retry_delays(5, 20);
+    let embedder = UpstageEmbedder::new(client, cfg, ew);
+    assert_eq!(embedder.model_id(), UPSTAGE_MODEL_ID);
+    assert_eq!(embedder.dim(), UPSTAGE_DIM);
+
+    let long_s = "가".repeat(5000);
+    let mut texts: Vec<String> = vec![long_s, String::new()];
+    for i in 2..101 {
+        texts.push(format!("문장 {i}"));
+    }
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let out = embedder.embed(&refs, false, None).unwrap();
+    assert_eq!(out.len(), 101);
+    assert_eq!(out[0][1], 0.0);
+    assert_eq!(out[99][1], 99.0);
+    {
+        let reqs = srv.requests.lock().unwrap();
+        assert_eq!(reqs.len(), 3);
+        let first_body = reqs[1].body.as_ref().unwrap();
+        assert_eq!(first_body["model"], "solar-embedding-2-passage");
+        assert_eq!(
+            first_body["input"][0].as_str().unwrap().chars().count(),
+            UPSTAGE_MAX_CHARS
+        );
+        assert_eq!(first_body["input"][1], " ");
+    }
+
+    let e401 = embedder.embed(&["노트 비밀 문장"], true, None).unwrap_err();
+    assert!(e401.message.contains("HTTP 401"), "{e401}");
+    assert!(!e401.message.contains("비밀"));
+    assert!(!e401.message.contains(KEY));
+
+    let e_dim = embedder.embed(&["hello"], false, None).unwrap_err();
+    assert_eq!(e_dim.code, "embed_bad_response");
+}
+
+#[test]
+fn stream_chat_cancellable_aborts_promptly_on_cancel() {
+    let srv = MockServer::start(vec![ScriptReply::SseChunks {
+        chunks: vec![
+            ("data: {\"choices\":[{\"delta\":{\"content\":\"첫 \"}}]}\n\n".into(), Duration::ZERO),
+            ("data: {\"choices\":[{\"delta\":{\"content\":\"둘\"}}]}\n\n".into(), Duration::from_secs(5)),
+        ],
+    }]);
+    let client = LlmClient::new().unwrap();
+    let custom = provider_for("custom", srv.base_url());
+    let words = LlmWords::korean();
+    let cancel = CancelToken::new();
+    let cancel_bg = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(80));
+        cancel_bg.cancel();
+    });
+    let t0 = std::time::Instant::now();
+    let mut deltas = Vec::new();
+    let err = client
+        .stream_chat_cancellable(
+            &custom,
+            "m",
+            KEY,
+            &[ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+            }],
+            |d| deltas.push(d.to_string()),
+            Some(cancel),
+            &words,
+        )
+        .unwrap_err();
+    assert_eq!(err.code, "cancelled");
+    assert!(t0.elapsed() < Duration::from_secs(2));
 }

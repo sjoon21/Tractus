@@ -9,9 +9,11 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
+use std::time::{Duration, Instant};
 #[cfg(any(test, not(unix)))]
 use std::time::UNIX_EPOCH;
-use std::time::Duration;
+
+pub mod ask_search;
 use tractus_core::index_text::{
     content_sha, fuse, make_chunks, relaxed_query, to_fts_query, to_index_text,
     validate_transcript, IndexChunk, EMBED_COMMIT_ROWS, POOL, SCHEMA_VERSION, TOKENIZER_VERSION,
@@ -155,10 +157,13 @@ fn round_n(v: f64, places: i32) -> f64 {
     (v * scale).round_ties_even() / scale
 }
 
+pub const VECTOR_RETRY_S: u64 = 60;
+
 pub struct Index {
     meetings_dir: PathBuf,
     path: PathBuf,
     db: Connection,
+    vector_off_until: Option<Instant>,
 }
 
 impl Index {
@@ -177,9 +182,22 @@ impl Index {
             meetings_dir,
             path,
             db,
+            vector_off_until: None,
         };
         idx.ensure_schema()?;
         Ok(idx)
+    }
+
+    pub fn home(&self) -> &Path {
+        self.meetings_dir.parent().unwrap_or(&self.meetings_dir)
+    }
+
+    pub fn vector_off_until(&self) -> Option<Instant> {
+        self.vector_off_until
+    }
+
+    pub fn set_vector_off_until(&mut self, until: Option<Instant>) {
+        self.vector_off_until = until;
     }
 
     pub fn path(&self) -> &Path {
@@ -310,7 +328,8 @@ impl Index {
         &self,
         embedder: &mut dyn Embedder,
         report: &mut SyncReport,
-    ) -> Result<(), IndexError> {
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool, IndexError> {
         let model_id = embedder.model_id().to_string();
         let dim = embedder.dim();
         if !self.vectors_current(Some(&model_id))? {
@@ -344,10 +363,13 @@ impl Index {
             mapped
         };
         if rows.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
 
         for part in rows.chunks(EMBED_COMMIT_ROWS) {
+            if cancelled() {
+                return Ok(true);
+            }
             let texts: Vec<&str> = part.iter().map(|r| r.1.as_str()).collect();
             let vectors = match embedder.embed(&texts, false) {
                 Ok(vs) => vs,
@@ -355,7 +377,7 @@ impl Index {
                     report
                         .errors
                         .push(format!("임베딩 실패 (키워드 색인만 함): {e}"));
-                    return Ok(());
+                    return Ok(false);
                 }
             };
             self.db.execute_batch("BEGIN IMMEDIATE")?;
@@ -392,7 +414,7 @@ impl Index {
                 }
             }
         }
-        Ok(())
+        Ok(false)
     }
 
     pub fn sync_keywords(&mut self) -> Result<SyncReport, IndexError> {
@@ -400,6 +422,15 @@ impl Index {
     }
 
     pub fn sync(&mut self, embedder: Option<&mut dyn Embedder>) -> Result<SyncReport, IndexError> {
+        self.sync_cancellable(embedder, || false).map(|(r, _)| r)
+    }
+
+    /// 파일과 색인을 맞추되, 취소 신호가 오면 현재 단위까지만 저장하고 `(report, true)`를 돌려준다.
+    pub fn sync_cancellable(
+        &mut self,
+        embedder: Option<&mut dyn Embedder>,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<(SyncReport, bool), IndexError> {
         let mut report = SyncReport::default();
 
         let mut known: HashMap<String, (String, String, String)> = HashMap::new();
@@ -437,6 +468,9 @@ impl Index {
 
         let mut seen: HashSet<String> = HashSet::new();
         for tpath in transcript_paths {
+            if cancelled() {
+                return Ok((report, true));
+            }
             let d = tpath.parent().unwrap();
             let dir_name = d
                 .file_name()
@@ -489,6 +523,9 @@ impl Index {
         }
 
         for mid in known.keys() {
+            if cancelled() {
+                return Ok((report, true));
+            }
             if !seen.contains(mid) {
                 self.db.execute_batch("BEGIN IMMEDIATE")?;
                 let res = self.delete_meeting(mid);
@@ -506,10 +543,12 @@ impl Index {
         }
 
         if let Some(emb) = embedder {
-            self.ensure_vectors(emb, &mut report)?;
+            if self.ensure_vectors(emb, &mut report, &cancelled)? {
+                return Ok((report, true));
+            }
         }
 
-        Ok(report)
+        Ok((report, false))
     }
 
     fn delete_meeting(&self, mid: &str) -> Result<(), IndexError> {
@@ -826,6 +865,43 @@ impl Index {
         })
     }
 
+    /// 질의 임베딩을 시도하고 실패 시 60초 동안 키워드 검색으로 폴백한다 (`Index._vector` 1:1).
+    pub fn search_with_embedder<'e>(
+        &mut self,
+        query: &str,
+        limit: usize,
+        filter: &SearchFilter<'_>,
+        embedder: Option<&mut (dyn Embedder + 'e)>,
+    ) -> Result<SearchResult, IndexError> {
+        let mut owned_vec: Option<Vec<f32>> = None;
+        let mut model_id_str: Option<String> = None;
+        if let Some(emb) = embedder {
+            let cooldown_active = self
+                .vector_off_until
+                .is_some_and(|until| Instant::now() < until);
+            if !cooldown_active
+                && !query.trim().is_empty()
+                && self.vectors_current(Some(emb.model_id()))?
+            {
+                match emb.embed(&[query], true) {
+                    Ok(mut vecs) if !vecs.is_empty() => {
+                        model_id_str = Some(emb.model_id().to_string());
+                        owned_vec = Some(vecs.swap_remove(0));
+                    }
+                    _ => {
+                        self.vector_off_until =
+                            Some(Instant::now() + Duration::from_secs(VECTOR_RETRY_S));
+                    }
+                }
+            }
+        }
+        let qv = match (&model_id_str, &owned_vec) {
+            (Some(mid), Some(v)) => Some((mid.as_str(), v.as_slice())),
+            _ => None,
+        };
+        self.search(query, limit, filter, qv)
+    }
+
     pub fn meeting_ids(
         &self,
         date_from: Option<&str>,
@@ -1034,6 +1110,111 @@ mod tests {
 
         let search = idx.search("쿠버네티스", 10, &SearchFilter::default(), None).unwrap();
         assert!(search.hits.is_empty());
+
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    struct FailingEmbedder;
+    impl Embedder for FailingEmbedder {
+        fn model_id(&self) -> &str {
+            "fake-embed-v1"
+        }
+        fn dim(&self) -> usize {
+            4
+        }
+        fn embed(&mut self, _texts: &[&str], _is_query: bool) -> Result<Vec<Vec<f32>>, String> {
+            Err("simulated timeout".into())
+        }
+    }
+
+    #[test]
+    fn sync_cancellable_and_search_cooldown_and_ask_helpers() {
+        let home = temp_home("cancel_cooldown");
+        let m1 = home.join("meetings").join("2026-12-04_A_01M1");
+        let m2 = home.join("meetings").join("2026-12-04_B_01M2");
+        fs::create_dir_all(&m1).unwrap();
+        fs::create_dir_all(&m2).unwrap();
+        let make_tr = |mid: &str, title: &str, text: &str| {
+            serde_json::json!({
+                "schema_version": 2,
+                "meeting_id": mid,
+                "title": title,
+                "created_at": "2026-12-04T10:00:00+09:00",
+                "audio": { "file": "audio.ogg", "duration_sec": 10.0, "source": "mic", "sha256": "x" },
+                "speakers": {},
+                "segments": [
+                    { "id": "s0001", "start": 0.0, "end": 2.0, "text": text, "speaker": null, "corrected_text": null, "words": null },
+                    { "id": "s0002", "start": 2.0, "end": 4.0, "text": "다음 단계 예산 확정", "speaker": null, "corrected_text": null, "words": null }
+                ]
+            })
+        };
+        fs::write(m1.join("transcript.json"), serde_json::to_string(&make_tr("01M1", "노트1", "쿠버네티스 배포 점검")).unwrap()).unwrap();
+        fs::write(m2.join("transcript.json"), serde_json::to_string(&make_tr("01M2", "노트2", "Redis 캐시 점검")).unwrap()).unwrap();
+
+        let mut idx = Index::open(&home).unwrap();
+        let calls = std::cell::Cell::new(0usize);
+        let (rep_cancel, interrupted) = idx
+            .sync_cancellable(None, || {
+                let c = calls.get();
+                calls.set(c + 1);
+                c >= 1
+            })
+            .unwrap();
+        assert!(interrupted);
+        assert_eq!(rep_cancel.added, 1);
+
+        let mut emb = FakeEmbedder;
+        let (rep_full, interrupted2) = idx.sync_cancellable(Some(&mut emb), || false).unwrap();
+        assert!(!interrupted2);
+        assert_eq!(rep_full.added, 1);
+        assert_eq!(rep_full.embedded, 2);
+
+        // 질의 임베딩 실패 -> 60초 쿨다운 활성화 및 키워드 폴백 성공
+        let mut fail_emb = FailingEmbedder;
+        let res = idx
+            .search_with_embedder("예산", 10, &SearchFilter::default(), Some(&mut fail_emb))
+            .unwrap();
+        assert!(!res.vector_used);
+        assert!(!res.hits.is_empty());
+        assert!(idx.vector_off_until().is_some());
+
+        // follow-up 질문 + 요약 항목(recap_sources)
+        fs::write(
+            m1.join("summary.json"),
+            serde_json::to_string(&serde_json::json!({
+                "schema_version": 2,
+                "decisions": [{"text": "배포 연기", "segment_ids": ["s0001"]}],
+                "action_items": [{"task": "예산 제출", "owner": "홍길동", "segment_ids": ["s0002"]}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hist = vec![tractus_core::ask::ChatTurn {
+            role: "user".into(),
+            content: "Redis 캐시는?".into(),
+        }];
+        let src = crate::ask_search::search_sources(
+            &mut idx,
+            None,
+            "그럼 그건 언제까지?",
+            &hist,
+            &SearchFilter::default(),
+            "참석자 {n}",
+        )
+        .unwrap();
+        assert!(src.iter().any(|s| s["meeting_id"] == "01M2"));
+
+        let recap = crate::ask_search::global_sources(
+            &mut idx,
+            None,
+            "모든 노트의 할 일을 정리해 줘",
+            &[],
+            &SearchFilter::default(),
+            None,
+            "참석자 {n}",
+        )
+        .unwrap();
+        assert!(recap.iter().any(|s| s.get("source") == Some(&Value::String("summary".into()))));
 
         let _ = fs::remove_dir_all(&home);
     }
