@@ -1,5 +1,6 @@
 //! `tractus` 네이티브 CLI 및 stdio JSON-RPC MCP 서버 엔트리포인트.
 
+mod cli_edit;
 mod cli_index;
 mod cli_models;
 mod cli_notes;
@@ -287,7 +288,7 @@ fn detect_repo_root(exe: Option<&Path>, cwd: &Path) -> Option<PathBuf> {
 
 fn print_help() {
     println!(
-        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title>\n  tractus engines [--json]\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
+        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title|meta>\n  tractus folders <list|create|rename|move|delete>\n  tractus marks <노트> save\n  tractus glossary <list|add|remove|rename>\n  tractus speakers <노트> <list|rename|set|merge|dismiss>\n  tractus render [<노트> | --all]\n  tractus segments <노트> edit\n  tractus export <노트> --format <형식> --out <경로> [옵션]\n  tractus obsidian <노트> --vault <폴더> [옵션]\n  tractus engines [--json]\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -311,6 +312,14 @@ fn main() -> ExitCode {
         "engines" => cli_transcribe::run_engines(&env, &args[1..]),
         "notes" => cli_notes::run_notes(&env, &args[1..]),
         "note" => cli_notes::run_note(&env, &args[1..]),
+        "folders" => cli_notes::run_folders(&env, &args[1..]),
+        "marks" => cli_notes::run_marks(&env, &args[1..]),
+        "glossary" => cli_edit::run_glossary(&env, &args[1..]),
+        "speakers" => cli_edit::run_speakers(&env, &args[1..]),
+        "render" => cli_edit::run_render(&env, &args[1..]),
+        "segments" => cli_edit::run_segments(&env, &args[1..]),
+        "export" => cli_edit::run_export(&env, &args[1..]),
+        "obsidian" => cli_edit::run_obsidian(&env, &args[1..]),
         "mcp" => mcp::run_stdio(env.home, env.cwd, env.models_dir),
         "index" => cli_index::run_index(&env, &args[1..]),
         "doctor" => cli_models::run_doctor(&env, &args[1..]),

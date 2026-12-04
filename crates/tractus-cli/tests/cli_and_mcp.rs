@@ -740,3 +740,361 @@ fn engines_transcribe_validation_and_recording_finish_work() {
 
     let _ = fs::remove_dir_all(&d);
 }
+
+fn run_cli_with_stdin(
+    home: &Path,
+    args: &[&str],
+    stdin_body: Option<&str>,
+) -> std::process::Output {
+    let mut cmd = Command::new(bin());
+    cmd.args(args)
+        .env("TRACTUS_HOME", home)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if stdin_body.is_some() {
+        cmd.stdin(Stdio::piped());
+    } else {
+        cmd.stdin(Stdio::null());
+    }
+    let mut child = cmd.spawn().unwrap();
+    if let Some(body) = stdin_body {
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(body.as_bytes()).unwrap();
+    }
+    child.wait_with_output().unwrap()
+}
+
+fn parse_stdout_json(out: &std::process::Output) -> Value {
+    let s = String::from_utf8_lossy(&out.stdout);
+    serde_json::from_str(s.trim()).unwrap_or_else(|e| {
+        panic!(
+            "stdout not valid JSON: {e}\nstdout: {s}\nstderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    })
+}
+
+#[test]
+fn folders_note_meta_glossary_and_marks_subcommands_work() {
+    let d = tmp("cli_step2_meta");
+    let home = setup_fake_home(&d);
+
+    let out = run_cli_with_stdin(&home, &["folders", "create", "--name", "업무"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let work_id = parse_stdout_json(&out)["folder"]["id"].as_str().unwrap().to_string();
+
+    let out = run_cli_with_stdin(
+        &home,
+        &["folders", "create", "--name", "주간", "--parent", "업무"],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let sub_id = parse_stdout_json(&out)["folder"]["id"].as_str().unwrap().to_string();
+
+    let out = run_cli_with_stdin(&home, &["folders", "list", "--json"], None);
+    assert!(out.status.success());
+    assert_eq!(parse_stdout_json(&out)["folders"].as_array().unwrap().len(), 2);
+
+    let out = run_cli_with_stdin(&home, &["folders", "rename", &sub_id, "--name", "정례"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["folder"]["name"], "정례");
+
+    let out = run_cli_with_stdin(&home, &["folders", "move", &sub_id, "--parent", "none"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(parse_stdout_json(&out)["folder"]["parent"].is_null());
+
+    // Create memo note, test note meta + notes list filtering
+    let out = run_cli_with_stdin(
+        &home,
+        &["note", "new", "--title", "정리 노트", "--body", "메모 본문"],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let created = parse_stdout_json(&out);
+    let mid = created["meeting_id"].as_str().unwrap().to_string();
+    let ndir = PathBuf::from(created["meeting_dir"].as_str().unwrap());
+
+    let meta_body = json!({"favorite": true, "tags": [" #중요 ", "주간"], "folder": work_id}).to_string();
+    let out = run_cli_with_stdin(&home, &["note", "meta", &mid], Some(&meta_body));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let meta = parse_stdout_json(&out);
+    assert_eq!(meta["favorite"], true);
+    assert_eq!(meta["tags"], json!(["중요", "주간"]));
+    assert_eq!(meta["folder"], work_id);
+
+    let out = run_cli_with_stdin(
+        &home,
+        &["notes", "list", "--json", "--favorite", "--tag", "중요", "--folder", &work_id],
+        None,
+    );
+    assert!(out.status.success());
+    assert_eq!(parse_stdout_json(&out)["notes"].as_array().unwrap().len(), 1);
+
+    let out = run_cli_with_stdin(&home, &["folders", "delete", &work_id], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["moved_notes"], 1);
+
+    // Marks save on existing marks
+    fs::write(
+        ndir.join("memos.json"),
+        serde_json::to_string_pretty(&json!([
+            {"t": 2.0, "kind": "memo", "text": "원래 메모"},
+            {"t": 5.0, "kind": "bookmark", "text": null}
+        ]))
+        .unwrap(),
+    )
+    .unwrap();
+    let marks_req = json!({"marks": [{"t": 2.0, "kind": "memo", "text": "수정 메모"}]}).to_string();
+    let out = run_cli_with_stdin(&home, &["marks", &mid, "save"], Some(&marks_req));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let saved_marks = parse_stdout_json(&out);
+    assert_eq!(saved_marks["marks"].as_array().unwrap().len(), 1);
+    assert_eq!(saved_marks["marks"][0]["text"], "수정 메모");
+
+    // Bad mark timestamp rejected with exit code 2
+    let bad_marks = json!({"marks": [{"t": 99.0, "kind": "memo", "text": "없는 시각"}]}).to_string();
+    let out = run_cli_with_stdin(&home, &["marks", &mid, "save"], Some(&bad_marks));
+    assert_eq!(out.status.code(), Some(2));
+
+    // Glossary lifecycle including `--` leading-dash terms
+    let out = run_cli_with_stdin(&home, &["glossary", "add", "--", "-dash", "Qwen3"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out), json!({"added": 2, "skipped": 0}));
+
+    let out = run_cli_with_stdin(&home, &["glossary", "list", "--json"], None);
+    assert!(out.status.success());
+    assert_eq!(
+        parse_stdout_json(&out)["terms"],
+        json!(["Qwen3", "-dash"])
+    );
+
+    let out = run_cli_with_stdin(&home, &["glossary", "rename", "Qwen3", "Qwen3ASR"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["changed"], true);
+
+    let out = run_cli_with_stdin(&home, &["glossary", "remove", "--", "-dash"], None);
+    assert!(out.status.success());
+    assert_eq!(parse_stdout_json(&out)["removed"], 1);
+
+    let out = run_cli_with_stdin(&home, &["glossary", "rename", "Qwen3ASR", ""], None);
+    assert_eq!(out.status.code(), Some(2));
+
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn speakers_segments_render_export_and_obsidian_subcommands_work() {
+    let d = tmp("cli_step2_edit");
+    let home = setup_fake_home(&d);
+    let mid = "01TEST20000000000000000000";
+    let ndir = home
+        .join("meetings")
+        .join(format!("2026-12-04_테스트_회의_{mid}"));
+    fs::create_dir_all(ndir.join("summaries")).unwrap();
+    fs::write(ndir.join("audio.ogg"), b"OggS fake audio").unwrap();
+    let tr = json!({
+        "schema_version": 2,
+        "meeting_id": mid,
+        "title": "테스트 회의",
+        "created_at": "2026-12-04T10:00:00+09:00",
+        "updated_at": "2026-12-04T10:00:00+09:00",
+        "audio": {
+            "file": "audio.ogg",
+            "duration_sec": 12.5,
+            "source": "recorded",
+            "sha256": null,
+        },
+        "asr": {
+            "model": "qwen3-asr-0.6b",
+            "track": "fast",
+            "engine": "qwen3",
+            "runtime": "mlx",
+            "language": "ko",
+            "hotwords": [],
+        },
+        "diarization": null,
+        "speakers": {
+            "S1": {"name": null, "suggested": {"person_id": "p1", "name": "홍길동", "score": 0.9}},
+            "S2": {"name": null},
+        },
+        "segments": [
+            {"id": "s0001", "start": 0.0, "end": 5.0, "text": "안녕 하세요", "lang": "ko", "speaker": "S1", "corrected_text": null, "words": null},
+            {"id": "s0002", "start": 5.0, "end": 12.5, "text": "반갑습니다", "lang": "ko", "speaker": "S2", "corrected_text": null, "words": null},
+        ],
+    });
+    fs::write(
+        ndir.join("transcript.json"),
+        serde_json::to_string_pretty(&tr).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        ndir.join("memos.json"),
+        serde_json::to_string_pretty(&json!([{"t": 1.0, "kind": "memo", "text": "첫 메모"}]))
+            .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        ndir.join("summaries").join("brief.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema_version": 2,
+            "template": "brief",
+            "template_name": "간단 요약",
+            "meeting_id": mid,
+            "title": "테스트 회의",
+            "provider": "openai",
+            "model": "gpt-4o-mini",
+            "generated_at": "2026-12-04T10:05:00+09:00",
+            "overview": "핵심 내용 요약",
+            "sections": [],
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        ndir.join("summaries").join("brief.md"),
+        "---\nmeeting_id: 01TEST20000000000000000000\ntemplate: brief\n---\n\n# 간단 요약\n\n핵심 내용 요약\n",
+    )
+    .unwrap();
+
+    // Speakers subcommands
+    let out = run_cli_with_stdin(&home, &["speakers", mid, "list", "--json"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let spks = parse_stdout_json(&out);
+    assert_eq!(spks["speakers"].as_array().unwrap().len(), 2);
+
+    let out = run_cli_with_stdin(&home, &["speakers", mid, "dismiss", "S1"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = run_cli_with_stdin(&home, &["speakers", mid, "rename", "S1", "홍길동"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = run_cli_with_stdin(&home, &["speakers", mid, "set", "s0002", "S1"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = run_cli_with_stdin(&home, &["speakers", mid, "rename", "S1", ""], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    // Segments edit + render
+    let edit_req = json!({"edits": [{"id": "s0001", "text": "안녕하세요"}]}).to_string();
+    let out = run_cli_with_stdin(&home, &["segments", mid, "edit"], Some(&edit_req));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["changed"], 1);
+    let updated_tr: Value =
+        serde_json::from_str(&fs::read_to_string(ndir.join("transcript.json")).unwrap()).unwrap();
+    assert_eq!(updated_tr["segments"][0]["corrected_text"], "안녕하세요");
+
+    let out = run_cli_with_stdin(&home, &["render", mid], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["rendered"], 1);
+
+    let out = run_cli_with_stdin(&home, &["render", "--all"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["rendered"], 4);
+    assert!(ndir.join("transcript.md").is_file());
+    assert!(ndir.join("transcript.vtt").is_file());
+
+    // Export subcommands
+    let txt_out = d.join("out.txt");
+    let out = run_cli_with_stdin(
+        &home,
+        &["export", mid, "--format", "txt", "--out", txt_out.to_str().unwrap()],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(txt_out.is_file());
+    assert!(fs::read_to_string(&txt_out).unwrap().contains("안녕하세요"));
+
+    // Overwrite blocked without --force (exit 1), allowed with --force
+    let out = run_cli_with_stdin(
+        &home,
+        &["export", mid, "--format", "txt", "--out", txt_out.to_str().unwrap()],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    let out = run_cli_with_stdin(
+        &home,
+        &["export", mid, "--format", "txt", "--out", txt_out.to_str().unwrap(), "--force"],
+        None,
+    );
+    assert!(out.status.success());
+
+    // Selective markdown export (`--parts ""` summary-only) + docx + bundle
+    let md_out = d.join("sum_only.md");
+    let out = run_cli_with_stdin(
+        &home,
+        &[
+            "export",
+            mid,
+            "--format",
+            "md",
+            "--summary",
+            "brief",
+            "--parts",
+            "",
+            "--out",
+            md_out.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let md_txt = fs::read_to_string(&md_out).unwrap();
+    assert!(md_txt.contains("핵심 내용 요약"));
+    assert!(!md_txt.contains("안녕하세요"));
+
+    let docx_out = d.join("note.docx");
+    let out = run_cli_with_stdin(
+        &home,
+        &["export", mid, "--format", "docx", "--out", docx_out.to_str().unwrap()],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(docx_out.is_file());
+
+    let bundle_out = d.join("note.zip");
+    let out = run_cli_with_stdin(
+        &home,
+        &["export", mid, "--format", "bundle", "--out", bundle_out.to_str().unwrap()],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(bundle_out.is_file());
+
+    // Invalid --parts -> exit 2
+    let out = run_cli_with_stdin(
+        &home,
+        &[
+            "export",
+            mid,
+            "--format",
+            "md",
+            "--parts",
+            "nope",
+            "--out",
+            d.join("bad.md").to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(2));
+
+    // Obsidian subcommand
+    let vault = d.join("vault");
+    fs::create_dir_all(&vault).unwrap();
+    let out = run_cli_with_stdin(
+        &home,
+        &["obsidian", mid, "--vault", vault.to_str().unwrap(), "--summary", "brief", "--audio"],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let obs = parse_stdout_json(&out);
+    assert_eq!(obs["status"], "created");
+    assert!(Path::new(obs["path"].as_str().unwrap()).is_file());
+    assert!(obs["audio"].as_str().is_some());
+
+    // Sending again unchanged
+    let out = run_cli_with_stdin(
+        &home,
+        &["obsidian", mid, "--vault", vault.to_str().unwrap(), "--summary", "brief", "--audio"],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["status"], "unchanged");
+
+    let _ = fs::remove_dir_all(&d);
+}
