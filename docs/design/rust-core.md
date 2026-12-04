@@ -75,7 +75,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 완료 | Kaldi fbank · `CAM++` ONNX(`ort`) · 헝가리안 매칭 · `voices.json`(`0600`) · `tractus voices` CLI · 앱 `voices.rs` 100% 직결 (실모델 코사인 ≥ `0.99999994`, `feat/rust-voices-2b`) |
 | **2-C1** | `tractus-mlx`(`dlopen` `mlx-c 0.8.0`) · `Silero VAD v6` · `Qwen3-Embedding` · `CAM++` ONNX-on-MLX · macOS 앱/CLI 직결 | 완료 | macOS 상주 `tractus mcp`·`tractus index` Python 하위 프로세스 및 macOS `libonnxruntime.dylib` 의존 제거 (VAD 0표본차 · Qwen3 ≥ `0.999987` & 누수 `0B` · CAM++ MLX `1.0`, `feat/rust-mlx-2c1`) |
 | **2-C2** | `tractus-core`(`mel`·`align`·`live`) · `tractus-mlx`(`Qwen3-ASR`·`ForcedAligner`·`Whisper` + `AudioEncoder` Float32 정밀도 유지) | 완료 | `qwen3` + `whisper` 계열(`sensevoice` 제외), 실모델 `Qwen3-ASR` 문자 완전 일치 · `ForcedAligner` 7/7 단어 `0.000s` 차 · `Live` E2E 통과 & 해제 후 `0B` (`feat/rust-mlx-2c2`) |
-| **2-C3** | macOS `Nemotron-3-Diarization` · `FluidDiarizer` 래퍼 · `tractus-core::diarize` | 예정 | 화자 분리 MLX 백엔드 및 Python 호환 파이프라인 |
+| **2-C3** | `tractus-core`(`diarize`·`FluidDiarizer`·NeMo STFT) · `tractus-mlx`(`Nemotron-3-Diarization`·`NemotronSpeakerTrack`·AOSC 압축) | 완료 | `Nemotron` Offline `mean_diff=0.000173` · `Low+AOSC` `mean_diff=0.000280` · 10/10 턴 `0.00s` 일치 · `Live` `S1` · `tractus-diar` 계약 · 해제 후 `0B` (`feat/rust-mlx-2c3`) |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
 ## 6. `crates/tractus-core` 설계 원칙
@@ -205,6 +205,23 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - 워크스페이스 전체 테스트(`cargo test --locked --workspace`): 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 33 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-mlx` 단위 8 / `real_mlx` 3 ignored, `tractus-onnx` 13 / 1 ignored).
   - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
 
+## 16. 2-C3 단계 구현 (`tractus-core` `diarize`·`FluidDiarizer` & `tractus-mlx` `Nemotron-3-Diarization`, 브랜치 `feat/rust-mlx-2c3`)
+
+- **화자 분리 후처리 · 청크 분할 · `FluidDiarizer` · NeMo STFT (`crates/tractus-core`, `2625b13`)**:
+  - `mel.rs`: `build_slaney_mel_filters` 공용화 위에 `nemo_hann_window`(대칭 Hann), `nemo_slaney_fb`(Slaney 0..8kHz), `nemo_stft_power`(`preemphasis=0.97`, `pos==0`/`total_samples` 경계 및 `sample_offset` 접미 오프셋 동등성 보존, `n_fft==512` `OnceLock` FFT 캐시)를 추가했다.
+  - `live.rs`: `encode_mono_wav_i16`를 추출해 `encode_wav_48k_i16`와 `diarize::encode_wav_16k_i16`가 공유하도록 정리했다.
+  - `diarize.rs`: `Turn`, `DiarizationInfo`, `LabeledChunk`, `DiarizerBackend`, `fill_runs`, `tidy_runs`, `smooth`(11프레임 이진 중앙값 다수결 창 + `max_speakers` 재할당), `split_chunks`(화자 경계 중간점 분할 + 1초 미만 병합), `resolve_fluid_bin`, `parse_fluid_events`/`parse_fluid_turns`, `FluidDiarizer`(`TempDirGuard` WAV 자동 정리 + 타임아웃 시 kill/reap + JSON Lines 계약)를 이식했다.
+- **`Nemotron-3-Diarization` MLX · AOSC · 실시간 화자 추적 (`crates/tractus-mlx`, `ada84f2`)**:
+  - `mlx.rs`: 새 `dlsym` 심볼 없이 기존 `mlx_array_new_data(..., MlxDtype::Bool)`로 동작하는 `MlxArray::from_bool` 및 비-macOS 스텁을 추가했다.
+  - `nemotron.rs`: `NemotronConfig`(오프라인/3종 지연 프리셋 및 설정 검증), `MelPreprocessor`(체크포인트 `preprocessor.fb`/`window` 사용, 없으면 `nemo_*` 폴백), `FeatureStacking`, `NemotronAttention`(RoPE `traditional=false` + `Bool` 패딩 마스크 `sdpa_masked`), `SpeakerModules`(`subpixel_upsample` `Conv1d`), `aosc_select_indices`/`compress_spkcache_aosc`(`Sortformer._compress_spkcache_aosc` AOSC 압축 및 `learnable_sil_emb` 대치), `NemotronDiarizerMlx`, `NemotronSpeakerTrack`(`Low` 프리셋 + `SpeakerTrackBuffer`)를 구현했다.
+  - GPU 합성 테스트의 `cfg(target_os = "macos")` 격리 및 `load_safetensors_dir` CPU 스트림 지정으로 Windows 크로스 체크와 메모리 해제를 맞췄다.
+- **검증 결과**:
+  - `cargo test --locked -p tractus-mlx --test real_diarize_mlx -- --ignored --nocapture`: 4 passed, 0 failed (`Nemotron Offline` 30.44s 3,043프레임 `load=0.05s`·`run=0.79s`·`mean_diff=0.000173`·`max_diff=0.014600`·4/4 턴 `0.00s` 일치·해제 후 `0B`; `Nemotron Low+AOSC` 76.10s 7,609프레임 `mean_diff=0.000280`·`max_diff=0.039818`·10/10 턴 `0.00s` 일치·해제 후 `0B`; `Live+Nemotron E2E` `Final` `speaker=Some("S1")`·`asr_rtf=0.239`·해제 후 `0B`; `fluid_real_helper_contract_on_broken_models` 종료 코드 1 + 모델 무변경 통과).
+  - `cargo test --locked -p tractus-mlx --test real_asr_mlx -- --ignored --nocapture`: 4 passed, 0 failed (`whisper_real_if_installed` 미설치 건너뛰기, `0B` 누수).
+  - `cargo test --locked -p tractus-mlx --test real_mlx -- --ignored --nocapture`: 3 passed, 0 failed (`0B` 누수).
+  - `cargo test --locked --workspace`: 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 50 + 파리티 15 = 65, `tractus-index` 단위 3 + 파리티 1 = 4, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1 = 13, `tractus-mlx` 단위 21 / `real_asr_mlx` 4 ignored / `real_diarize_mlx` 4 ignored / `real_mlx` 3 ignored, `tractus-onnx` 12 / `real_campp` 1 ignored).
+  - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 경고 `0개` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
+
 ## 15. 2-C2 단계 구현 (`tractus-core` `mel`·`align`·`live` & `tractus-mlx` ASR·강제 정렬·`Whisper`, 브랜치 `feat/rust-mlx-2c2`)
 
 - **공용 오디오 전처리·강제 정렬·실시간 엔진 (`crates/tractus-core`, `e09dac9`)**:
@@ -224,3 +241,20 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `cargo test --locked -p tractus-mlx --test real_mlx -- --ignored --nocapture`: 3 passed, 0 failed (`Silero VAD` 최대 오차 `3.755093e-6`, `Qwen3-Embedding` `0.99998665`–`0.99999779` & 해제 후 `0B`, `CAM++` `0.99999988`–`1.00000024`).
   - `cargo test --locked --workspace`: 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 45 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-mlx` 단위 18 / `real_asr_mlx` 4 ignored / `real_mlx` 3 ignored, `tractus-onnx` 12 / `real_campp` 1 ignored).
   - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
+
+## 16. 2-C3 단계 구현 (`tractus-core` `diarize`·`FluidDiarizer` & `tractus-mlx` `Nemotron-3-Diarization`, 브랜치 `feat/rust-mlx-2c3`)
+
+- **화자 분리 후처리 · 청크 분할 · `FluidDiarizer` · NeMo STFT (`crates/tractus-core`, `2625b13`)**:
+  - `mel.rs`: `build_slaney_mel_filters` 공용화 위에 `nemo_hann_window`(대칭 Hann), `nemo_slaney_fb`(Slaney 0..8kHz), `nemo_stft_power`(`preemphasis=0.97`, `pos==0`/`total_samples` 경계 및 `sample_offset` 접미 오프셋 동등성 보존, `n_fft==512` `OnceLock` FFT 캐시)를 추가했다.
+  - `live.rs`: `encode_mono_wav_i16`를 추출해 `encode_wav_48k_i16`와 `diarize::encode_wav_16k_i16`가 공유하도록 정리했다.
+  - `diarize.rs`: `Turn`, `DiarizationInfo`, `LabeledChunk`, `DiarizerBackend`, `fill_runs`, `tidy_runs`, `smooth`(11프레임 이진 중앙값 다수결 창 + `max_speakers` 재할당), `split_chunks`(화자 경계 중간점 분할 + 1초 미만 병합), `resolve_fluid_bin`, `parse_fluid_events`/`parse_fluid_turns`, `FluidDiarizer`(`TempDirGuard` WAV 자동 정리 + 타임아웃 시 kill/reap + JSON Lines 계약)를 이식했다.
+- **`Nemotron-3-Diarization` MLX · AOSC · 실시간 화자 추적 (`crates/tractus-mlx`, `ada84f2`)**:
+  - `mlx.rs`: 새 `dlsym` 심볼 없이 기존 `mlx_array_new_data(..., MlxDtype::Bool)`로 동작하는 `MlxArray::from_bool` 및 비-macOS 스텁을 추가했다.
+  - `nemotron.rs`: `NemotronConfig`(오프라인/3종 지연 프리셋 및 설정 검증), `MelPreprocessor`(체크포인트 `preprocessor.fb`/`window` 사용, 없으면 `nemo_*` 폴백), `FeatureStacking`, `NemotronAttention`(RoPE `traditional=false` + `Bool` 패딩 마스크 `sdpa_masked`), `SpeakerModules`(`subpixel_upsample` `Conv1d`), `aosc_select_indices`/`compress_spkcache_aosc`(`Sortformer._compress_spkcache_aosc` AOSC 압축 및 `learnable_sil_emb` 대치), `NemotronDiarizerMlx`, `NemotronSpeakerTrack`(`Low` 프리셋 + `SpeakerTrackBuffer`)를 구현했다.
+  - GPU 합성 테스트의 `cfg(target_os = "macos")` 격리 및 `load_safetensors_dir` CPU 스트림 지정으로 Windows 크로스 체크와 메모리 해제를 맞췄다.
+- **검증 결과**:
+  - `cargo test --locked -p tractus-mlx --test real_diarize_mlx -- --ignored --nocapture`: 4 passed, 0 failed (`Nemotron Offline` 30.44s 3,043프레임 `load=0.05s`·`run=0.79s`·`mean_diff=0.000173`·`max_diff=0.014600`·4/4 턴 `0.00s` 일치·해제 후 `0B`; `Nemotron Low+AOSC` 76.10s 7,609프레임 `mean_diff=0.000280`·`max_diff=0.039818`·10/10 턴 `0.00s` 일치·해제 후 `0B`; `Live+Nemotron E2E` `Final` `speaker=Some("S1")`·`asr_rtf=0.239`·해제 후 `0B`; `fluid_real_helper_contract_on_broken_models` 종료 코드 1 + 모델 무변경 통과).
+  - `cargo test --locked -p tractus-mlx --test real_asr_mlx -- --ignored --nocapture`: 4 passed, 0 failed (`whisper_real_if_installed` 미설치 건너뛰기, `0B` 누수).
+  - `cargo test --locked -p tractus-mlx --test real_mlx -- --ignored --nocapture`: 3 passed, 0 failed (`0B` 누수).
+  - `cargo test --locked --workspace`: 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 50 + 파리티 15 = 65, `tractus-index` 단위 3 + 파리티 1 = 4, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1 = 13, `tractus-mlx` 단위 21 / `real_asr_mlx` 4 ignored / `real_diarize_mlx` 4 ignored / `real_mlx` 3 ignored, `tractus-onnx` 12 / `real_campp` 1 ignored).
+  - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 경고 `0개` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
