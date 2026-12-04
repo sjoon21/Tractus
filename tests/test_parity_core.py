@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tractus import asr, asr_onnx, itn, vad, vad_onnx
+from tractus import align, asr, asr_onnx, index, itn, notes, store, vad, vad_onnx
 
 DIR = Path(__file__).resolve().parent / "fixtures" / "parity"
 
@@ -63,3 +63,24 @@ def test_mel_parity_fixture_matches_python() -> None:
         assert list(got.shape) == c["shape"], c["name"]
         want = np.asarray(c["mel"], np.float32).reshape(c["shape"])
         assert np.allclose(got, want, atol=1e-5), c["name"]
+
+
+def test_store_notes_and_index_text_fixtures_match_python() -> None:
+    sn = json.loads((DIR / "store_notes.json").read_text(encoding="utf-8"))
+    for c in sn["one_lines"]:
+        assert store.one_line(c["input"]) == c["expected"]
+    for c in sn["yaml"]:
+        assert store._yaml_scalar(c["input"]) == c["expected"]
+    for c in sn["remap_words"]:
+        assert align.remap_words(c["old"], c["new_text"], c["seg_start"], c["seg_end"]) == c["expected"]
+    for c in sn["derive_lines"]:
+        got, seq = notes.derive_lines(c["body"], c["old"], c["seq"], c["prefix"])
+        assert got == c["lines"] and seq == c["next_seq"]
+
+    itx = json.loads((DIR / "index_text.json").read_text(encoding="utf-8"))
+    for c in itx["to_index_text"]:
+        assert index.to_index_text(c["input"]) == c["expected"]
+    for c in itx["queries"]:
+        assert index.to_fts_query(c["input"]) == c["strict"]
+        assert index.relaxed_query(c["input"]) == c["relaxed"]
+    assert index.make_chunks(itx["make_chunks"]["segments"], itx["make_chunks"]["speakers"]) == itx["make_chunks"]["expected"]

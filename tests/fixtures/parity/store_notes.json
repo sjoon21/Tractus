@@ -1,0 +1,1153 @@
+{
+ "one_lines": [
+  {
+   "input": "  hello \t world\n ",
+   "expected": "hello world"
+  },
+  {
+   "input": "a\u0000\u0007bc",
+   "expected": "abc"
+  },
+  {
+   "input": "　띄어  쓰기 테스트\n",
+   "expected": "띄어 쓰기 테스트"
+  }
+ ],
+ "dir_names": [
+  {
+   "date": "2026-12-04",
+   "title": "주간 회의: A/*?",
+   "id": "01JABC",
+   "expected": "2026-12-04_주간_회의_A_01JABC"
+  },
+  {
+   "date": "2026-12-04",
+   "title": "   ",
+   "id": "01JXYZ",
+   "expected": "2026-12-04_meeting_01JXYZ"
+  },
+  {
+   "date": "2026-12-04",
+   "title": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+   "id": "01JLONG",
+   "expected": "2026-12-04_가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가_01JLONG"
+  }
+ ],
+ "yaml": [
+  {
+   "input": "",
+   "expected": "\"\""
+  },
+  {
+   "input": "plain title",
+   "expected": "plain title"
+  },
+  {
+   "input": "true",
+   "expected": "\"true\""
+  },
+  {
+   "input": "False",
+   "expected": "\"False\""
+  },
+  {
+   "input": "yes",
+   "expected": "\"yes\""
+  },
+  {
+   "input": "123",
+   "expected": "\"123\""
+  },
+  {
+   "input": "2026-12-04",
+   "expected": "\"2026-12-04\""
+  },
+  {
+   "input": "0x1a",
+   "expected": "\"0x1a\""
+  },
+  {
+   "input": "- dash",
+   "expected": "\"- dash\""
+  },
+  {
+   "input": "? query",
+   "expected": "\"? query\""
+  },
+  {
+   "input": "a: b",
+   "expected": "\"a: b\""
+  },
+  {
+   "input": "  lead",
+   "expected": "\"  lead\""
+  },
+  {
+   "input": "trail ",
+   "expected": "\"trail \""
+  },
+  {
+   "input": "foo#bar",
+   "expected": "\"foo#bar\""
+  }
+ ],
+ "remap_words": [
+  {
+   "old": [
+    {
+     "text": "오늘",
+     "start": 0.0,
+     "end": 0.5
+    },
+    {
+     "text": "회의는",
+     "start": 0.5,
+     "end": 1.2
+    },
+    {
+     "text": "예산",
+     "start": 1.2,
+     "end": 2.0
+    },
+    {
+     "text": "검토",
+     "start": 2.0,
+     "end": 2.8
+    }
+   ],
+   "new_text": "오늘 미팅은 예산 및 인건비 검토",
+   "seg_start": 0.0,
+   "seg_end": 2.8,
+   "expected": [
+    {
+     "text": "오늘",
+     "start": 0.0,
+     "end": 0.5
+    },
+    {
+     "text": "미팅은",
+     "start": 0.5,
+     "end": 1.2,
+     "approx": true
+    },
+    {
+     "text": "예산",
+     "start": 1.2,
+     "end": 2.0
+    },
+    {
+     "text": "및",
+     "start": 2.0,
+     "end": 2.0,
+     "approx": true
+    },
+    {
+     "text": "인건비",
+     "start": 2.0,
+     "end": 2.0,
+     "approx": true
+    },
+    {
+     "text": "검토",
+     "start": 2.0,
+     "end": 2.8
+    }
+   ]
+  },
+  {
+   "old": [
+    {
+     "text": "오늘",
+     "start": 0.0,
+     "end": 0.5
+    },
+    {
+     "text": "회의는",
+     "start": 0.5,
+     "end": 1.2
+    },
+    {
+     "text": "예산",
+     "start": 1.2,
+     "end": 2.0
+    },
+    {
+     "text": "검토",
+     "start": 2.0,
+     "end": 2.8
+    }
+   ],
+   "new_text": "전체 삭제 후 새로",
+   "seg_start": 0.0,
+   "seg_end": 2.8,
+   "expected": [
+    {
+     "text": "전체",
+     "start": 0.0,
+     "end": 0.7,
+     "approx": true
+    },
+    {
+     "text": "삭제",
+     "start": 0.7,
+     "end": 1.4,
+     "approx": true
+    },
+    {
+     "text": "후",
+     "start": 1.4,
+     "end": 2.1,
+     "approx": true
+    },
+    {
+     "text": "새로",
+     "start": 2.1,
+     "end": 2.8,
+     "approx": true
+    }
+   ]
+  },
+  {
+   "old": [
+    {
+     "text": "오늘",
+     "start": 0.0,
+     "end": 0.5
+    },
+    {
+     "text": "회의는",
+     "start": 0.5,
+     "end": 1.2
+    },
+    {
+     "text": "예산",
+     "start": 1.2,
+     "end": 2.0
+    },
+    {
+     "text": "검토",
+     "start": 2.0,
+     "end": 2.8
+    }
+   ],
+   "new_text": "오늘 회의는 예산 검토",
+   "seg_start": 0.0,
+   "seg_end": 2.8,
+   "expected": [
+    {
+     "text": "오늘",
+     "start": 0.0,
+     "end": 0.5
+    },
+    {
+     "text": "회의는",
+     "start": 0.5,
+     "end": 1.2
+    },
+    {
+     "text": "예산",
+     "start": 1.2,
+     "end": 2.0
+    },
+    {
+     "text": "검토",
+     "start": 2.0,
+     "end": 2.8
+    }
+   ]
+  }
+ ],
+ "base_transcript": {
+  "schema_version": 2,
+  "meeting_id": "01TESTMEET",
+  "title": "원래 제목",
+  "created_at": "2026-12-04T10:00:00+09:00",
+  "audio": {
+   "file": "audio.ogg",
+   "duration_sec": 65.4,
+   "source": "mic",
+   "sha256": "abc"
+  },
+  "asr": {
+   "model": "qwen3-asr-1.7b-8bit"
+  },
+  "speakers": {
+   "S1": {
+    "name": null,
+    "suggested": {
+     "person_id": "p1",
+     "name": "홍길동",
+     "score": 0.88
+    },
+    "dismissed": [
+     "p0"
+    ]
+   },
+   "S2": {
+    "name": "김철수"
+   }
+  },
+  "segments": [
+   {
+    "id": "s0001",
+    "start": 0.0,
+    "end": 2.8,
+    "text": "오늘 회의는 예산 검토",
+    "lang": "ko",
+    "speaker": "S1",
+    "corrected_text": null,
+    "words": [
+     {
+      "text": "오늘",
+      "start": 0.0,
+      "end": 0.5
+     },
+     {
+      "text": "회의는",
+      "start": 0.5,
+      "end": 1.2
+     },
+     {
+      "text": "예산",
+      "start": 1.2,
+      "end": 2.0
+     },
+     {
+      "text": "검토",
+      "start": 2.0,
+      "end": 2.8
+     }
+    ]
+   },
+   {
+    "id": "s0002",
+    "start": 3.0,
+    "end": 6.0,
+    "text": "a --> b 안내",
+    "lang": "ko",
+    "speaker": "S2",
+    "corrected_text": "수정된 문장",
+    "words": null
+   }
+  ]
+ },
+ "speaker_edits": [
+  {
+   "op": "dismiss",
+   "args": [
+    "S1"
+   ],
+   "result": {
+    "schema_version": 2,
+    "meeting_id": "01TESTMEET",
+    "title": "원래 제목",
+    "created_at": "2026-12-04T10:00:00+09:00",
+    "audio": {
+     "file": "audio.ogg",
+     "duration_sec": 65.4,
+     "source": "mic",
+     "sha256": "abc"
+    },
+    "asr": {
+     "model": "qwen3-asr-1.7b-8bit"
+    },
+    "speakers": {
+     "S1": {
+      "name": null,
+      "dismissed": [
+       "p0",
+       "p1"
+      ]
+     },
+     "S2": {
+      "name": "김철수"
+     }
+    },
+    "segments": [
+     {
+      "id": "s0001",
+      "start": 0.0,
+      "end": 2.8,
+      "text": "오늘 회의는 예산 검토",
+      "lang": "ko",
+      "speaker": "S1",
+      "corrected_text": null,
+      "words": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "회의는",
+        "start": 0.5,
+        "end": 1.2
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ]
+     },
+     {
+      "id": "s0002",
+      "start": 3.0,
+      "end": 6.0,
+      "text": "a --> b 안내",
+      "lang": "ko",
+      "speaker": "S2",
+      "corrected_text": "수정된 문장",
+      "words": null
+     }
+    ],
+    "diarization": null
+   }
+  },
+  {
+   "op": "set",
+   "args": [
+    "s0002",
+    "new"
+   ],
+   "result": {
+    "schema_version": 2,
+    "meeting_id": "01TESTMEET",
+    "title": "원래 제목",
+    "created_at": "2026-12-04T10:00:00+09:00",
+    "audio": {
+     "file": "audio.ogg",
+     "duration_sec": 65.4,
+     "source": "mic",
+     "sha256": "abc"
+    },
+    "asr": {
+     "model": "qwen3-asr-1.7b-8bit"
+    },
+    "speakers": {
+     "S1": {
+      "name": null,
+      "dismissed": [
+       "p0",
+       "p1"
+      ]
+     },
+     "S3": {
+      "name": null
+     }
+    },
+    "segments": [
+     {
+      "id": "s0001",
+      "start": 0.0,
+      "end": 2.8,
+      "text": "오늘 회의는 예산 검토",
+      "lang": "ko",
+      "speaker": "S1",
+      "corrected_text": null,
+      "words": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "회의는",
+        "start": 0.5,
+        "end": 1.2
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ]
+     },
+     {
+      "id": "s0002",
+      "start": 3.0,
+      "end": 6.0,
+      "text": "a --> b 안내",
+      "lang": "ko",
+      "speaker": "S3",
+      "corrected_text": "수정된 문장",
+      "words": null
+     }
+    ],
+    "diarization": null
+   }
+  },
+  {
+   "op": "rename",
+   "args": [
+    "S3",
+    "이영희"
+   ],
+   "result": {
+    "schema_version": 2,
+    "meeting_id": "01TESTMEET",
+    "title": "원래 제목",
+    "created_at": "2026-12-04T10:00:00+09:00",
+    "audio": {
+     "file": "audio.ogg",
+     "duration_sec": 65.4,
+     "source": "mic",
+     "sha256": "abc"
+    },
+    "asr": {
+     "model": "qwen3-asr-1.7b-8bit"
+    },
+    "speakers": {
+     "S1": {
+      "name": null,
+      "dismissed": [
+       "p0",
+       "p1"
+      ]
+     },
+     "S3": {
+      "name": "이영희"
+     }
+    },
+    "segments": [
+     {
+      "id": "s0001",
+      "start": 0.0,
+      "end": 2.8,
+      "text": "오늘 회의는 예산 검토",
+      "lang": "ko",
+      "speaker": "S1",
+      "corrected_text": null,
+      "words": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "회의는",
+        "start": 0.5,
+        "end": 1.2
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ]
+     },
+     {
+      "id": "s0002",
+      "start": 3.0,
+      "end": 6.0,
+      "text": "a --> b 안내",
+      "lang": "ko",
+      "speaker": "S3",
+      "corrected_text": "수정된 문장",
+      "words": null
+     }
+    ],
+    "diarization": null
+   }
+  },
+  {
+   "op": "merge",
+   "args": [
+    "S1",
+    "S3"
+   ],
+   "result": {
+    "schema_version": 2,
+    "meeting_id": "01TESTMEET",
+    "title": "원래 제목",
+    "created_at": "2026-12-04T10:00:00+09:00",
+    "audio": {
+     "file": "audio.ogg",
+     "duration_sec": 65.4,
+     "source": "mic",
+     "sha256": "abc"
+    },
+    "asr": {
+     "model": "qwen3-asr-1.7b-8bit"
+    },
+    "speakers": {
+     "S3": {
+      "name": "이영희",
+      "dismissed": [
+       "p0",
+       "p1"
+      ]
+     }
+    },
+    "segments": [
+     {
+      "id": "s0001",
+      "start": 0.0,
+      "end": 2.8,
+      "text": "오늘 회의는 예산 검토",
+      "lang": "ko",
+      "speaker": "S3",
+      "corrected_text": null,
+      "words": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "회의는",
+        "start": 0.5,
+        "end": 1.2
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ]
+     },
+     {
+      "id": "s0002",
+      "start": 3.0,
+      "end": 6.0,
+      "text": "a --> b 안내",
+      "lang": "ko",
+      "speaker": "S3",
+      "corrected_text": "수정된 문장",
+      "words": null
+     }
+    ],
+    "diarization": null
+   }
+  }
+ ],
+ "text_edits": [
+  {
+   "transcript": {
+    "schema_version": 2,
+    "meeting_id": "01TESTMEET",
+    "title": "원래 제목",
+    "created_at": "2026-12-04T10:00:00+09:00",
+    "audio": {
+     "file": "audio.ogg",
+     "duration_sec": 65.4,
+     "source": "mic",
+     "sha256": "abc"
+    },
+    "asr": {
+     "model": "qwen3-asr-1.7b-8bit"
+    },
+    "speakers": {
+     "S1": {
+      "name": null,
+      "suggested": {
+       "person_id": "p1",
+       "name": "홍길동",
+       "score": 0.88
+      },
+      "dismissed": [
+       "p0"
+      ]
+     },
+     "S2": {
+      "name": "김철수"
+     }
+    },
+    "segments": [
+     {
+      "id": "s0001",
+      "start": 0.0,
+      "end": 2.8,
+      "text": "오늘 회의는 예산 검토",
+      "lang": "ko",
+      "speaker": "S1",
+      "corrected_text": "오늘 미팅은 예산 및 인건비 검토",
+      "words": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "미팅은",
+        "start": 0.5,
+        "end": 1.2,
+        "approx": true
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "및",
+        "start": 2.0,
+        "end": 2.0,
+        "approx": true
+       },
+       {
+        "text": "인건비",
+        "start": 2.0,
+        "end": 2.0,
+        "approx": true
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ],
+      "words_asr": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "회의는",
+        "start": 0.5,
+        "end": 1.2
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ],
+      "corrected_by": "ai"
+     },
+     {
+      "id": "s0002",
+      "start": 3.0,
+      "end": 6.0,
+      "text": "a --> b 안내",
+      "lang": "ko",
+      "speaker": "S2",
+      "corrected_text": "수정된 문장",
+      "words": null
+     }
+    ]
+   },
+   "changed": 1
+  },
+  {
+   "transcript": {
+    "schema_version": 2,
+    "meeting_id": "01TESTMEET",
+    "title": "원래 제목",
+    "created_at": "2026-12-04T10:00:00+09:00",
+    "audio": {
+     "file": "audio.ogg",
+     "duration_sec": 65.4,
+     "source": "mic",
+     "sha256": "abc"
+    },
+    "asr": {
+     "model": "qwen3-asr-1.7b-8bit"
+    },
+    "speakers": {
+     "S1": {
+      "name": null,
+      "suggested": {
+       "person_id": "p1",
+       "name": "홍길동",
+       "score": 0.88
+      },
+      "dismissed": [
+       "p0"
+      ]
+     },
+     "S2": {
+      "name": "김철수"
+     }
+    },
+    "segments": [
+     {
+      "id": "s0001",
+      "start": 0.0,
+      "end": 2.8,
+      "text": "오늘 회의는 예산 검토",
+      "lang": "ko",
+      "speaker": "S1",
+      "corrected_text": null,
+      "words": [
+       {
+        "text": "오늘",
+        "start": 0.0,
+        "end": 0.5
+       },
+       {
+        "text": "회의는",
+        "start": 0.5,
+        "end": 1.2
+       },
+       {
+        "text": "예산",
+        "start": 1.2,
+        "end": 2.0
+       },
+       {
+        "text": "검토",
+        "start": 2.0,
+        "end": 2.8
+       }
+      ]
+     },
+     {
+      "id": "s0002",
+      "start": 3.0,
+      "end": 6.0,
+      "text": "a --> b 안내",
+      "lang": "ko",
+      "speaker": "S2",
+      "corrected_text": "수정된 문장",
+      "words": null
+     }
+    ]
+   },
+   "changed": 1
+  }
+ ],
+ "derive_lines": [
+  {
+   "body": "첫 번째 메모 항목\n새로 끼운 줄\n예산 검토 긴급 진행\n",
+   "old": [
+    {
+     "id": "m0001",
+     "line": 1,
+     "text": "첫 번째 메모 항목"
+    },
+    {
+     "id": "m0002",
+     "line": 2,
+     "text": "예산 검토 진행"
+    },
+    {
+     "id": "m0003",
+     "line": 3,
+     "text": "인건비 확인 필요"
+    }
+   ],
+   "seq": 3,
+   "prefix": "m",
+   "lines": [
+    {
+     "id": "m0001",
+     "line": 1,
+     "text": "첫 번째 메모 항목"
+    },
+    {
+     "id": "m0002",
+     "line": 2,
+     "text": "새로 끼운 줄"
+    },
+    {
+     "id": "m0003",
+     "line": 3,
+     "text": "예산 검토 긴급 진행"
+    }
+   ],
+   "next_seq": 3
+  },
+  {
+   "body": "",
+   "old": [
+    {
+     "id": "m0001",
+     "line": 1,
+     "text": "첫 번째 메모 항목"
+    },
+    {
+     "id": "m0002",
+     "line": 2,
+     "text": "예산 검토 진행"
+    },
+    {
+     "id": "m0003",
+     "line": 3,
+     "text": "인건비 확인 필요"
+    }
+   ],
+   "seq": 3,
+   "prefix": "m",
+   "lines": [],
+   "next_seq": 3
+  }
+ ],
+ "apply_body": {
+  "memo_after": {
+   "schema_version": 2,
+   "kind": "memo",
+   "meeting_id": "01MEMONOTE",
+   "title": "메모 테스트",
+   "created_at": "2026-12-04T10:00:00+09:00",
+   "audio": {
+    "file": null,
+    "duration_sec": 0,
+    "source": "memo",
+    "sha256": null
+   },
+   "body": "첫 줄\n고친 둘째 줄\n셋째 줄",
+   "seg_seq": 3,
+   "speakers": {},
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "첫 줄",
+     "lang": null,
+     "speaker": null,
+     "corrected_text": null,
+     "words": null,
+     "line": 1
+    },
+    {
+     "id": "s0003",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "고친 둘째 줄",
+     "lang": null,
+     "speaker": null,
+     "corrected_text": null,
+     "words": null,
+     "line": 2
+    },
+    {
+     "id": "s0002",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "셋째 줄",
+     "lang": null,
+     "speaker": null,
+     "corrected_text": null,
+     "words": null,
+     "line": 3
+    }
+   ]
+  },
+  "memo_changed": true,
+  "rec_after": {
+   "schema_version": 2,
+   "meeting_id": "01TESTMEET",
+   "title": "원래 제목",
+   "created_at": "2026-12-04T10:00:00+09:00",
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 65.4,
+    "source": "mic",
+    "sha256": "abc"
+   },
+   "asr": {
+    "model": "qwen3-asr-1.7b-8bit"
+   },
+   "speakers": {
+    "S1": {
+     "name": null,
+     "suggested": {
+      "person_id": "p1",
+      "name": "홍길동",
+      "score": 0.88
+     },
+     "dismissed": [
+      "p0"
+     ]
+    },
+    "S2": {
+     "name": "김철수"
+    }
+   },
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 2.8,
+     "text": "오늘 회의는 예산 검토",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": [
+      {
+       "text": "오늘",
+       "start": 0.0,
+       "end": 0.5
+      },
+      {
+       "text": "회의는",
+       "start": 0.5,
+       "end": 1.2
+      },
+      {
+       "text": "예산",
+       "start": 1.2,
+       "end": 2.0
+      },
+      {
+       "text": "검토",
+       "start": 2.0,
+       "end": 2.8
+      }
+     ]
+    },
+    {
+     "id": "s0002",
+     "start": 3.0,
+     "end": 6.0,
+     "text": "a --> b 안내",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": "수정된 문장",
+     "words": null
+    }
+   ],
+   "memo": {
+    "body": "메모 한 줄\n메모 두 줄",
+    "lines": [
+     {
+      "id": "m0001",
+      "line": 1,
+      "text": "메모 한 줄"
+     },
+     {
+      "id": "m0002",
+      "line": 2,
+      "text": "메모 두 줄"
+     }
+    ],
+    "seq": 2
+   }
+  },
+  "rec_changed": true,
+  "rec_cleared": {
+   "schema_version": 2,
+   "meeting_id": "01TESTMEET",
+   "title": "원래 제목",
+   "created_at": "2026-12-04T10:00:00+09:00",
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 65.4,
+    "source": "mic",
+    "sha256": "abc"
+   },
+   "asr": {
+    "model": "qwen3-asr-1.7b-8bit"
+   },
+   "speakers": {
+    "S1": {
+     "name": null,
+     "suggested": {
+      "person_id": "p1",
+      "name": "홍길동",
+      "score": 0.88
+     },
+     "dismissed": [
+      "p0"
+     ]
+    },
+    "S2": {
+     "name": "김철수"
+    }
+   },
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 2.8,
+     "text": "오늘 회의는 예산 검토",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": [
+      {
+       "text": "오늘",
+       "start": 0.0,
+       "end": 0.5
+      },
+      {
+       "text": "회의는",
+       "start": 0.5,
+       "end": 1.2
+      },
+      {
+       "text": "예산",
+       "start": 1.2,
+       "end": 2.0
+      },
+      {
+       "text": "검토",
+       "start": 2.0,
+       "end": 2.8
+      }
+     ]
+    },
+    {
+     "id": "s0002",
+     "start": 3.0,
+     "end": 6.0,
+     "text": "a --> b 안내",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": "수정된 문장",
+     "words": null
+    }
+   ],
+   "memo_seq": 2
+  },
+  "rec_clear_changed": true
+ },
+ "save_memos": [
+  {
+   "t": 1.0,
+   "kind": "memo",
+   "text": "고친 메모"
+  },
+  {
+   "t": 4.2,
+   "kind": "bookmark",
+   "text": null
+  }
+ ],
+ "vtt": "WEBVTT\n\ns0001\n00:00:00.000 --> 00:00:02.800\n<v 참석자 1>오늘 회의는 예산 검토\n\ns0002\n00:00:03.000 --> 00:00:06.000\n<v 김철수>수정된 문장\n",
+ "md_rec": "---\nmeeting_id: 01TESTMEET\ntitle: 원래 제목\ncreated_at: 2026-12-04T10:00:00+09:00\nduration: 00:01:05\nasr_model: qwen3-asr-1.7b-8bit\nfolder: 프로젝트\n---\n\n# 원래 제목\n\n[00:00:00] **참석자 1**: 오늘 회의는 예산 검토\n[00:00:01] (메모) 고친 메모\n[00:00:03] **김철수**: 수정된 문장\n[00:00:04] (북마크)\n\n## 메모\n\n메모 한 줄\n\n메모 두 줄\n",
+ "md_memo": "---\nmeeting_id: 01MEMONOTE\ntitle: 메모 테스트\ncreated_at: 2026-12-04T10:00:00+09:00\nkind: memo\n---\n\n# 메모 테스트\n\n첫 줄\n\n고친 둘째 줄\n\n셋째 줄\n",
+ "polish": {
+  "pending": [
+   {
+    "id": "s0001",
+    "start": 0.0,
+    "before": "오늘 회의는 예산 검토",
+    "text": "오늘 미팅",
+    "kind": "word",
+    "flags": []
+   }
+  ],
+  "remaining_after_resolve": 0,
+  "file_exists_after": false
+ }
+}

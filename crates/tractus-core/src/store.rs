@@ -1,0 +1,1255 @@
+//! 노트 폴더 저장·잠금·화자/텍스트 편집·메모·VTT/Markdown 렌더링 (`src/tractus/store.py` 1:1 이식).
+//! 사용자에게 보이는 문장·기본 단어는 `StoreError`와 `DocWords`로 호출자(`i18n.rs`)에게 맡긴다.
+
+use crate::align::{remap_words, Word};
+use crate::fs_compat;
+use crate::pytext::{py_collapse_ws, py_split_ws, py_strip};
+use chrono::{Local, SecondsFormat};
+use serde::{Deserialize, Serialize};
+use serde_json::ser::{PrettyFormatter, Serializer};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use ulid::Ulid;
+
+pub const SR: usize = 16_000;
+pub const SCHEMA_VERSION: i64 = 2;
+pub const JOB_FILE: &str = ".job.json";
+pub const CHUNKS_FILE: &str = ".chunks.jsonl";
+pub const LOCK_FILE: &str = ".lock";
+pub const MEMOS_FILE: &str = "memos.json";
+pub const MEMO_TEXT_MAX: usize = 500;
+pub const RECORDED: &str = "recorded";
+pub const META_KEYS: &[&str] = &["favorite", "tags", "folder", "updated_at"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocWords {
+    pub not_converted: String,
+    pub memo: String,
+    pub bookmark: String,
+    pub speaker: String,
+}
+
+impl DocWords {
+    pub fn korean() -> Self {
+        Self {
+            not_converted: "아직 텍스트로 변환하지 않았습니다.".to_string(),
+            memo: "메모".to_string(),
+            bookmark: "북마크".to_string(),
+            speaker: "참석자 {n}".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StoreError {
+    NotFound(String),
+    Ambiguous {
+        reference: String,
+        count: usize,
+        names: Vec<String>,
+    },
+    IsMemo,
+    NotConverted,
+    SpeakerGone,
+    SegmentGone,
+    SameSpeaker,
+    SegmentEmpty,
+    SpeakerNameInvalidChars,
+    SpeakerNameReserved(String),
+    TitleEmpty,
+    TitleTooLong,
+    BodyTooLong,
+    LinesTooLong,
+    InvalidMarkShape,
+    MarkNotFound,
+    InvalidInput(String),
+    Io(String),
+    Json(String),
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound(r) => write!(f, "note not found: {r}"),
+            Self::Ambiguous {
+                reference,
+                count,
+                names,
+            } => write!(f, "ambiguous note {reference} ({count}): {}", names.join(", ")),
+            Self::IsMemo => write!(f, "memo note does not support this operation"),
+            Self::NotConverted => write!(f, "note is not transcribed yet"),
+            Self::SpeakerGone => write!(f, "speaker not found"),
+            Self::SegmentGone => write!(f, "segment not found"),
+            Self::SameSpeaker => write!(f, "cannot merge the same speaker"),
+            Self::SegmentEmpty => write!(f, "segment text cannot be empty"),
+            Self::SpeakerNameInvalidChars => write!(f, "speaker name has only forbidden characters"),
+            Self::SpeakerNameReserved(n) => write!(f, "reserved speaker name: {n}"),
+            Self::TitleEmpty => write!(f, "title is empty"),
+            Self::TitleTooLong => write!(f, "title exceeds maximum length"),
+            Self::BodyTooLong => write!(f, "body exceeds maximum length"),
+            Self::LinesTooLong => write!(f, "body exceeds maximum lines"),
+            Self::InvalidMarkShape => write!(f, "invalid mark payload shape"),
+            Self::MarkNotFound => write!(f, "mark not found"),
+            Self::InvalidInput(msg) => write!(f, "invalid input: {msg}"),
+            Self::Io(msg) => write!(f, "I/O error: {msg}"),
+            Self::Json(msg) => write!(f, "JSON error: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<io::Error> for StoreError {
+    fn from(err: io::Error) -> Self {
+        Self::Io(err.to_string())
+    }
+}
+
+impl From<serde_json::Error> for StoreError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.to_string())
+    }
+}
+
+/// Python `json.dumps(v, ensure_ascii=False, indent=1)`과 동일한 1칸 들여쓰기 직렬화.
+pub fn json_pretty_1(value: &Value) -> String {
+    let mut buf = Vec::new();
+    let fmt = PrettyFormatter::with_indent(b" ");
+    let mut ser = Serializer::with_formatter(&mut buf, fmt);
+    let _ = value.serialize(&mut ser);
+    String::from_utf8(buf).unwrap_or_default()
+}
+
+pub fn new_ulid() -> String {
+    Ulid::new().to_string()
+}
+
+pub fn meeting_dir_name(date: &str, title: &str, meeting_id: &str) -> String {
+    let replaced: String = title
+        .chars()
+        .map(|c| {
+            if c.is_whitespace()
+                || ('\u{001c}'..='\u{001f}').contains(&c)
+                || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut collapsed = String::with_capacity(replaced.len());
+    let mut prev_underscore = false;
+    for ch in replaced.chars() {
+        if ch == '_' {
+            if !prev_underscore {
+                collapsed.push('_');
+            }
+            prev_underscore = true;
+        } else {
+            collapsed.push(ch);
+            prev_underscore = false;
+        }
+    }
+    let trimmed = collapsed.trim_matches('_');
+    let safe: String = trimmed.chars().take(40).collect();
+    let safe = if safe.is_empty() { "meeting" } else { &safe };
+    format!("{date}_{safe}_{meeting_id}")
+}
+
+fn is_job_pending(dir: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(dir.join(JOB_FILE)) else {
+        return false;
+    };
+    let Ok(job) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    let Some(obj) = job.as_object() else {
+        return false;
+    };
+    let Ok(tr) = read_transcript(dir) else {
+        return false;
+    };
+    if obj.get("attach").is_some_and(|v| match v {
+        Value::Bool(b) => *b,
+        Value::Null => false,
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+    }) {
+        return is_memo(&tr);
+    }
+    let convert_truthy = obj.get("convert").is_some_and(|v| match v {
+        Value::Bool(b) => *b,
+        Value::Null => false,
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+    });
+    convert_truthy && is_recorded(&tr)
+}
+
+fn clean_stale_job(dir: &Path) {
+    if dir.join("transcript.json").is_file() && !is_job_pending(dir) {
+        let _ = fs::remove_file(dir.join(JOB_FILE));
+        let _ = fs::remove_file(dir.join(CHUNKS_FILE));
+    }
+}
+
+pub fn find_meeting_dir(meetings: &Path, reference: &str) -> Result<PathBuf, StoreError> {
+    let candidate = PathBuf::from(reference);
+    if candidate.join("transcript.json").is_file() {
+        clean_stale_job(&candidate);
+        return Ok(candidate);
+    }
+    let r = py_strip(reference);
+    let mut hits = Vec::new();
+    if !r.is_empty() {
+        if let Ok(entries) = fs::read_dir(meetings) {
+            let mut dirs: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|ent| ent.path()))
+                .collect();
+            dirs.sort();
+            for d in dirs {
+                let name_matches = d
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.contains(r));
+                if name_matches && d.join("transcript.json").is_file() {
+                    hits.push(d);
+                }
+            }
+        }
+    }
+    if hits.is_empty() {
+        return Err(StoreError::NotFound(r.to_string()));
+    }
+    if hits.len() > 1 {
+        let names = hits
+            .iter()
+            .take(5)
+            .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(String::from))
+            .collect();
+        return Err(StoreError::Ambiguous {
+            reference: r.to_string(),
+            count: hits.len(),
+            names,
+        });
+    }
+    clean_stale_job(&hits[0]);
+    Ok(hits.into_iter().next().unwrap())
+}
+
+thread_local! {
+    static HELD_LOCKS: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
+}
+
+struct ThreadLockCleanup {
+    key: PathBuf,
+    _guard: fs_compat::LockGuard,
+}
+
+impl Drop for ThreadLockCleanup {
+    fn drop(&mut self) {
+        HELD_LOCKS.with(|set| {
+            set.borrow_mut().remove(&self.key);
+        });
+    }
+}
+
+/// 같은 스레드 안에서 중첩 호출을 허용하는 노트 단위 배타 잠금 (`<dir>/.lock`).
+pub fn note_lock<F, R>(dir: &Path, f: F) -> Result<R, StoreError>
+where
+    F: FnOnce() -> Result<R, StoreError>,
+{
+    let key = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let already_held = HELD_LOCKS.with(|set| set.borrow().contains(&key));
+    if already_held {
+        return f();
+    }
+    let guard = fs_compat::lock_exclusive(&dir.join(LOCK_FILE))?;
+    HELD_LOCKS.with(|set| {
+        set.borrow_mut().insert(key.clone());
+    });
+    let _cleanup = ThreadLockCleanup { key, _guard: guard };
+    f()
+}
+
+pub fn read_transcript(dir: &Path) -> Result<Value, StoreError> {
+    let raw = fs::read_to_string(dir.join("transcript.json"))?;
+    Ok(serde_json::from_str(&raw)?)
+}
+
+pub fn folder_name_for(dir: &Path, t: &Value) -> Option<String> {
+    let fid = t.get("folder").and_then(Value::as_str)?;
+    let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let home = canon.parent()?.parent()?;
+    let raw = fs::read_to_string(home.join("folders.json")).ok()?;
+    let folders: Value = serde_json::from_str(&raw).ok()?;
+    folders
+        .as_array()?
+        .iter()
+        .find(|f| f.get("id").and_then(Value::as_str) == Some(fid))
+        .and_then(|f| f.get("name").and_then(Value::as_str))
+        .map(String::from)
+}
+
+pub fn render_files(dir: &Path, t: &Value, words: &DocWords) -> Result<(), StoreError> {
+    let memos = load_memos(dir);
+    let folder = folder_name_for(dir, t);
+    let md = render_markdown(t, &memos, folder.as_deref(), words);
+    fs_compat::write_atomic(&dir.join("transcript.md"), &md)?;
+    if !is_memo(t) && !is_recorded(t) {
+        let vtt = render_vtt(t, words);
+        fs_compat::write_atomic(&dir.join("transcript.vtt"), &vtt)?;
+    }
+    Ok(())
+}
+
+pub fn save_transcript(dir: &Path, t: &Value, words: &DocWords) -> Result<(), StoreError> {
+    render_files(dir, t, words)?;
+    fs_compat::write_atomic(&dir.join("transcript.json"), &json_pretty_1(t))?;
+    Ok(())
+}
+
+fn content_without_meta(t: &Value) -> BTreeMap<&str, &Value> {
+    let mut map = BTreeMap::new();
+    if let Some(obj) = t.as_object() {
+        for (k, v) in obj {
+            if !META_KEYS.contains(&k.as_str()) {
+                map.insert(k.as_str(), v);
+            }
+        }
+    }
+    map
+}
+
+pub fn edit_transcript<F, R>(dir: &Path, words: &DocWords, f: F) -> Result<R, StoreError>
+where
+    F: FnOnce(Value) -> Result<(Value, R), StoreError>,
+{
+    note_lock(dir, || {
+        let old = read_transcript(dir)?;
+        let (mut new, result) = f(old.clone())?;
+        if new != old {
+            let content_changed = content_without_meta(&new) != content_without_meta(&old);
+            let same_updated = new.get("updated_at") == old.get("updated_at");
+            if content_changed && same_updated {
+                if let Some(obj) = new.as_object_mut() {
+                    let ts = Local::now().to_rfc3339_opts(SecondsFormat::Secs, false);
+                    obj.insert("updated_at".to_string(), Value::String(ts));
+                }
+            }
+            save_transcript(dir, &new, words)?;
+        }
+        Ok(result)
+    })
+}
+
+fn is_c0_or_c1_ctrl(c: char) -> bool {
+    ('\u{0000}'..='\u{001f}').contains(&c) || ('\u{007f}'..='\u{009f}').contains(&c)
+}
+
+/// 공백·줄바꿈을 한 칸으로 줄이고 제어 문자(C0·C1)를 뺀다 (`store.one_line`).
+pub fn one_line(s: &str) -> String {
+    let collapsed = py_collapse_ws(s);
+    collapsed
+        .chars()
+        .filter(|&c| !is_c0_or_c1_ctrl(c))
+        .collect()
+}
+
+fn label_key(label: &str) -> (i64, &str) {
+    let mut it = label.chars();
+    it.next();
+    let tail = it.as_str();
+    if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+        (tail.parse::<i64>().unwrap_or(1 << 30), label)
+    } else {
+        (1 << 30, label)
+    }
+}
+
+fn speaker_entry(info: Option<&Value>) -> Value {
+    let obj = info.and_then(Value::as_object);
+    let mut out = serde_json::Map::new();
+    let name = obj.and_then(|m| m.get("name")).cloned().unwrap_or(Value::Null);
+    let has_name = !name.is_null();
+    out.insert("name".to_string(), name);
+    if !has_name {
+        if let Some(sug) = obj.and_then(|m| m.get("suggested")) {
+            if truthy_json(sug) {
+                out.insert("suggested".to_string(), sug.clone());
+            }
+        }
+    }
+    if let Some(dis) = obj.and_then(|m| m.get("dismissed")) {
+        if truthy_json(dis) {
+            out.insert("dismissed".to_string(), dis.clone());
+        }
+    }
+    Value::Object(out)
+}
+
+fn truthy_json(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+    }
+}
+
+fn speakers_map(old: &serde_json::Map<String, Value>, segments: &[Value]) -> Value {
+    let mut used: Vec<String> = Vec::new();
+    for s in segments {
+        if let Some(spk) = s.get("speaker").and_then(Value::as_str) {
+            if !used.iter().any(|x| x == spk) {
+                used.push(spk.to_string());
+            }
+        }
+    }
+    used.sort_by(|a, b| label_key(a).cmp(&label_key(b)));
+    let mut out = serde_json::Map::new();
+    for k in used {
+        out.insert(k.clone(), speaker_entry(old.get(&k)));
+    }
+    Value::Object(out)
+}
+
+fn is_reserved_speaker_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let rest = if let Some(r) = lower.strip_prefix('s') {
+        r
+    } else if let Some(r) = name.strip_prefix("참석자") {
+        py_strip(r)
+    } else if let Some(r) = lower.strip_prefix("speaker") {
+        py_strip(r)
+    } else {
+        return false;
+    };
+    !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
+}
+
+pub fn clean_name(raw: &str) -> Result<Option<String>, StoreError> {
+    let stripped_bad: String = raw
+        .chars()
+        .filter(|&c| !matches!(c, '[' | ']' | '<' | '>' | '*' | '_' | '`' | '\\'))
+        .collect();
+    let name = one_line(&stripped_bad);
+    if !py_strip(raw).is_empty() && name.is_empty() {
+        return Err(StoreError::SpeakerNameInvalidChars);
+    }
+    if is_reserved_speaker_name(&name) {
+        return Err(StoreError::SpeakerNameReserved(name));
+    }
+    if name.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(name))
+    }
+}
+
+pub fn speaker_name(t: &Value, label: Option<&str>) -> Option<String> {
+    let label = label.filter(|s| !s.is_empty())?;
+    let name = t
+        .get("speakers")
+        .and_then(|s| s.get(label))
+        .and_then(|info| info.get("name"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    Some(name.unwrap_or(label).to_string())
+}
+
+pub fn speaker_display(t: &Value, label: Option<&str>, auto_tpl: &str) -> Option<String> {
+    let name = speaker_name(t, label)?;
+    if let Some(lbl) = label {
+        if name == lbl {
+            if let Some(num) = name.strip_prefix('S') {
+                if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
+                    return Some(auto_tpl.replace("{n}", num));
+                }
+            }
+        }
+    }
+    Some(name)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpeakerEdit<'a> {
+    Rename { label: &'a str, name: &'a str },
+    Dismiss { label: &'a str },
+    Set { segment: &'a str, label: &'a str },
+    Merge { src: &'a str, dst: &'a str },
+}
+
+pub fn apply_speaker_edit(t: &Value, edit: SpeakerEdit<'_>) -> Result<Value, StoreError> {
+    let mut new = t.clone();
+    let Some(root) = new.as_object_mut() else {
+        return Err(StoreError::InvalidInput("transcript must be a JSON object".to_string()));
+    };
+    let mut speakers = root
+        .get("speakers")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let diarization = root.get("diarization").cloned().unwrap_or(Value::Null);
+    root.insert("schema_version".to_string(), json!(SCHEMA_VERSION));
+    root.insert("diarization".to_string(), diarization);
+
+    let known = |lbl: &str, map: &serde_json::Map<String, Value>| -> Result<String, StoreError> {
+        if !map.contains_key(lbl) {
+            return Err(StoreError::SpeakerGone);
+        }
+        Ok(lbl.to_string())
+    };
+
+    let mut segs = root
+        .get("segments")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    match edit {
+        SpeakerEdit::Rename { label, name } => {
+            let lbl = known(label, &speakers)?;
+            let cleaned = clean_name(name)?;
+            let mut next = serde_json::Map::new();
+            if let Some(dis) = speakers.get(&lbl).and_then(|v| v.get("dismissed")) {
+                if truthy_json(dis) {
+                    next.insert("dismissed".to_string(), dis.clone());
+                }
+            }
+            next.insert(
+                "name".to_string(),
+                cleaned.map(Value::String).unwrap_or(Value::Null),
+            );
+            speakers.insert(lbl, Value::Object(next));
+        }
+        SpeakerEdit::Dismiss { label } => {
+            let lbl = known(label, &speakers)?;
+            let cur = speakers
+                .get(&lbl)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let now_pid = cur
+                .get("suggested")
+                .and_then(|v| v.get("person_id"))
+                .and_then(Value::as_str)
+                .map(String::from);
+            let mut refused: Vec<Value> = cur
+                .get("dismissed")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(pid) = now_pid {
+                let pv = Value::String(pid);
+                if !refused.contains(&pv) {
+                    refused.push(pv);
+                }
+            }
+            let mut next = serde_json::Map::new();
+            next.insert(
+                "name".to_string(),
+                cur.get("name").cloned().unwrap_or(Value::Null),
+            );
+            next.insert("dismissed".to_string(), Value::Array(refused));
+            speakers.insert(lbl, Value::Object(next));
+        }
+        SpeakerEdit::Set { segment, label } => {
+            let Some(pos) = segs
+                .iter()
+                .position(|s| s.get("id").and_then(Value::as_str) == Some(segment))
+            else {
+                return Err(StoreError::SegmentGone);
+            };
+            let target_lbl = if label == "new" {
+                let mut max_n = 0i64;
+                for k in speakers.keys() {
+                    let (n, _) = label_key(k);
+                    if n < (1 << 30) {
+                        max_n = max_n.max(n);
+                    }
+                }
+                for s in &segs {
+                    if let Some(k) = s.get("speaker").and_then(Value::as_str) {
+                        let (n, _) = label_key(k);
+                        if n < (1 << 30) {
+                            max_n = max_n.max(n);
+                        }
+                    }
+                }
+                let lbl = format!("S{}", max_n + 1);
+                speakers.insert(lbl.clone(), json!({ "name": Value::Null }));
+                lbl
+            } else {
+                known(label, &speakers)?
+            };
+            if let Some(sobj) = segs[pos].as_object_mut() {
+                sobj.insert("speaker".to_string(), Value::String(target_lbl));
+            }
+        }
+        SpeakerEdit::Merge { src, dst } => {
+            let src = known(src, &speakers)?;
+            let dst = known(dst, &speakers)?;
+            if src == dst {
+                return Err(StoreError::SameSpeaker);
+            }
+            for s in &mut segs {
+                if s.get("speaker").and_then(Value::as_str) == Some(src.as_str()) {
+                    if let Some(sobj) = s.as_object_mut() {
+                        sobj.insert("speaker".to_string(), Value::String(dst.clone()));
+                    }
+                }
+            }
+            let s_src = speakers
+                .get(&src)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let s_dst = speakers
+                .get(&dst)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let mut refused: Vec<Value> = s_dst
+                .get("dismissed")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if let Some(arr) = s_src.get("dismissed").and_then(Value::as_array) {
+                for item in arr {
+                    if !refused.contains(item) {
+                        refused.push(item.clone());
+                    }
+                }
+            }
+            let dst_has_name = s_dst.get("name").is_some_and(truthy_json);
+            let src_has_name = s_src.get("name").is_some_and(truthy_json);
+            let next = if !dst_has_name && src_has_name {
+                let mut m = serde_json::Map::new();
+                m.insert("name".to_string(), s_src["name"].clone());
+                m.insert("dismissed".to_string(), Value::Array(refused));
+                m
+            } else {
+                let mut m = s_dst;
+                m.insert("dismissed".to_string(), Value::Array(refused));
+                m
+            };
+            speakers.insert(dst, Value::Object(next));
+        }
+    }
+
+    let next_speakers = speakers_map(&speakers, &segs);
+    root.insert("segments".to_string(), Value::Array(segs));
+    root.insert("speakers".to_string(), next_speakers);
+    Ok(new)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct TextEdit {
+    pub id: String,
+    pub text: String,
+    #[serde(default)]
+    pub by: Option<String>,
+}
+
+pub fn seg_text(s: &Value) -> String {
+    if let Some(corr) = s.get("corrected_text").and_then(Value::as_str) {
+        return corr.to_string();
+    }
+    s.get("text")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+pub fn apply_text_edits(t: &Value, edits: &[TextEdit]) -> Result<(Value, usize), StoreError> {
+    let mut new = t.clone();
+    let Some(root) = new.as_object_mut() else {
+        return Err(StoreError::InvalidInput("transcript must be a JSON object".to_string()));
+    };
+    let segs = root
+        .get_mut("segments")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| StoreError::InvalidInput("segments missing".to_string()))?;
+
+    let mut plan: Vec<(usize, String, bool)> = Vec::with_capacity(edits.len());
+    for e in edits {
+        let Some(idx) = segs
+            .iter()
+            .position(|s| s.get("id").and_then(Value::as_str) == Some(e.id.as_str()))
+        else {
+            return Err(StoreError::SegmentGone);
+        };
+        let cleaned = one_line(&e.text);
+        if cleaned.is_empty() {
+            return Err(StoreError::SegmentEmpty);
+        }
+        plan.push((idx, cleaned, e.by.as_deref() == Some("ai")));
+    }
+
+    let mut changed: HashSet<String> = HashSet::new();
+    for (idx, text, by_ai) in plan {
+        let seg_obj = segs[idx].as_object_mut().ok_or(StoreError::SegmentGone)?;
+        let sid = seg_obj
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let raw_text = seg_obj
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let target_corr: Option<String> = if text == one_line(&raw_text) {
+            None
+        } else {
+            Some(text)
+        };
+        let old_corr = seg_obj
+            .get("corrected_text")
+            .and_then(Value::as_str)
+            .map(String::from);
+
+        if old_corr != target_corr {
+            let cur_words_val = seg_obj.get("words").cloned();
+            if old_corr.is_none() {
+                if let Some(ref wv) = cur_words_val {
+                    if !wv.is_null() {
+                        seg_obj.insert("words_asr".to_string(), wv.clone());
+                    }
+                }
+            }
+            seg_obj.insert(
+                "corrected_text".to_string(),
+                target_corr
+                    .as_ref()
+                    .map(|s| Value::String(s.clone()))
+                    .unwrap_or(Value::Null),
+            );
+            let old_words: Option<Vec<Word>> = cur_words_val
+                .and_then(|v| (!v.is_null()).then(|| serde_json::from_value(v).ok()).flatten());
+            let seg_start = seg_obj
+                .get("start")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            let seg_end = seg_obj.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+            let display_text = target_corr.as_deref().unwrap_or(&raw_text);
+            let remapped = remap_words(old_words.as_deref(), display_text, seg_start, seg_end);
+            seg_obj.insert(
+                "words".to_string(),
+                match remapped {
+                    Some(ws) => serde_json::to_value(ws)?,
+                    None => Value::Null,
+                },
+            );
+            if target_corr.is_none() {
+                if let Some(saved_v) = seg_obj.remove("words_asr") {
+                    if let Ok(saved_ws) = serde_json::from_value::<Vec<Word>>(saved_v.clone()) {
+                        let saved_tokens: Vec<&str> =
+                            saved_ws.iter().map(|w| w.text.as_str()).collect();
+                        let display_tokens = py_split_ws(display_text);
+                        if saved_tokens == display_tokens {
+                            seg_obj.insert("words".to_string(), saved_v);
+                        }
+                    }
+                }
+            }
+            changed.insert(sid.clone());
+        }
+
+        if by_ai && target_corr.is_some() {
+            seg_obj.insert("corrected_by".to_string(), Value::String("ai".to_string()));
+        } else if changed.contains(&sid) {
+            seg_obj.remove("corrected_by");
+        }
+    }
+
+    Ok((new, changed.len()))
+}
+
+pub fn hms(sec: f64) -> String {
+    let total = (sec as i64).max(0) as u64;
+    format!(
+        "{:02}:{:02}:{:02}",
+        total / 3600,
+        (total % 3600) / 60,
+        total % 60
+    )
+}
+
+pub fn is_memo(t: &Value) -> bool {
+    t.get("kind").and_then(Value::as_str) == Some("memo")
+}
+
+pub fn is_sample(t: &Value) -> bool {
+    t.get("sample").and_then(Value::as_bool) == Some(true)
+}
+
+pub fn is_recorded(t: &Value) -> bool {
+    t.get("state").and_then(Value::as_str) == Some(RECORDED)
+}
+
+pub fn memo_lines(t: &Value) -> Vec<Value> {
+    if is_memo(t) {
+        return Vec::new();
+    }
+    let Some(lines) = t
+        .get("memo")
+        .and_then(|m| m.get("lines"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    lines
+        .iter()
+        .filter_map(|x| {
+            let obj = x.as_object()?;
+            let id = obj.get("id").and_then(Value::as_str)?;
+            let tail = id.strip_prefix('m')?;
+            if tail.is_empty() || !tail.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let line = obj.get("line").and_then(Value::as_i64)?;
+            if line < 1 {
+                return None;
+            }
+            let text = obj.get("text").and_then(Value::as_str)?;
+            if py_strip(text).is_empty() {
+                return None;
+            }
+            Some(json!({ "id": id, "line": line, "text": text }))
+        })
+        .collect()
+}
+
+pub fn memo_segments(t: &Value) -> Vec<Value> {
+    memo_lines(t)
+        .into_iter()
+        .map(|x| {
+            json!({
+                "id": x["id"],
+                "start": 0.0,
+                "end": 0.0,
+                "text": x["text"],
+                "speaker": Value::Null,
+                "line": x["line"],
+                "source": "memo",
+            })
+        })
+        .collect()
+}
+
+pub fn load_memos(dir: &Path) -> Vec<Value> {
+    let Ok(raw) = fs::read_to_string(dir.join(MEMOS_FILE)) else {
+        return Vec::new();
+    };
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Value> = items
+        .into_iter()
+        .filter(|m| m.get("t").and_then(Value::as_f64).is_some())
+        .collect();
+    out.sort_by(|a, b| {
+        let ta = a.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+        let tb = b.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+        ta.total_cmp(&tb)
+    });
+    out
+}
+
+pub fn save_memos(
+    dir: &Path,
+    marks: &Value,
+    words: &DocWords,
+) -> Result<Vec<Value>, StoreError> {
+    let Some(items) = marks.as_array() else {
+        return Err(StoreError::InvalidMarkShape);
+    };
+    note_lock(dir, || {
+        let mut left = load_memos(dir);
+        let mut out: Vec<Value> = Vec::new();
+        for m in items {
+            let Some(mobj) = m.as_object() else {
+                return Err(StoreError::InvalidMarkShape);
+            };
+            let Some(t_val) = mobj.get("t").and_then(Value::as_f64) else {
+                return Err(StoreError::InvalidMarkShape);
+            };
+            let Some(kind) = mobj.get("kind").and_then(Value::as_str) else {
+                return Err(StoreError::InvalidMarkShape);
+            };
+            if kind != "memo" && kind != "bookmark" {
+                return Err(StoreError::InvalidMarkShape);
+            }
+            let Some(pos) = left.iter().position(|o| {
+                o.get("t").and_then(Value::as_f64) == Some(t_val)
+                    && o.get("kind").and_then(Value::as_str) == Some(kind)
+            }) else {
+                return Err(StoreError::MarkNotFound);
+            };
+            let mut same = left.remove(pos);
+            if kind == "bookmark" {
+                if let Some(obj) = same.as_object_mut() {
+                    obj.insert("text".to_string(), Value::Null);
+                }
+                out.push(same);
+                continue;
+            }
+            let raw_text = match mobj.get("text") {
+                None | Some(Value::Null) => String::new(),
+                Some(Value::String(s)) => s.clone(),
+                Some(other) => other.to_string(),
+            };
+            let cleaned: String = one_line(&raw_text).chars().take(MEMO_TEXT_MAX).collect();
+            if !cleaned.is_empty() {
+                if let Some(obj) = same.as_object_mut() {
+                    obj.insert("text".to_string(), Value::String(cleaned));
+                }
+                out.push(same);
+            }
+        }
+        out.sort_by(|a, b| {
+            let ta = a.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+            let tb = b.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+            ta.total_cmp(&tb)
+        });
+        let arr_val = Value::Array(out.clone());
+        fs_compat::write_atomic(&dir.join(MEMOS_FILE), &json_pretty_1(&arr_val))?;
+        if dir.join("transcript.json").is_file() {
+            let tr = read_transcript(dir)?;
+            render_files(dir, &tr, words)?;
+        }
+        Ok(out)
+    })
+}
+
+fn vtt_time(sec: f64) -> String {
+    let ms = (sec * 1000.0).round_ties_even().max(0.0) as u64;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3_600_000,
+        (ms / 60_000) % 60,
+        (ms / 1000) % 60,
+        ms % 1000
+    )
+}
+
+pub fn render_vtt(t: &Value, words: &DocWords) -> String {
+    let segs = t
+        .get("segments")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let mut cues = Vec::new();
+    for s in segs {
+        let txt = seg_text(s);
+        if txt.is_empty() {
+            continue;
+        }
+        let id = s.get("id").and_then(Value::as_str).unwrap_or("");
+        let start = s.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+        let end = s.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+        let voice = match speaker_display(t, s.get("speaker").and_then(Value::as_str), &words.speaker)
+        {
+            Some(name) => {
+                let stripped: String = name
+                    .chars()
+                    .filter(|&c| !matches!(c, '<' | '>' | '&'))
+                    .collect();
+                format!("<v {}>", py_collapse_ws(&stripped))
+            }
+            None => String::new(),
+        };
+        let body = txt.replace("-->", "→");
+        cues.push(format!("{id}\n{} --> {}\n{voice}{body}", vtt_time(start), vtt_time(end)));
+    }
+    if cues.is_empty() {
+        "WEBVTT\n\n\n".to_string()
+    } else {
+        format!("WEBVTT\n\n{}\n", cues.join("\n\n"))
+    }
+}
+
+fn is_yaml_bool_word(s: &str) -> bool {
+    matches!(
+        s.to_ascii_lowercase().as_str(),
+        "y" | "n" | "yes" | "no" | "true" | "false" | "on" | "off" | "null" | "~" | "=" | "<<"
+    )
+}
+
+fn is_yaml_num_or_date(s: &str) -> bool {
+    // 0[xob][0-9a-f_]+
+    let lower = s.to_ascii_lowercase();
+    if let Some(rest) = lower
+        .strip_prefix("0x")
+        .or_else(|| lower.strip_prefix("0o"))
+        .or_else(|| lower.strip_prefix("0b"))
+    {
+        if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_hexdigit() || c == '_') {
+            return true;
+        }
+    }
+    // \d{4}-\d\d?-\d\d?
+    let parts: Vec<&str> = s.split('-').collect();
+    if parts.len() == 3
+        && parts[0].len() == 4
+        && parts[0].chars().all(|c| c.is_ascii_digit())
+        && (1..=2).contains(&parts[1].len())
+        && parts[1].chars().all(|c| c.is_ascii_digit())
+        && (1..=2).contains(&parts[2].len())
+        && parts[2].chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
+    // [-+]?[\d_]*\.?[\d_]*(?:e[-+]?\d+)?
+    let mut b = lower.as_str();
+    if let Some(r) = b.strip_prefix('+').or_else(|| b.strip_prefix('-')) {
+        b = r;
+    }
+    let (mantissa, exp_part) = match b.split_once('e') {
+        Some((m, e)) => (m, Some(e)),
+        None => (b, None),
+    };
+    let dot_parts: Vec<&str> = mantissa.split('.').collect();
+    if dot_parts.len() <= 2
+        && dot_parts
+            .iter()
+            .all(|p| p.chars().all(|c| c.is_ascii_digit() || c == '_'))
+    {
+        let exp_ok = match exp_part {
+            None => true,
+            Some(e) => {
+                let digits = e
+                    .strip_prefix('+')
+                    .or_else(|| e.strip_prefix('-'))
+                    .unwrap_or(e);
+                !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+            }
+        };
+        if exp_ok {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn yaml_scalar(s: &str) -> String {
+    let has_special = s.chars().any(|c| {
+        matches!(
+            c,
+            ':' | '#'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | ','
+                | '&'
+                | '*'
+                | '!'
+                | '|'
+                | '>'
+                | '\''
+                | '"'
+                | '%'
+                | '@'
+                | '`'
+        )
+    });
+    let starts_ws = s.chars().next().is_some_and(crate::pytext::is_py_space);
+    let ends_ws = s.chars().next_back().is_some_and(crate::pytext::is_py_space);
+    let starts_dash_q = s.starts_with('-') || s.starts_with('?');
+    let risky = s.is_empty()
+        || has_special
+        || starts_ws
+        || ends_ws
+        || starts_dash_q
+        || is_yaml_bool_word(s)
+        || is_yaml_num_or_date(s);
+    if risky {
+        serde_json::to_string(s).unwrap_or_else(|_| format!("\"{s}\""))
+    } else {
+        s.to_string()
+    }
+}
+
+fn meta_lines(t: &Value, folder: Option<&str>) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(arr) = t.get("tags").and_then(Value::as_array) {
+        let tags: Vec<String> = arr
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(yaml_scalar)
+            .collect();
+        if !tags.is_empty() {
+            lines.push(format!("tags: [{}]", tags.join(", ")));
+        }
+    }
+    if t.get("favorite").and_then(Value::as_bool) == Some(true) {
+        lines.push("favorite: true".to_string());
+    }
+    if let Some(f) = folder {
+        if !f.is_empty() {
+            lines.push(format!("folder: {}", yaml_scalar(f)));
+        }
+    }
+    lines
+}
+
+pub fn markdown_head(t: &Value, folder: Option<&str>, words: &DocWords) -> Vec<String> {
+    let mid = t.get("meeting_id").and_then(Value::as_str).unwrap_or("");
+    let title = t.get("title").and_then(Value::as_str).unwrap_or("");
+    let created = t.get("created_at").and_then(Value::as_str).unwrap_or("");
+
+    let mut out = vec![
+        "---".to_string(),
+        format!("meeting_id: {mid}"),
+        format!("title: {}", yaml_scalar(title)),
+        format!("created_at: {created}"),
+    ];
+    if is_memo(t) {
+        out.push("kind: memo".to_string());
+        out.extend(meta_lines(t, folder));
+        out.push("---".to_string());
+        out.push(String::new());
+        out.push(format!("# {title}"));
+        out.push(String::new());
+        return out;
+    }
+
+    let dur = t
+        .get("audio")
+        .and_then(|a| a.get("duration_sec"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    out.push(format!("duration: {}", hms(dur)));
+    if let Some(asr_model) = t
+        .get("asr")
+        .and_then(Value::as_object)
+        .and_then(|a| a.get("model"))
+        .and_then(Value::as_str)
+    {
+        out.push(format!("asr_model: {asr_model}"));
+    }
+    if is_recorded(t) {
+        out.push("state: recorded".to_string());
+    }
+    out.extend(meta_lines(t, folder));
+    out.push("---".to_string());
+    out.push(String::new());
+    out.push(format!("# {title}"));
+    out.push(String::new());
+    if is_recorded(t) {
+        out.push(words.not_converted.clone());
+        out.push(String::new());
+    }
+    out
+}
+
+pub fn mark_text(m: &Value, words: &DocWords) -> String {
+    let label = if m.get("kind").and_then(Value::as_str) == Some("bookmark") {
+        &words.bookmark
+    } else {
+        &words.memo
+    };
+    match m.get("text").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+        Some(txt) => format!("({label}) {txt}"),
+        None => format!("({label})"),
+    }
+}
+
+pub fn mark_line(m: &Value, words: &DocWords) -> String {
+    let t = m.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+    format!("[{}] {}", hms(t), mark_text(m, words))
+}
+
+pub fn markdown_body(t: &Value, memos: &[Value], words: &DocWords) -> Vec<String> {
+    let segs = t
+        .get("segments")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if is_memo(t) {
+        let mut out = Vec::new();
+        for s in segs {
+            let txt = seg_text(s);
+            if !txt.is_empty() {
+                if !out.is_empty() {
+                    out.push(String::new());
+                }
+                out.push(txt);
+            }
+        }
+        return out;
+    }
+
+    let mut rows: Vec<(f64, u8, String)> = Vec::new();
+    for s in segs {
+        let txt = seg_text(s);
+        if txt.is_empty() {
+            continue;
+        }
+        let start = s.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+        let who = match speaker_display(t, s.get("speaker").and_then(Value::as_str), &words.speaker)
+        {
+            Some(name) => format!("**{name}**: "),
+            None => String::new(),
+        };
+        rows.push((start, 0, format!("[{}] {who}{txt}", hms(start))));
+    }
+    for m in memos {
+        let ts = m.get("t").and_then(Value::as_f64).unwrap_or(0.0);
+        rows.push((ts, 1, mark_line(m, words)));
+    }
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    rows.into_iter().map(|r| r.2).collect()
+}
+
+pub fn markdown_memo(t: &Value, words: &DocWords) -> Vec<String> {
+    let lines = memo_lines(t);
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![String::new(), format!("## {}", words.memo), String::new()];
+    for (i, m) in lines.iter().enumerate() {
+        if i > 0 {
+            out.push(String::new());
+        }
+        out.push(
+            m.get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        );
+    }
+    out
+}
+
+pub fn render_markdown(
+    t: &Value,
+    memos: &[Value],
+    folder: Option<&str>,
+    words: &DocWords,
+) -> String {
+    let mut lines = markdown_head(t, folder, words);
+    if is_memo(t) {
+        lines.extend(markdown_body(t, &[], words));
+    } else {
+        lines.extend(markdown_body(t, memos, words));
+        lines.extend(markdown_memo(t, words));
+    }
+    format!("{}\n", lines.join("\n"))
+}

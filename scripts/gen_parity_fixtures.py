@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from tractus import asr, asr_onnx, itn, store, vad, vad_onnx
+from tractus import align, asr, asr_onnx, index, itn, notes, polish, store, vad, vad_onnx
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "tests" / "fixtures" / "parity"
@@ -388,6 +388,217 @@ def build_mel_fixture() -> dict[str, Any]:
     return {"cases": cases}
 
 
+def build_store_notes_fixture() -> dict[str, Any]:
+    prev_lang = os.environ.pop("TRACTUS_LANG", None)
+    try:
+        one_lines = ["  hello \t world\n ", "a\x00\x07b\x7fc", "\u3000띄어  쓰기\u00a0테스트\n"]
+        dir_names = [
+            store.meeting_dir_name("2026-12-04", "주간 회의: A/B*?", "01JABC"),
+            store.meeting_dir_name("2026-12-04", "   ", "01JXYZ"),
+            store.meeting_dir_name("2026-12-04", "가" * 50, "01JLONG"),
+        ]
+        yaml_inputs = ["", "plain title", "true", "False", "yes", "123", "2026-12-04", "0x1a", "- dash", "? query", "a: b", "  lead", "trail ", "foo#bar"]
+        yaml_cases = [{"input": s, "expected": store._yaml_scalar(s)} for s in yaml_inputs]
+
+        remap_cases = []
+        w_old = [
+            {"text": "오늘", "start": 0.0, "end": 0.5},
+            {"text": "회의는", "start": 0.5, "end": 1.2},
+            {"text": "예산", "start": 1.2, "end": 2.0},
+            {"text": "검토", "start": 2.0, "end": 2.8},
+        ]
+        for new_txt in [
+            "오늘 미팅은 예산 및 인건비 검토",
+            "전체 삭제 후 새로",
+            "오늘 회의는 예산 검토",
+        ]:
+            remap_cases.append({
+                "old": w_old,
+                "new_text": new_txt,
+                "seg_start": 0.0,
+                "seg_end": 2.8,
+                "expected": align.remap_words(w_old, new_txt, 0.0, 2.8),
+            })
+
+        base_transcript = {
+            "schema_version": 2,
+            "meeting_id": "01TESTMEET",
+            "title": "원래 제목",
+            "created_at": "2026-12-04T10:00:00+09:00",
+            "audio": {"file": "audio.ogg", "duration_sec": 65.4, "source": "mic", "sha256": "abc"},
+            "asr": {"model": "qwen3-asr-1.7b-8bit"},
+            "speakers": {
+                "S1": {"name": None, "suggested": {"person_id": "p1", "name": "홍길동", "score": 0.88}, "dismissed": ["p0"]},
+                "S2": {"name": "김철수"},
+            },
+            "segments": [
+                {"id": "s0001", "start": 0.0, "end": 2.8, "text": "오늘 회의는 예산 검토", "lang": "ko", "speaker": "S1", "corrected_text": None, "words": w_old},
+                {"id": "s0002", "start": 3.0, "end": 6.0, "text": "a --> b 안내", "lang": "ko", "speaker": "S2", "corrected_text": "수정된 문장", "words": None},
+            ],
+        }
+        spk_seq = []
+        cur = base_transcript
+        for op, args in [
+            ("dismiss", ["S1"]),
+            ("set", ["s0002", "new"]),
+            ("rename", ["S3", "이영희"]),
+            ("merge", ["S1", "S3"]),
+        ]:
+            cur = store.apply_speaker_edit(cur, op, *args)
+            spk_seq.append({"op": op, "args": args, "result": cur})
+
+        text_step1, ch1 = store.apply_text_edits(base_transcript, [
+            {"id": "s0001", "text": "오늘 미팅은 예산 및 인건비 검토", "by": "ai"},
+        ])
+        text_step2, ch2 = store.apply_text_edits(text_step1, [
+            {"id": "s0001", "text": "오늘 회의는 예산 검토"},
+        ])
+
+        old_lines = [
+            {"id": "m0001", "line": 1, "text": "첫 번째 메모 항목"},
+            {"id": "m0002", "line": 2, "text": "예산 검토 진행"},
+            {"id": "m0003", "line": 3, "text": "인건비 확인 필요"},
+        ]
+        d_lines1, seq1 = notes.derive_lines("첫 번째 메모 항목\n새로 끼운 줄\n예산 검토 긴급 진행\n", old_lines, 3, "m")
+        d_lines2, seq2 = notes.derive_lines("", old_lines, 3, "m")
+
+        memo_note = {
+            "schema_version": 2,
+            "kind": "memo",
+            "meeting_id": "01MEMONOTE",
+            "title": "메모 테스트",
+            "created_at": "2026-12-04T10:00:00+09:00",
+            "audio": {"file": None, "duration_sec": 0, "source": "memo", "sha256": None},
+            "body": "첫 줄\n둘째 줄",
+            "seg_seq": 2,
+            "speakers": {},
+            "diarization": None,
+            "segments": notes.derive_segments("첫 줄\n둘째 줄")[0],
+        }
+        memo_after, memo_changed = notes.apply_body(memo_note, "첫 줄\n고친 둘째 줄\n셋째 줄")
+        rec_after, rec_changed = notes.apply_body(base_transcript, "메모 한 줄\n메모 두 줄")
+        rec_cleared, rec_clear_changed = notes.apply_body(rec_after, "   \n  ")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            (td / "transcript.json").write_text(json.dumps(rec_after, ensure_ascii=False, indent=1), encoding="utf-8")
+            (td / "memos.json").write_text(json.dumps([
+                {"t": 1.0, "kind": "memo", "text": "초기 메모"},
+                {"t": 4.2, "kind": "bookmark", "text": None},
+            ], ensure_ascii=False, indent=1), encoding="utf-8")
+            saved_memos = store.save_memos(td, [
+                {"t": 4.2, "kind": "bookmark", "text": "ignored"},
+                {"t": 1.0, "kind": "memo", "text": "  고친 \n 메모  "},
+            ])
+            vtt_out = store.render_vtt(rec_after)
+            md_rec = store.render_markdown(rec_after, saved_memos, folder="프로젝트")
+            md_memo = store.render_markdown(memo_after)
+
+            (td / "polish.json").write_text(json.dumps({
+                "schema_version": 1,
+                "meeting_id": "01TESTMEET",
+                "suggestions": [
+                    {"id": "s0001", "start": 0.0, "before": "오늘 회의는 예산 검토", "text": "오늘 미팅", "kind": "word", "flags": []},
+                    {"id": "s0002", "start": 3.0, "before": "원문과 달라 무효", "text": "바꿈", "kind": "word", "flags": []},
+                ],
+            }, ensure_ascii=False, indent=1), encoding="utf-8")
+            pol_pending = polish.pending(td, base_transcript)
+            pol_rem = polish.resolve(td, base_transcript, {"s0001"})
+            pol_exists = (td / "polish.json").exists()
+
+        return {
+            "one_lines": [{"input": s, "expected": store.one_line(s)} for s in one_lines],
+            "dir_names": [
+                {"date": "2026-12-04", "title": "주간 회의: A/*?", "id": "01JABC", "expected": store.meeting_dir_name("2026-12-04", "주간 회의: A/*?", "01JABC")},
+                {"date": "2026-12-04", "title": "   ", "id": "01JXYZ", "expected": dir_names[1]},
+                {"date": "2026-12-04", "title": "가" * 50, "id": "01JLONG", "expected": dir_names[2]},
+            ],
+            "yaml": yaml_cases,
+            "remap_words": remap_cases,
+            "base_transcript": base_transcript,
+            "speaker_edits": spk_seq,
+            "text_edits": [
+                {"transcript": text_step1, "changed": ch1},
+                {"transcript": text_step2, "changed": ch2},
+            ],
+            "derive_lines": [
+                {"body": "첫 번째 메모 항목\n새로 끼운 줄\n예산 검토 긴급 진행\n", "old": old_lines, "seq": 3, "prefix": "m", "lines": d_lines1, "next_seq": seq1},
+                {"body": "", "old": old_lines, "seq": 3, "prefix": "m", "lines": d_lines2, "next_seq": seq2},
+            ],
+            "apply_body": {
+                "memo_after": memo_after,
+                "memo_changed": memo_changed,
+                "rec_after": rec_after,
+                "rec_changed": rec_changed,
+                "rec_cleared": rec_cleared,
+                "rec_clear_changed": rec_clear_changed,
+            },
+            "save_memos": saved_memos,
+            "vtt": vtt_out,
+            "md_rec": md_rec,
+            "md_memo": md_memo,
+            "polish": {
+                "pending": pol_pending,
+                "remaining_after_resolve": pol_rem,
+                "file_exists_after": pol_exists,
+            },
+        }
+    finally:
+        if prev_lang is not None:
+            os.environ["TRACTUS_LANG"] = prev_lang
+
+
+def build_index_text_fixture() -> dict[str, Any]:
+    texts = [
+        "오늘은 2026년 1분기 예산을 1,200만 원에서 2.4% 조정했습니다.",
+        "Tractus v2.4 검색과 앱은 빠른가? AI/ML 파이프라인",
+        "한글 한 글자 컵 물 AI v",
+    ]
+    queries = [
+        "예산은 1,200만 원",
+        "앱에서 v2.4 검색",
+        "컵 한 잔 2026",
+        "---",
+    ]
+    segs = [
+        {"id": f"s{i:04d}", "start": float(i * 10), "end": float(i * 10 + 9), "text": ("가" * 180) + f" {i}", "speaker": "S1"}
+        for i in range(1, 5)
+    ] + [
+        {"id": "s0005", "start": 50.0, "end": 55.0, "text": "   ", "speaker": "S2"},
+    ]
+    speakers = {"S1": {"name": "김민수"}, "S2": {"name": None}}
+    kw = [10, 20, 30, 40]
+    strict = [10, 30]
+    vec = {20: 0.1, 50: 0.2, 10: 0.3}
+    fuse_order, fuse_scores = index.fuse(kw, set(strict), vec)
+    rrf_order, rrf_scores = index.rrf([10, 20, 30], [30, 40, 10])
+
+    return {
+        "to_index_text": [{"input": s, "expected": index.to_index_text(s)} for s in texts],
+        "queries": [
+            {"input": q, "strict": index.to_fts_query(q), "relaxed": index.relaxed_query(q)}
+            for q in queries
+        ],
+        "rrf": {
+            "lists": [[10, 20, 30], [30, 40, 10]],
+            "order": rrf_order,
+            "scores": {str(k): round(v, 12) for k, v in rrf_scores.items()},
+        },
+        "fuse": {
+            "kw": kw,
+            "strict": strict,
+            "vec": [[k, d] for k, d in vec.items()],
+            "order": fuse_order,
+            "scores": {str(k): round(v, 12) for k, v in fuse_scores.items()},
+        },
+        "make_chunks": {
+            "segments": segs,
+            "speakers": speakers,
+            "expected": index.make_chunks(segs, speakers),
+        },
+    }
+
+
 def _write(name: str, data: dict[str, Any], *, compact: bool = False) -> None:
     text = (
         json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -403,6 +614,8 @@ def main() -> None:
     _write("itn.json", build_itn_fixture())
     _write("asr_text.json", build_asr_text_fixture())
     _write("mel.json", build_mel_fixture(), compact=True)
+    _write("store_notes.json", build_store_notes_fixture())
+    _write("index_text.json", build_index_text_fixture())
 
 
 if __name__ == "__main__":
