@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod embed;
+pub mod models_download;
 pub mod provider;
 pub mod workflows;
 

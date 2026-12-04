@@ -90,6 +90,22 @@ pub fn format_margin_gb(bytes: u64) -> String {
     format!("{:.1}", (bytes as f64 * DISK_MARGIN) / 1e9)
 }
 
+pub fn is_disk_full_io(err: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        if err.raw_os_error() == Some(libc::ENOSPC) {
+            return true;
+        }
+    }
+    #[cfg(windows)]
+    {
+        if matches!(err.raw_os_error(), Some(39) | Some(112)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// 모델 폴더에 대한 비차단 배타 잠금 획득 (`busy` 오류 매핑).
 pub fn acquire_download_lock(root: &Path, w: &ModelWords) -> Result<DownloadLock, ModelError> {
     match fs_compat::try_lock_exclusive_pid(&root.join(LOCK_NAME)) {

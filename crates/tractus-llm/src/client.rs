@@ -19,13 +19,13 @@ use tractus_core::pytext::py_strip;
 static RING_PROVIDER_INIT: OnceLock<()> = OnceLock::new();
 static SHARED_RUNTIME: OnceLock<Arc<tokio::runtime::Runtime>> = OnceLock::new();
 
-fn ensure_ring_provider() {
+pub(crate) fn ensure_ring_provider() {
     RING_PROVIDER_INIT.get_or_init(|| {
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
 
-fn shared_runtime() -> Result<Arc<tokio::runtime::Runtime>, LlmError> {
+pub(crate) fn shared_runtime() -> Result<Arc<tokio::runtime::Runtime>, LlmError> {
     if let Some(rt) = SHARED_RUNTIME.get() {
         return Ok(Arc::clone(rt));
     }
@@ -76,7 +76,7 @@ pub(crate) enum RawHttpError {
     Cancelled,
 }
 
-async fn select_cancel<T>(
+pub(crate) async fn select_cancel<T>(
     cancel: Option<&CancelToken>,
     fut: impl Future<Output = T>,
 ) -> Result<T, ()> {
