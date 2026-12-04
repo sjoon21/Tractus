@@ -3,14 +3,23 @@
 
 pub mod align;
 pub mod asr;
+pub mod attach;
+pub mod audio;
 pub mod calendar_event;
+pub mod deferred;
 pub mod difflib;
+pub mod docx;
+pub mod export;
 pub mod fs_compat;
 pub mod glossary;
 pub mod index_text;
 pub mod itn;
 pub mod notes;
+pub mod obsidian;
+pub mod organize;
 pub mod polish;
 pub mod pytext;
+pub mod sample_note;
 pub mod store;
+pub mod summary_io;
 pub mod vad;

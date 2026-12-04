@@ -68,6 +68,7 @@ pub enum StoreError {
     InvalidMarkShape,
     MarkNotFound,
     InvalidInput(String),
+    Incomplete(Vec<usize>),
     Io(String),
     Json(String),
 }
@@ -96,6 +97,7 @@ impl fmt::Display for StoreError {
             Self::InvalidMarkShape => write!(f, "invalid mark payload shape"),
             Self::MarkNotFound => write!(f, "mark not found"),
             Self::InvalidInput(msg) => write!(f, "invalid input: {msg}"),
+            Self::Incomplete(chunks) => write!(f, "incomplete chunks: {chunks:?}"),
             Self::Io(msg) => write!(f, "I/O error: {msg}"),
             Self::Json(msg) => write!(f, "JSON error: {msg}"),
         }
@@ -196,7 +198,7 @@ fn is_job_pending(dir: &Path) -> bool {
     convert_truthy && is_recorded(&tr)
 }
 
-fn clean_stale_job(dir: &Path) {
+pub fn clean_stale_job(dir: &Path) {
     if dir.join("transcript.json").is_file() && !is_job_pending(dir) {
         let _ = fs::remove_file(dir.join(JOB_FILE));
         let _ = fs::remove_file(dir.join(CHUNKS_FILE));
@@ -288,17 +290,7 @@ pub fn read_transcript(dir: &Path) -> Result<Value, StoreError> {
 }
 
 pub fn folder_name_for(dir: &Path, t: &Value) -> Option<String> {
-    let fid = t.get("folder").and_then(Value::as_str)?;
-    let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let home = canon.parent()?.parent()?;
-    let raw = fs::read_to_string(home.join("folders.json")).ok()?;
-    let folders: Value = serde_json::from_str(&raw).ok()?;
-    folders
-        .as_array()?
-        .iter()
-        .find(|f| f.get("id").and_then(Value::as_str) == Some(fid))
-        .and_then(|f| f.get("name").and_then(Value::as_str))
-        .map(String::from)
+    crate::organize::folder_name_for(dir, t)
 }
 
 pub fn render_files(dir: &Path, t: &Value, words: &DocWords) -> Result<(), StoreError> {
@@ -409,7 +401,7 @@ fn truthy_json(v: &Value) -> bool {
     }
 }
 
-fn speakers_map(old: &serde_json::Map<String, Value>, segments: &[Value]) -> Value {
+pub(crate) fn speakers_map(old: &serde_json::Map<String, Value>, segments: &[Value]) -> Value {
     let mut used: Vec<String> = Vec::new();
     for s in segments {
         if let Some(spk) = s.get("speaker").and_then(Value::as_str) {
@@ -936,7 +928,7 @@ pub fn save_memos(
     })
 }
 
-fn vtt_time(sec: f64) -> String {
+pub fn vtt_time(sec: f64) -> String {
     let ms = (sec * 1000.0).round_ties_even().max(0.0) as u64;
     format!(
         "{:02}:{:02}:{:02}.{:03}",
@@ -1085,7 +1077,7 @@ pub fn yaml_scalar(s: &str) -> String {
     }
 }
 
-fn meta_lines(t: &Value, folder: Option<&str>) -> Vec<String> {
+pub fn meta_lines(t: &Value, folder: Option<&str>) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(arr) = t.get("tags").and_then(Value::as_array) {
         let tags: Vec<String> = arr
