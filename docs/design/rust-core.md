@@ -73,7 +73,8 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-D** | `ask` · `index` 검색 · Upstage 임베딩 · 색인 갱신 | 완료 | `tractus-core::ask` · `tractus-llm::embed`(`CancelToken`) · `tractus-index::ask_search` 구현 및 앱 프로세스 내 직결 (로컬 MLX 임베딩 설치 시 공존) |
 | **1-E** | `tractus-cli` · MCP stdio · `models` · `doctor` | 완료 | `models_registry`·`models_ops`·`doctor`·`models_download`·`tractus-cli` 구현 및 앱 `models.rs` 100% 프로세스 내 직결 (`sensevoice` 제외, `feat/rust-core-1e`) |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 완료 | Kaldi fbank · `CAM++` ONNX(`ort`) · 헝가리안 매칭 · `voices.json`(`0600`) · `tractus voices` CLI · 앱 `voices.rs` 100% 직결 (실모델 코사인 ≥ `0.99999994`, `feat/rust-voices-2b`) |
-| **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
+| **2-C1** | `tractus-mlx`(`dlopen` `mlx-c 0.8.0`) · `Silero VAD v6` · `Qwen3-Embedding` · `CAM++` ONNX-on-MLX · macOS 앱/CLI 직결 | 완료 | macOS 상주 `tractus mcp`·`tractus index` Python 하위 프로세스 및 macOS `libonnxruntime.dylib` 의존 제거 (VAD 0표본차 · Qwen3 ≥ `0.999987` & 누수 `0B` · CAM++ MLX `1.0`, `feat/rust-mlx-2c1`) |
+| **2-C2 · 2-C3** | macOS `Qwen3-ASR` · `Qwen3-ForcedAligner` · `Whisper`(`BuzzASR`) · `live` · `Nemotron-3` 화자 분리 · `tractus-diar` | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
 ## 6. `crates/tractus-core` 설계 원칙
@@ -137,9 +138,9 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `embed.rs`(`UPSTAGE_MODEL_ID`·`UPSTAGE_QUERY`·`UPSTAGE_PASSAGE`·`UPSTAGE_BATCH=100`·`UPSTAGE_MAX_CHARS=3500`·`UPSTAGE_DIM=1024`·`embed_mode`·`resolve_upstage_embedder`·`UpstageEmbedder`)를 구현했고, 임베딩 호출은 `TRACTUS_LLM_BASE_URL`을 무시하며 오류 본문과 키를 마스킹한다.
 - **검색·색인 갱신 및 파리티 (`crates/tractus-index`):**
   - 60초 벡터 검색 쿨다운(`vector_off_until`), `Index::sync_cancellable`, `Index::search_with_embedder`, `ask_search.rs`(`search_hits`·`sources_from_hits`·`search_sources`·`recap_sources`·`global_sources`)를 구현하고, `tests/fixtures/parity/phase1d.json` · `crates/tractus-index/tests/parity_phase1d.rs` · `tests/test_parity_phase1d.py`로 Python 동등성을 고정했다.
-- **앱 프로세스 내 직결 및 로컬 MLX 공존 (`app/src-tauri/src/`):**
+- **앱 프로세스 내 직결 및 플랫폼 분리 (`app/src-tauri/src/`):**
   - `lib.rs`·`search.rs`·`jobs.rs`·`ask.rs`·`settings.rs`·`deferred.rs`·`i18n.rs`·`en.json`을 연결했다. Upstage 임베딩 모드이거나 로컬 MLX 임베딩 모델(`qwen3-embedding-0.6b-8bit/model.safetensors`)이 설치되지 않은 환경에서는 `mcp_call`(`status`/`search_meetings`)·`ask_start`/`ask_cancel`·`index_refresh`·`delete_meeting` 색인 동기화를 100% 프로세스 내 Rust로 처리하며 Python `tractus mcp` 프로세스를 기동하지 않는다.
-  - `"local"` 모드에서 로컬 MLX 임베딩 모델이 설치된 경우(Mac 2-C 전환 전)에는 기존 상주 `tractus mcp`·`tractus index`와 공존하며, `ask_start`의 비회고(non-recap) 질의만 상주 `state.mcp`를 재사용하고 그 외 스트리밍·저장은 Rust에서 직접 처리한다.
+  - (Phase 2-C1에서 macOS `"local"` 모드 역시 `tractus-mlx` `LocalMlxCache`를 통해 프로세스 안에서 직접 처리하도록 전환되어, macOS에서는 상주 `tractus mcp`와 `tractus index` 하위 프로세스를 더 이상 띄우지 않는다.)
 - **검증 결과 (Step 4 완료 시점):**
   - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 226 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 22 + 파리티 11, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `parity_llm` 1, `tractus-onnx` 12 passed).
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`634개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
@@ -175,7 +176,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 - **`CAM++` ONNX 추론 (`crates/tractus-onnx`):**
   - `campp.rs`: 순수 Rust ONNX protobuf 메타데이터/단일 입력 계약(`feature_normalize_type="global-mean"`, `normalize_samples="1"`, `sample_rate=16000`, 초기화 가중치 제외 입력 1개) 검증 및 `CamppEmbedder`(`VoiceEmbedder` 구현)를 추가했다.
   - `tests/real_campp.rs`: 로컬 모델(`3dspeaker-campplus-zh-en`) + `onnxruntime 1.32.0` 실추론 대조 테스트를 추가했다.
-  - (Phase 2-C에서 macOS 번들의 `libonnxruntime.dylib` 비동봉 원칙에 따라 macOS용 `VoiceEmbedder` 구현을 `mlx-c`로 교체할 예정이다.)
+  - (Phase 2-C1에서 macOS `VoiceEmbedder` 구현을 `crates/tractus-mlx::onnx_mlx::CamppMlxEmbedder`로 교체해 macOS의 `libonnxruntime.dylib` 의존을 제거했다.)
 - **네이티브 CLI 및 앱 100% 직결 (`crates/tractus-cli` · `app/src-tauri`):**
   - `crates/tractus-cli`: `tractus voices <list|enroll|forget|match>` 서브커맨드 및 실바이너리 E2E 테스트를 추가했다(`voices list --json` 및 API 응답에 생체 `embedding` 비노출).
   - `app/src-tauri/src/voices.rs`: `voices_list` · `voices_enroll` · `voices_forget`을 100% 프로세스 내 `tractus-core`·`tractus-onnx` 직접 호출로 전환해 `run_tractus`·`spawn_streaming` 호출 `0건`을 달성했고, 앱 내 마지막 잔여 블로킹 헬퍼 `lib.rs::run_tractus`를 제거하고 `en.json`을 동기화했다.
@@ -184,3 +185,21 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - 골든 픽스처(`phase2b.json`): `broadband_4800` `fbank` 최대 오차 `< 1e-4` 및 전 케이스 평균 오차 `< 1e-4`, `clips`·`match`·`store`·`profiles` 100% 일치.
   - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 3, `tractus-core` 단위 33 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-onnx` 13 / 1 ignored).
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`635개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `.venv/bin/pytest -q tests/test_parity_phase2b.py tests/test_voices.py` (`21 passed, 1 deselected`) 및 픽스처 재생성 diff `0건` 확인.
+
+## 14. 2-C1 단계 구현 (`crates/tractus-mlx` · `dlopen` `mlx-c 0.8.0` · VAD · Qwen3-Embedding · `CAM++` ONNX-on-MLX)
+
+- **`crates/tractus-mlx` (`dlopen` FFI 런타임, `Cargo.lock` 외부 크레이트 추가 `0개`):**
+  - `mlx.rs`: Apple 공식 `mlx-c 0.8.0` (`libmlxc.dylib`)을 `libc::dlopen`/`dlsym`으로 지연 로드해(`TRACTUS_MLXC_LIB` → 앱 번들 `Resources/lib/` → 실행 파일 옆 `lib/` → Homebrew/usr/local → system) 빌드 스크립트·링크 플래그·하드코딩 rpath 없이 동작하며, 비-macOS(`x86_64-pc-windows-msvc`)에서는 C 빌드 없는 스텁으로 컴파일된다. 오류 콜백(`mlx_set_error_handler`)을 스레드 로컬로 받아 `MlxError::Runtime`으로 반환하며, `is_available()`은 `libmlxc.dylib` 로드와 Metal GPU 스트림 초기화를 함께 확인한다.
+  - `silero_vad.rs`: `silero-vad-v6`(`vad_16k.*` 14텐서, `_reflect_pad_right(64)`, `stft_conv`, 4-Conv1d, `LSTM`, `final_conv`)을 추론하고 `tractus_core::vad::{timestamps, merge}`로 발화 구간·청크를 계산한다.
+  - `qwen3_embed.rs`: `Qwen3-Embedding-0.6B-8bit`(affine 8bit `group_size=64`, 오른쪽 `eos=151643` 패딩, 인과 SDPA, 마지막 EOS 토큰 풀링, L2 정규화, Python `embed.py`와 동일한 `MODEL_ID`·`DIM=1024`)와 지연 로더 `LazyMlxEmbedder`를 구현했다.
+  - `onnx_mlx.rs`: `tractus_index` 비의존 순수 Rust ONNX protobuf 로더·26연산 실행기(`Shape`/`Gather`/`Reshape`/`Slice`/`Equal`/`Where` 등은 `HostTensor`, `Conv`/`BatchNormalization`/`AveragePool` `ceil_mode` 등은 `mlx-c`)와 `CamppMlxEmbedder`(`tractus_core::voices::VoiceEmbedder` 구현)를 추가했다.
+- **macOS CLI 및 앱 직접 연결 (`crates/tractus-cli` · `app/src-tauri`):**
+  - `crates/tractus-cli`: `tractus voices`는 macOS에서 `CamppMlxEmbedder`를 사용해 `libonnxruntime.dylib` 없이 동작하고, `tractus mcp`·`tractus index [--rebuild]`는 `CliMlxEmbedder`로 로컬 MLX 벡터 검색·색인을 지원한다.
+  - `app/src-tauri`: `voices.rs`를 macOS에서 `CamppMlxEmbedder`로 전환하고, `search.rs`에 `LocalMlxCache`(프로바이더 변경·모델 삭제 시 즉시 `clear()` 해제)와 `ask_indexed_sources`를 추가해 `lib.rs`(`setup` 예열·`mcp_call`)·`jobs.rs`(`ask_start`·`index_refresh`)에서 macOS의 상주 Python `tractus mcp` 및 `tractus index` 하위 프로세스 호출을 완전히 제거했다(로컬 `status` 조회는 가중치를 적재하지 않고 `LOCAL_EMBED_MODEL_ID`만 확인). 함께 pre-existing `models.rs` 테스트의 macOS 수용 소켓 `O_NONBLOCK` 상속 경쟁을 `st.set_nonblocking(false)`로 바로잡았다.
+- **검증 결과 (브랜치 `feat/rust-mlx-2c1`, 미푸시):**
+  - 실모델 대조(`real_mlx`, `BypassSandbox`):
+    - `Silero VAD v6`(313창, 10.00초 음성, `1.41s`): Python 대비 프레임 확률 최대 오차 `3.755e-6`, 발화 구간 및 청크 경계 차이 `0`표본, 종료 후 active memory `0B`.
+    - `Qwen3-Embedding-0.6B-8bit`(문서 4건+질의 2건, `1.44s`): Python 대비 6벡터 코사인 **`0.99998665`–`0.99999779`**, 모델 적재 `633,110,528B`(피크 `840,679,808B`) → 해제/`clear_cache()` 후 active memory **`0B`**(누수 0바이트).
+    - `CAM++ ONNX-on-MLX`(`Yuna`·`Grandpa` 4클립): Python `voices` 대비 코사인 **`0.99999988`–`1.00000024`**, 동일 화자 `0.9391` > 타 화자 `0.2740`, 해제 후 active memory `0B`.
+  - 워크스페이스 전체 테스트(`cargo test --locked --workspace`): 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 33 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-mlx` 단위 8 / `real_mlx` 3 ignored, `tractus-onnx` 13 / 1 ignored).
+  - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
