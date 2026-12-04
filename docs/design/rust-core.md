@@ -71,7 +71,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-B** | `export` · `obsidian` · `organize` · `sample_note` · `deferred` · `attach` · 경량 OOXML `docx` · 앱 4모듈 직접 호출 | 완료 | `phase1b.json` 파리티 · `python-docx`/실제 `ffmpeg` 인터롭 통과 · `edits`/`obsidian`/`organize` `run_tractus` 0건 |
 | **1-C** | `prompts` · `summary_templates` · `summary_io` · `minutes` · `polish` · `crates/tractus-llm` · 앱 LLM·요약·회의록·노트완성·교정 직접 호출 | 완료 | `reqwest 0.13` + `rustls`(`ring`), `mock_http`·`phase1c.json`·`parity_llm` 통과 (`feat/rust-core-1c`) |
 | **1-D** | `ask` · `index` 검색 · Upstage 임베딩 · 색인 갱신 | 완료 | `tractus-core::ask` · `tractus-llm::embed`(`CancelToken`) · `tractus-index::ask_search` 구현 및 앱 프로세스 내 직결 (로컬 MLX 임베딩 설치 시 공존) |
-| **1-E** | `mcp` · `models` · `doctor` | 예정 | `1-E` 다음 단계 |
+| **1-E** | `tractus-cli` · MCP stdio · `models` · `doctor` | 완료 | `models_registry`·`models_ops`·`doctor`·`models_download`·`tractus-cli` 구현 및 앱 `models.rs` 100% 프로세스 내 직결 (`sensevoice` 제외, `feat/rust-core-1e`) |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
@@ -144,3 +144,23 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 226 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 22 + 파리티 11, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `parity_llm` 1, `tractus-onnx` 12 passed).
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`634개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
   - `.venv/bin/pytest -q tests/test_parity_phase1d.py tests/test_ask.py tests/test_ask_recap.py tests/test_index.py tests/test_embed_upstage.py tests/test_mcp.py` (`133 passed`) 통과.
+
+## 12. 1-E 단계 구현 (tractus-cli · MCP stdio 서버 · 모델 관리 · doctor 직결)
+
+- **레지스트리·로컬 관리·점검 (`crates/tractus-core`):**
+  - `fs_compat.rs`에 비차단 PID 잠금(`try_lock_exclusive_pid`), `pid_alive`, `lock_held`, `disk_free`, `physical_memory`, `same_volume`, `macos_version`/`windows_build`(`#[cfg(unix)]` `libc 0.2`, `#[cfg(windows)]` raw `kernel32`/`ntdll` FFI)를 추가해 Windows 크로스 체크(`x86_64-pc-windows-msvc`)를 유지했다.
+  - `models_registry.rs`(Mac 10종·Windows 2종 카탈로그, 프리셋, `inspect`, `usable`, 기능 매트릭스, `resolve_models_dir`), `models_ops.rs`(`plan`, `check_disk_space`, `unregistered`, `prune`, `remove`, `move_models`, `register_custom_entry`, `custom_id`, `missing_files`), `doctor.rs`(`DoctorEnv`, `tools_info`, `system_info`, `models_list`, `report`)를 구현했다. 사용자 결정에 따라 `engine_of_config`는 `qwen3` · `whisper`만 지원하며 `sensevoice`는 제외한다.
+- **모델 다운로더 및 커스텀 엔진 (`crates/tractus-llm`):**
+  - `resolve_all_env`(`provider.rs`): process env > cwd `.env.local`/`.env` > home `.env.local`/`.env` 우선순위로 전체 환경변수를 해석한다.
+  - `models_download.rs`(`ModelDownloader`, `DownloadConfig`): 리다이렉트 추적(최대 10회)과 루프백 `.no_proxy()` 분리를 적용해 `HF` 206 이어받기(`.part`), `CancelToken` 중단 및 `.tractus-model.json` 마지막 기록, `URL`(`voices`) SHA-256 검증 및 완성 `.part` 재요청 생략, `tractus-diar` 도우미 실행/중단, `add_custom` API 조회를 구현했고 `tests/mock_models.rs`(4건)로 검증했다.
+- **독립 CLI 및 MCP stdio 서버 (`crates/tractus-cli`):**
+  - 외부 크레이트 추가 없이 `Cargo.lock` 내 기존 의존성만으로 `tractus` 바이너리(`mcp`, `doctor [--json]`, `models list|download|add|remove|move|prune`)를 구현했다.
+  - `mcp.rs`는 stdout 순수 JSON-RPC 2.0과 7개 도구(`status`, `search_meetings`, `list_meetings`, `get_transcript`, `get_summary`, `list_action_items`, `save_summary`) · `stat` mtime/크기 캐시 · `meetings/` 경계 검증 · `save_summary` 추정 화자 라벨(`S1` 등) 제거를 1:1로 제공한다.
+  - `tests/cli_and_mcp.rs`(실바이너리 E2E 2건)와 `tests/fixtures/parity/phase1e.json` (`crates/tractus-core/tests/parity_phase1e.rs`, `tests/test_parity_phase1e.py`)로 Python 동등성을 고정했다.
+- **앱 직접 호출 (`app/src-tauri/src/`):**
+  - `models.rs`의 `models_list`·`doctor`·`models_download`·`models_cancel`·`stop_download`·`models_remove`·`models_add`·`models_move`·`models_prune`을 100% 프로세스 내 Rust 직접 호출로 전환해 `models.rs` 내 `run_tractus` · `spawn_streaming` 호출을 모두(`0건`) 제거했다.
+  - `settings.rs::models_dir_resolved`를 `tractus_core::models_registry::resolve_models_dir`에 위임하고(`speaker-diarization` 폴더명 통일), `i18n.rs::model_words()`와 `en.json`을 동기화했다.
+- **검증 결과 (1단계 비-ML 코어 전환 완료):**
+  - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 206 passed / 4 ignored, `update_signature` 1 passed, `tractus-cli` `cli_and_mcp` 2 passed, `tractus-core` 단위 28 + 파리티 13, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-onnx` 12 passed).
+  - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`635개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
+  - `.venv/bin/pytest -q tests/test_parity_phase1e.py tests/test_models.py tests/test_mcp.py` (`96 passed, 2 deselected`) 통과.
