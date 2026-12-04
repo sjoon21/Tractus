@@ -1,15 +1,20 @@
 //! 노트 정리: 즐겨찾기·태그·폴더·정렬 설정 (docs/desktop.md §2.12).
-//! 노트의 `favorite`·`tags`·`folder`는 meetings.rs가 목록에 실어 보내고, 폴더 목록은 여기서 `$TRACTUS_HOME/folders.json`을 직접 읽는다 (깨졌으면 빈 목록).
-//! 쓰기는 모두 코어(`tractus note meta`, `tractus folders …`)가 한다. 앱은 인수와 stdin JSON만 만든다.
+//! 쓰기와 읽기는 `tractus-core::organize`를 프로세스 안에서 직접 호출한다.
 
-use crate::i18n::{t, tv};
-use super::{blocking, is_meeting_id, run_tractus, stdout_json, AppState, BusyGuard};
+use crate::edits::{clean_title, map_store_err};
+use crate::i18n::{doc_words, t, tv};
+use super::{blocking, is_meeting_id, AppState, BusyGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use tauri::State;
+use tractus_core::organize::{
+    create_folder, delete_folder, load_folders as core_load_folders, move_folder, rename_folder,
+    set_note_meta, Folder as CoreFolder, NoteMeta as CoreNoteMeta, OrganizeError,
+};
+use tractus_core::store::find_meeting_dir;
 
 /// 폴더 작업이 쓰는 표시 대상 (노트 ID가 아니므로 노트 삭제를 막지 않는다. 검색 정보 갱신은 비켜 간다)
 const FOLDERS_TARGET: &str = "<folders>";
@@ -111,8 +116,26 @@ fn clean_tag(raw: &str) -> String {
     raw.split_whitespace().collect::<Vec<_>>().join(" ").trim_start_matches('#').trim().to_string()
 }
 
-/// `tractus note meta <노트>` 인수와 stdin JSON. 화면이 먼저 거르므로 여기는 마지막 방어선이다 (문장은 코어와 같다)
-pub fn note_meta_args(id: &str, p: &MetaPatch) -> Result<(Vec<String>, String), String> {
+fn map_organize_err(err: OrganizeError, fallback: &str) -> String {
+    match err {
+        OrganizeError::TagComma => t("태그에 쉼표는 쓸 수 없습니다."),
+        OrganizeError::TagTooLong => tv("태그는 {MAX_TAG}자까지 쓸 수 있습니다.", &[("MAX_TAG", MAX_TAG.to_string())]),
+        OrganizeError::TagsTooMany => tv("태그는 {MAX_TAGS}개까지 붙일 수 있습니다.", &[("MAX_TAGS", MAX_TAGS.to_string())]),
+        OrganizeError::FolderEmpty => t("폴더 이름을 입력하세요."),
+        OrganizeError::FolderReserved => t("‘none’은 폴더 이름으로 쓸 수 없습니다."),
+        OrganizeError::FolderSlash => t("폴더 이름에 /는 쓸 수 없습니다."),
+        OrganizeError::FolderTooLong => tv("폴더 이름은 {MAX_FOLDER_NAME}자까지 쓸 수 있습니다.", &[("MAX_FOLDER_NAME", MAX_FOLDER_NAME.to_string())]),
+        OrganizeError::FolderDup => t("같은 위치에 이름이 같은 폴더가 있습니다."),
+        OrganizeError::FolderDepth => tv("폴더는 {n}단계까지 만들 수 있습니다.", &[("n", tractus_core::organize::MAX_DEPTH.to_string())]),
+        OrganizeError::FolderMissing => t("폴더를 찾지 못했습니다. 노트 목록을 다시 불러 주세요."),
+        OrganizeError::FolderLoop => t("폴더를 자기 안으로 옮길 수 없습니다."),
+        OrganizeError::FolderAmbiguous => t("이름이 같은 폴더가 여러 개입니다. 폴더 ID로 지정하세요."),
+        OrganizeError::MetaFormat | OrganizeError::SortBad | OrganizeError::OrderBad => fallback.to_string(),
+        OrganizeError::Store(e) => map_store_err(e, fallback),
+    }
+}
+
+pub fn build_meta_patch(id: &str, p: &MetaPatch) -> Result<Value, String> {
     if !is_meeting_id(id) {
         return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
     }
@@ -142,49 +165,56 @@ pub fn note_meta_args(id: &str, p: &MetaPatch) -> Result<(Vec<String>, String), 
     if body.is_empty() {
         return Err(t("바꿀 내용이 없습니다"));
     }
-    Ok((["note", "meta", id].map(String::from).to_vec(), Value::Object(body).to_string()))
+    Ok(Value::Object(body))
 }
 
-fn parse_meta(v: &Value) -> NoteMeta {
-    NoteMeta {
-        favorite: v["favorite"].as_bool().unwrap_or(false),
-        tags: v["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(),
-        folder: v["folder"].as_str().map(String::from),
+impl From<CoreNoteMeta> for NoteMeta {
+    fn from(m: CoreNoteMeta) -> Self {
+        Self { favorite: m.favorite, tags: m.tags, folder: m.folder }
     }
+}
+
+impl From<CoreFolder> for Folder {
+    fn from(f: CoreFolder) -> Self {
+        Self { id: f.id, name: f.name, parent: f.parent, order: f.order, created_at: f.created_at }
+    }
+}
+
+fn note_meta_in(home: &Path, id: &str, p: &MetaPatch) -> Result<NoteMeta, String> {
+    let body = build_meta_patch(id, p)?;
+    let fail = t("노트 정리를 저장하지 못했습니다");
+    let dir = find_meeting_dir(&home.join("meetings"), id).map_err(|e| map_store_err(e, &fail))?;
+    set_note_meta(home, &dir, &body, &doc_words()).map(NoteMeta::from).map_err(|e| map_organize_err(e, &fail))
 }
 
 /// 즐겨찾기·태그·폴더를 바꾼다 (수정 시각은 올리지 않는다). 노트를 처리 중으로 표시해 삭제가 기다리게 한다. 코어가 저장한 값을 돌려준다
 #[tauri::command]
 pub async fn note_meta(state: State<'_, AppState>, id: String, patch: MetaPatch) -> Result<NoteMeta, String> {
-    let s = state.settings();
-    let (args, input) = note_meta_args(&id, &patch)?;
+    let _ = build_meta_patch(&id, &patch)?;
+    let home = state.settings().home();
     let guard = BusyGuard::new(&state.busy, &id);
     blocking(move || {
         let _guard = guard;
-        let v = stdout_json(&run_tractus(&s, &args, Some(&input), &t("노트 정리를 저장하지 못했습니다"))?)?;
-        Ok(parse_meta(&v))
+        note_meta_in(&home, &id, &patch)
     })
     .await
 }
 
 // ── 폴더 ─────────────────────────────────────────────────────────────
 
-/// 이름: 공백·줄바꿈은 한 칸으로 줄인다 (코어 one_line). 1~40자, `/` 불가
 fn folder_name(raw: &str) -> Result<String, String> {
-    let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.is_empty() {
-        return Err(t("폴더 이름을 입력하세요."));
-    }
-    if name.contains('/') {
-        return Err(t("폴더 이름에 /는 쓸 수 없습니다."));
-    }
-    if name.eq_ignore_ascii_case("none") {
-        return Err(t("‘none’은 폴더 이름으로 쓸 수 없습니다.")); // 인수 `none`은 폴더 없음 (코어)
-    }
-    if name.chars().count() > MAX_FOLDER_NAME {
-        return Err(tv("폴더 이름은 {MAX_FOLDER_NAME}자까지 쓸 수 있습니다.", &[("MAX_FOLDER_NAME", MAX_FOLDER_NAME.to_string())]));
-    }
-    Ok(name)
+    clean_title(raw).or(Err(t("폴더 이름을 입력하세요."))).and_then(|name| {
+        if name.contains('/') {
+            return Err(t("폴더 이름에 /는 쓸 수 없습니다."));
+        }
+        if name.eq_ignore_ascii_case("none") {
+            return Err(t("‘none’은 폴더 이름으로 쓸 수 없습니다."));
+        }
+        if name.chars().count() > MAX_FOLDER_NAME {
+            return Err(tv("폴더 이름은 {MAX_FOLDER_NAME}자까지 쓸 수 있습니다.", &[("MAX_FOLDER_NAME", MAX_FOLDER_NAME.to_string())]));
+        }
+        Ok(name)
+    })
 }
 
 pub(crate) fn folder_id(id: &str) -> Result<&str, String> {
@@ -195,63 +225,75 @@ pub(crate) fn folder_id(id: &str) -> Result<&str, String> {
     }
 }
 
-/// 이름은 `--name=` 꼴로 붙인다 ("-"로 시작하는 이름을 옵션으로 읽지 않게)
-pub fn folders_create_args(name: &str, parent: Option<&str>) -> Result<Vec<String>, String> {
-    let mut a = vec!["folders".to_string(), "create".into(), format!("--name={}", folder_name(name)?)];
-    if let Some(p) = parent {
-        a.push(format!("--parent={}", folder_id(p)?));
-    }
-    Ok(a)
+fn validate_create(name: &str, parent: Option<&str>) -> Result<(String, Option<String>), String> {
+    let n = folder_name(name)?;
+    let p = parent.map(folder_id).transpose()?.map(String::from);
+    Ok((n, p))
 }
 
-pub fn folders_rename_args(id: &str, name: &str) -> Result<Vec<String>, String> {
-    Ok(vec!["folders".into(), "rename".into(), folder_id(id)?.into(), format!("--name={}", folder_name(name)?)])
+fn validate_rename(id: &str, name: &str) -> Result<(String, String), String> {
+    Ok((folder_id(id)?.to_string(), folder_name(name)?))
 }
 
-/// parent가 None이면 최상위로 (`--parent=none`)
-pub fn folders_move_args(id: &str, parent: Option<&str>) -> Result<Vec<String>, String> {
-    let parent = match parent {
-        Some(p) => folder_id(p)?,
-        None => "none",
-    };
-    Ok(vec!["folders".into(), "move".into(), folder_id(id)?.into(), format!("--parent={parent}")])
+fn validate_move(id: &str, parent: Option<&str>) -> Result<(String, Option<String>), String> {
+    Ok((folder_id(id)?.to_string(), parent.map(folder_id).transpose()?.map(String::from)))
 }
 
-pub fn folders_delete_args(id: &str) -> Result<Vec<String>, String> {
-    Ok(vec!["folders".into(), "delete".into(), folder_id(id)?.into()])
-}
-
-/// 폴더 명령 하나를 돌리고 바뀐 폴더 목록을 돌려준다
-async fn folder_op(state: &State<'_, AppState>, args: Vec<String>, what: String) -> Result<Vec<Folder>, String> {
-    let s = state.settings();
+#[tauri::command]
+pub async fn folders_create(state: State<'_, AppState>, name: String, parent: Option<String>) -> Result<Vec<Folder>, String> {
+    let (name, parent) = validate_create(&name, parent.as_deref())?;
+    let home = state.settings().home();
     let guard = BusyGuard::new(&state.busy, FOLDERS_TARGET);
     blocking(move || {
         let _guard = guard;
-        stdout_json(&run_tractus(&s, &args, None, &what)?)?;
-        Ok(load_folders(&s.home()))
+        let fail = t("폴더를 만들지 못했습니다");
+        create_folder(&home, &name, parent.as_deref(), None).map_err(|e| map_organize_err(e, &fail))?;
+        Ok(core_load_folders(&home).into_iter().map(Folder::from).collect())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn folders_create(state: State<'_, AppState>, name: String, parent: Option<String>) -> Result<Vec<Folder>, String> {
-    folder_op(&state, folders_create_args(&name, parent.as_deref())?, t("폴더를 만들지 못했습니다")).await
-}
-
-#[tauri::command]
 pub async fn folders_rename(state: State<'_, AppState>, id: String, name: String) -> Result<Vec<Folder>, String> {
-    folder_op(&state, folders_rename_args(&id, &name)?, t("폴더 이름을 바꾸지 못했습니다")).await
+    let (id, name) = validate_rename(&id, &name)?;
+    let home = state.settings().home();
+    let guard = BusyGuard::new(&state.busy, FOLDERS_TARGET);
+    blocking(move || {
+        let _guard = guard;
+        let fail = t("폴더 이름을 바꾸지 못했습니다");
+        rename_folder(&home, &id, &name, &doc_words()).map_err(|e| map_organize_err(e, &fail))?;
+        Ok(core_load_folders(&home).into_iter().map(Folder::from).collect())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn folders_move(state: State<'_, AppState>, id: String, parent: Option<String>) -> Result<Vec<Folder>, String> {
-    folder_op(&state, folders_move_args(&id, parent.as_deref())?, t("폴더를 옮기지 못했습니다")).await
+    let (id, parent) = validate_move(&id, parent.as_deref())?;
+    let home = state.settings().home();
+    let guard = BusyGuard::new(&state.busy, FOLDERS_TARGET);
+    blocking(move || {
+        let _guard = guard;
+        let fail = t("폴더를 옮기지 못했습니다");
+        move_folder(&home, &id, parent.as_deref()).map_err(|e| map_organize_err(e, &fail))?;
+        Ok(core_load_folders(&home).into_iter().map(Folder::from).collect())
+    })
+    .await
 }
 
 /// 폴더를 지운다. 노트는 지우지 않고 상위 폴더로, 하위 폴더는 한 단계 위로 올린다 (코어)
 #[tauri::command]
 pub async fn folders_delete(state: State<'_, AppState>, id: String) -> Result<Vec<Folder>, String> {
-    folder_op(&state, folders_delete_args(&id)?, t("폴더를 삭제하지 못했습니다")).await
+    let id = folder_id(&id)?.to_string();
+    let home = state.settings().home();
+    let guard = BusyGuard::new(&state.busy, FOLDERS_TARGET);
+    blocking(move || {
+        let _guard = guard;
+        let fail = t("폴더를 삭제하지 못했습니다");
+        delete_folder(&home, &id, &doc_words()).map_err(|e| map_organize_err(e, &fail))?;
+        Ok(core_load_folders(&home).into_iter().map(Folder::from).collect())
+    })
+    .await
 }
 
 // ── 목록 정렬 설정 ───────────────────────────────────────────────────
@@ -325,53 +367,55 @@ mod tests {
     }
 
     #[test]
-    fn note_meta_args_send_only_given_keys_through_stdin() {
-        let (args, input) = note_meta_args("01ABC", &patch(json!({"favorite": true}))).unwrap();
-        assert_eq!(args, ["note", "meta", "01ABC"]);
-        assert_eq!(serde_json::from_str::<Value>(&input).unwrap(), json!({"favorite": true}));
-        // folder: null은 '폴더 없음', 키가 없으면 그대로
-        assert_eq!(serde_json::from_str::<Value>(&note_meta_args("01ABC", &patch(json!({"folder": null}))).unwrap().1).unwrap(), json!({"folder": null}));
-        assert_eq!(serde_json::from_str::<Value>(&note_meta_args("01ABC", &patch(json!({"folder": "01FOLDER"}))).unwrap().1).unwrap(), json!({"folder": "01FOLDER"}));
-        let (_, input) = note_meta_args("01ABC", &patch(json!({"tags": [" #회의  록 ", "", "-x"], "favorite": false}))).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&input).unwrap(), json!({"favorite": false, "tags": ["회의 록", "-x"]}));
-    }
-
-    #[test]
-    fn note_meta_args_validate_as_the_last_line_of_defence() {
-        assert!(note_meta_args("../x", &patch(json!({"favorite": true}))).is_err());
-        assert!(note_meta_args("01ABC", &patch(json!({}))).is_err(), "바꿀 것이 없다");
-        assert!(note_meta_args("01ABC", &patch(json!({"folder": "a/b"}))).is_err());
-        assert_eq!(note_meta_args("01ABC", &patch(json!({"tags": ["a,b"]}))).unwrap_err(), "태그에 쉼표는 쓸 수 없습니다.");
-        assert!(note_meta_args("01ABC", &patch(json!({"tags": ["가".repeat(30)]}))).is_ok());
-        assert_eq!(note_meta_args("01ABC", &patch(json!({"tags": ["가".repeat(31)]}))).unwrap_err(), "태그는 30자까지 쓸 수 있습니다.");
+    fn note_meta_patch_builds_only_given_keys_and_validates() {
+        assert_eq!(build_meta_patch("01ABC", &patch(json!({"favorite": true}))).unwrap(), json!({"favorite": true}));
+        assert_eq!(build_meta_patch("01ABC", &patch(json!({"folder": null}))).unwrap(), json!({"folder": null}));
+        assert_eq!(build_meta_patch("01ABC", &patch(json!({"folder": "01FOLDER"}))).unwrap(), json!({"folder": "01FOLDER"}));
+        assert_eq!(
+            build_meta_patch("01ABC", &patch(json!({"tags": [" #회의  록 ", "", "-x"], "favorite": false}))).unwrap(),
+            json!({"favorite": false, "tags": ["회의 록", "-x"]})
+        );
+        assert!(build_meta_patch("../x", &patch(json!({"favorite": true}))).is_err());
+        assert!(build_meta_patch("01ABC", &patch(json!({}))).is_err(), "바꿀 것이 없다");
+        assert!(build_meta_patch("01ABC", &patch(json!({"folder": "a/b"}))).is_err());
+        assert_eq!(build_meta_patch("01ABC", &patch(json!({"tags": ["a,b"]}))).unwrap_err(), "태그에 쉼표는 쓸 수 없습니다.");
+        assert!(build_meta_patch("01ABC", &patch(json!({"tags": ["가".repeat(30)]}))).is_ok());
+        assert_eq!(build_meta_patch("01ABC", &patch(json!({"tags": ["가".repeat(31)]}))).unwrap_err(), "태그는 30자까지 쓸 수 있습니다.");
         let many: Vec<String> = (0..21).map(|i| format!("t{i}")).collect();
-        assert_eq!(note_meta_args("01ABC", &patch(json!({ "tags": many }))).unwrap_err(), "태그는 20개까지 붙일 수 있습니다.");
-        assert!(note_meta_args("01ABC", &patch(json!({"tags": (0..20).map(|i| format!("t{i}")).collect::<Vec<_>>()}))).is_ok());
+        assert_eq!(build_meta_patch("01ABC", &patch(json!({ "tags": many }))).unwrap_err(), "태그는 20개까지 붙일 수 있습니다.");
+        assert!(build_meta_patch("01ABC", &patch(json!({"tags": (0..20).map(|i| format!("t{i}")).collect::<Vec<_>>()}))).is_ok());
     }
 
     #[test]
-    fn note_meta_output_is_read_leniently() {
-        assert_eq!(parse_meta(&json!({"favorite": true, "tags": ["a", 3, "b"], "folder": "01F"})), NoteMeta { favorite: true, tags: vec!["a".into(), "b".into()], folder: Some("01F".into()) });
-        assert_eq!(parse_meta(&json!({})), NoteMeta { favorite: false, tags: vec![], folder: None });
-    }
+    fn folder_validation_and_in_process_crud() {
+        assert_eq!(validate_create("  업무\n 폴더 ", None).unwrap(), ("업무 폴더".into(), None));
+        assert_eq!(validate_create("-x", Some("01P")).unwrap(), ("-x".into(), Some("01P".into())));
+        assert_eq!(validate_rename("01F", "새 이름").unwrap(), ("01F".into(), "새 이름".into()));
+        assert_eq!(validate_move("01F", Some("01P")).unwrap(), ("01F".into(), Some("01P".into())));
+        assert_eq!(validate_move("01F", None).unwrap(), ("01F".into(), None));
+        assert_eq!(validate_create(" \n ", None).unwrap_err(), "폴더 이름을 입력하세요.");
+        assert_eq!(validate_create("a/b", None).unwrap_err(), "폴더 이름에 /는 쓸 수 없습니다.");
+        assert_eq!(validate_create(" None ", None).unwrap_err(), "‘none’은 폴더 이름으로 쓸 수 없습니다.");
+        assert!(validate_create(&"가".repeat(40), None).is_ok());
+        assert_eq!(validate_create(&"가".repeat(41), None).unwrap_err(), "폴더 이름은 40자까지 쓸 수 있습니다.");
+        assert!(validate_create("x", Some("../p")).is_err());
+        assert!(validate_rename("a b", "x").is_err());
+        assert!(validate_move("01F", Some("a/b")).is_err());
+        assert!(folder_id("").is_err());
 
-    #[test]
-    fn folder_command_args() {
-        assert_eq!(folders_create_args("  업무\n 폴더 ", None).unwrap(), ["folders", "create", "--name=업무 폴더"]);
-        assert_eq!(folders_create_args("-x", Some("01P")).unwrap(), ["folders", "create", "--name=-x", "--parent=01P"]);
-        assert_eq!(folders_rename_args("01F", "새 이름").unwrap(), ["folders", "rename", "01F", "--name=새 이름"]);
-        assert_eq!(folders_move_args("01F", Some("01P")).unwrap(), ["folders", "move", "01F", "--parent=01P"]);
-        assert_eq!(folders_move_args("01F", None).unwrap(), ["folders", "move", "01F", "--parent=none"]);
-        assert_eq!(folders_delete_args("01F").unwrap(), ["folders", "delete", "01F"]);
-        assert_eq!(folders_create_args(" \n ", None).unwrap_err(), "폴더 이름을 입력하세요.");
-        assert_eq!(folders_create_args("a/b", None).unwrap_err(), "폴더 이름에 /는 쓸 수 없습니다.");
-        assert_eq!(folders_create_args(" None ", None).unwrap_err(), "‘none’은 폴더 이름으로 쓸 수 없습니다.");
-        assert!(folders_create_args(&"가".repeat(40), None).is_ok());
-        assert_eq!(folders_create_args(&"가".repeat(41), None).unwrap_err(), "폴더 이름은 40자까지 쓸 수 있습니다.");
-        assert!(folders_create_args("x", Some("../p")).is_err());
-        assert!(folders_rename_args("a b", "x").is_err());
-        assert!(folders_move_args("01F", Some("a/b")).is_err());
-        assert!(folders_delete_args("").is_err());
+        let home = temp_home("crud");
+        let n_dir = home.join("meetings/2026-10-01_노트_01N1");
+        fs::create_dir_all(&n_dir).unwrap();
+        fs::write(n_dir.join("transcript.json"), r#"{"meeting_id":"01N1","title":"t","created_at":"2026-10-01T09:00:00+09:00","segments":[]}"#).unwrap();
+        let top = create_folder(&home, "프로젝트", None, None).unwrap();
+        let sub = create_folder(&home, "Atlas", Some(&top.id), None).unwrap();
+        let meta = note_meta_in(&home, "01N1", &patch(json!({"favorite": true, "folder": sub.id}))).unwrap();
+        assert!(meta.favorite && meta.folder.as_deref() == Some(sub.id.as_str()));
+        let _ = rename_folder(&home, &sub.id, "Atlas 2", &doc_words()).unwrap();
+        assert_eq!(load_folders(&home).len(), 2);
+        let _ = delete_folder(&home, &top.id, &doc_words()).unwrap();
+        assert_eq!(load_folders(&home).len(), 1);
+        let _ = fs::remove_dir_all(&home);
     }
 
     #[test]

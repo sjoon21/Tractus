@@ -1,0 +1,339 @@
+{
+ "header": "# 자주 쓰는 단어\n\n녹음을 텍스트로 변환할 때 이 단어들을 더 정확하게 인식합니다. 한 줄에 하나씩 `- 단어` 형식으로 적습니다.\n\n",
+ "term_max": 40,
+ "max": 300,
+ "hotwords_max": 50,
+ "cases": [
+  {
+   "name": "load_bullets_only",
+   "initial": "# 제목\n\n- WTO\n* 김철수\n  - OECD\n-붙임\n- \n-  \n본문 줄\n",
+   "op": "load",
+   "args": null,
+   "result": {
+    "terms": [
+     "WTO",
+     "김철수",
+     "OECD"
+    ]
+   },
+   "expected": "# 제목\n\n- WTO\n* 김철수\n  - OECD\n-붙임\n- \n-  \n본문 줄\n"
+  },
+  {
+   "name": "load_missing_file",
+   "initial": null,
+   "op": "load",
+   "args": null,
+   "result": {
+    "terms": []
+   },
+   "expected": null
+  },
+  {
+   "name": "add_new_file_dedupes_and_trims",
+   "initial": null,
+   "op": "add",
+   "args": [
+    " 쿠버네티스 ",
+    "",
+    "WTO",
+    "쿠버네티스"
+   ],
+   "result": {
+    "added": [
+     "쿠버네티스",
+     "WTO"
+    ],
+    "skipped": []
+   },
+   "expected": "# 자주 쓰는 단어\n\n녹음을 텍스트로 변환할 때 이 단어들을 더 정확하게 인식합니다. 한 줄에 하나씩 `- 단어` 형식으로 적습니다.\n\n- 쿠버네티스\n- WTO\n"
+  },
+  {
+   "name": "add_existing_case_sensitive_and_collapse",
+   "initial": "- WTO\n",
+   "op": "add",
+   "args": [
+    "WTO",
+    "Project   Atlas",
+    "project atlas"
+   ],
+   "result": {
+    "added": [
+     "Project Atlas",
+     "project atlas"
+    ],
+    "skipped": []
+   },
+   "expected": "- WTO\n- Project Atlas\n- project atlas\n"
+  },
+  {
+   "name": "add_term_length_boundary_40_41",
+   "initial": null,
+   "op": "add",
+   "args": [
+    "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+    "나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나"
+   ],
+   "result": {
+    "added": [
+     "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+    ],
+    "skipped": [
+     "나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나"
+    ]
+   },
+   "expected": "# 자주 쓰는 단어\n\n녹음을 텍스트로 변환할 때 이 단어들을 더 정확하게 인식합니다. 한 줄에 하나씩 `- 단어` 형식으로 적습니다.\n\n- 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가\n"
+  },
+  {
+   "name": "add_max_300_full",
+   "initial": "- w000\n- w001\n- w002\n- w003\n- w004\n- w005\n- w006\n- w007\n- w008\n- w009\n- w010\n- w011\n- w012\n- w013\n- w014\n- w015\n- w016\n- w017\n- w018\n- w019\n- w020\n- w021\n- w022\n- w023\n- w024\n- w025\n- w026\n- w027\n- w028\n- w029\n- w030\n- w031\n- w032\n- w033\n- w034\n- w035\n- w036\n- w037\n- w038\n- w039\n- w040\n- w041\n- w042\n- w043\n- w044\n- w045\n- w046\n- w047\n- w048\n- w049\n- w050\n- w051\n- w052\n- w053\n- w054\n- w055\n- w056\n- w057\n- w058\n- w059\n- w060\n- w061\n- w062\n- w063\n- w064\n- w065\n- w066\n- w067\n- w068\n- w069\n- w070\n- w071\n- w072\n- w073\n- w074\n- w075\n- w076\n- w077\n- w078\n- w079\n- w080\n- w081\n- w082\n- w083\n- w084\n- w085\n- w086\n- w087\n- w088\n- w089\n- w090\n- w091\n- w092\n- w093\n- w094\n- w095\n- w096\n- w097\n- w098\n- w099\n- w100\n- w101\n- w102\n- w103\n- w104\n- w105\n- w106\n- w107\n- w108\n- w109\n- w110\n- w111\n- w112\n- w113\n- w114\n- w115\n- w116\n- w117\n- w118\n- w119\n- w120\n- w121\n- w122\n- w123\n- w124\n- w125\n- w126\n- w127\n- w128\n- w129\n- w130\n- w131\n- w132\n- w133\n- w134\n- w135\n- w136\n- w137\n- w138\n- w139\n- w140\n- w141\n- w142\n- w143\n- w144\n- w145\n- w146\n- w147\n- w148\n- w149\n- w150\n- w151\n- w152\n- w153\n- w154\n- w155\n- w156\n- w157\n- w158\n- w159\n- w160\n- w161\n- w162\n- w163\n- w164\n- w165\n- w166\n- w167\n- w168\n- w169\n- w170\n- w171\n- w172\n- w173\n- w174\n- w175\n- w176\n- w177\n- w178\n- w179\n- w180\n- w181\n- w182\n- w183\n- w184\n- w185\n- w186\n- w187\n- w188\n- w189\n- w190\n- w191\n- w192\n- w193\n- w194\n- w195\n- w196\n- w197\n- w198\n- w199\n- w200\n- w201\n- w202\n- w203\n- w204\n- w205\n- w206\n- w207\n- w208\n- w209\n- w210\n- w211\n- w212\n- w213\n- w214\n- w215\n- w216\n- w217\n- w218\n- w219\n- w220\n- w221\n- w222\n- w223\n- w224\n- w225\n- w226\n- w227\n- w228\n- w229\n- w230\n- w231\n- w232\n- w233\n- w234\n- w235\n- w236\n- w237\n- w238\n- w239\n- w240\n- w241\n- w242\n- w243\n- w244\n- w245\n- w246\n- w247\n- w248\n- w249\n- w250\n- w251\n- w252\n- w253\n- w254\n- w255\n- w256\n- w257\n- w258\n- w259\n- w260\n- w261\n- w262\n- w263\n- w264\n- w265\n- w266\n- w267\n- w268\n- w269\n- w270\n- w271\n- w272\n- w273\n- w274\n- w275\n- w276\n- w277\n- w278\n- w279\n- w280\n- w281\n- w282\n- w283\n- w284\n- w285\n- w286\n- w287\n- w288\n- w289\n- w290\n- w291\n- w292\n- w293\n- w294\n- w295\n- w296\n- w297\n- w298\n- w299\n",
+   "op": "add",
+   "args": [
+    "new",
+    "w001"
+   ],
+   "result": {
+    "added": [],
+    "skipped": [
+     "new"
+    ]
+   },
+   "expected": "- w000\n- w001\n- w002\n- w003\n- w004\n- w005\n- w006\n- w007\n- w008\n- w009\n- w010\n- w011\n- w012\n- w013\n- w014\n- w015\n- w016\n- w017\n- w018\n- w019\n- w020\n- w021\n- w022\n- w023\n- w024\n- w025\n- w026\n- w027\n- w028\n- w029\n- w030\n- w031\n- w032\n- w033\n- w034\n- w035\n- w036\n- w037\n- w038\n- w039\n- w040\n- w041\n- w042\n- w043\n- w044\n- w045\n- w046\n- w047\n- w048\n- w049\n- w050\n- w051\n- w052\n- w053\n- w054\n- w055\n- w056\n- w057\n- w058\n- w059\n- w060\n- w061\n- w062\n- w063\n- w064\n- w065\n- w066\n- w067\n- w068\n- w069\n- w070\n- w071\n- w072\n- w073\n- w074\n- w075\n- w076\n- w077\n- w078\n- w079\n- w080\n- w081\n- w082\n- w083\n- w084\n- w085\n- w086\n- w087\n- w088\n- w089\n- w090\n- w091\n- w092\n- w093\n- w094\n- w095\n- w096\n- w097\n- w098\n- w099\n- w100\n- w101\n- w102\n- w103\n- w104\n- w105\n- w106\n- w107\n- w108\n- w109\n- w110\n- w111\n- w112\n- w113\n- w114\n- w115\n- w116\n- w117\n- w118\n- w119\n- w120\n- w121\n- w122\n- w123\n- w124\n- w125\n- w126\n- w127\n- w128\n- w129\n- w130\n- w131\n- w132\n- w133\n- w134\n- w135\n- w136\n- w137\n- w138\n- w139\n- w140\n- w141\n- w142\n- w143\n- w144\n- w145\n- w146\n- w147\n- w148\n- w149\n- w150\n- w151\n- w152\n- w153\n- w154\n- w155\n- w156\n- w157\n- w158\n- w159\n- w160\n- w161\n- w162\n- w163\n- w164\n- w165\n- w166\n- w167\n- w168\n- w169\n- w170\n- w171\n- w172\n- w173\n- w174\n- w175\n- w176\n- w177\n- w178\n- w179\n- w180\n- w181\n- w182\n- w183\n- w184\n- w185\n- w186\n- w187\n- w188\n- w189\n- w190\n- w191\n- w192\n- w193\n- w194\n- w195\n- w196\n- w197\n- w198\n- w199\n- w200\n- w201\n- w202\n- w203\n- w204\n- w205\n- w206\n- w207\n- w208\n- w209\n- w210\n- w211\n- w212\n- w213\n- w214\n- w215\n- w216\n- w217\n- w218\n- w219\n- w220\n- w221\n- w222\n- w223\n- w224\n- w225\n- w226\n- w227\n- w228\n- w229\n- w230\n- w231\n- w232\n- w233\n- w234\n- w235\n- w236\n- w237\n- w238\n- w239\n- w240\n- w241\n- w242\n- w243\n- w244\n- w245\n- w246\n- w247\n- w248\n- w249\n- w250\n- w251\n- w252\n- w253\n- w254\n- w255\n- w256\n- w257\n- w258\n- w259\n- w260\n- w261\n- w262\n- w263\n- w264\n- w265\n- w266\n- w267\n- w268\n- w269\n- w270\n- w271\n- w272\n- w273\n- w274\n- w275\n- w276\n- w277\n- w278\n- w279\n- w280\n- w281\n- w282\n- w283\n- w284\n- w285\n- w286\n- w287\n- w288\n- w289\n- w290\n- w291\n- w292\n- w293\n- w294\n- w295\n- w296\n- w297\n- w298\n- w299\n"
+  },
+  {
+   "name": "add_crlf_existing_keeps_bytes",
+   "initial": "# h\r\n- WTO\r\n",
+   "op": "add",
+   "args": [
+    "WTO"
+   ],
+   "result": {
+    "added": [],
+    "skipped": []
+   },
+   "expected": "# h\r\n- WTO\r\n"
+  },
+  {
+   "name": "add_crlf_new_rewrites_lf",
+   "initial": "# h\r\n- WTO\r\n",
+   "op": "add",
+   "args": [
+    "OECD"
+   ],
+   "result": {
+    "added": [
+     "OECD"
+    ],
+    "skipped": []
+   },
+   "expected": "# h\n- WTO\n- OECD\n"
+  },
+  {
+   "name": "add_no_trailing_newline",
+   "initial": "- WTO",
+   "op": "add",
+   "args": [
+    "OECD"
+   ],
+   "result": {
+    "added": [
+     "OECD"
+    ],
+    "skipped": []
+   },
+   "expected": "- WTO\n- OECD\n"
+  },
+  {
+   "name": "remove_multiple_lines_same_term",
+   "initial": "# h\n- WTO\n* WTO\n  - WTO  \n- OECD\n",
+   "op": "remove",
+   "args": [
+    "WTO"
+   ],
+   "result": {
+    "removed": 3
+   },
+   "expected": "# h\n- OECD\n"
+  },
+  {
+   "name": "remove_missing_file_does_not_create",
+   "initial": null,
+   "op": "remove",
+   "args": [
+    "WTO"
+   ],
+   "result": {
+    "removed": 0
+   },
+   "expected": null
+  },
+  {
+   "name": "remove_absent_term_keeps_crlf",
+   "initial": "# h\r\n- WTO\r\n",
+   "op": "remove",
+   "args": [
+    "OECD"
+   ],
+   "result": {
+    "removed": 0
+   },
+   "expected": "# h\r\n- WTO\r\n"
+  },
+  {
+   "name": "rename_keeps_marker_and_indent",
+   "initial": "# h\n  * 김철수  \n- OECD\n",
+   "op": "rename",
+   "args": {
+    "old": "김철수",
+    "new": " 김철호 "
+   },
+   "result": {
+    "changed": true
+   },
+   "expected": "# h\n  * 김철호\n- OECD\n"
+  },
+  {
+   "name": "rename_into_existing_drops_old",
+   "initial": "- 김철호\n- OECD2\n",
+   "op": "rename",
+   "args": {
+    "old": "김철호",
+    "new": "OECD2"
+   },
+   "result": {
+    "changed": true
+   },
+   "expected": "- OECD2\n"
+  },
+  {
+   "name": "rename_same_term_noop",
+   "initial": "- WTO\r\n",
+   "op": "rename",
+   "args": {
+    "old": "WTO",
+    "new": " WTO "
+   },
+   "result": {
+    "changed": false
+   },
+   "expected": "- WTO\r\n"
+  },
+  {
+   "name": "rename_empty_new_error",
+   "initial": "- WTO\n",
+   "op": "rename",
+   "args": {
+    "old": "WTO",
+    "new": "   "
+   },
+   "result": {
+    "error": "invalid_term"
+   },
+   "expected": "- WTO\n"
+  },
+  {
+   "name": "rename_too_long_41_error",
+   "initial": "- WTO\n",
+   "op": "rename",
+   "args": {
+    "old": "WTO",
+    "new": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+   },
+   "result": {
+    "error": "invalid_term"
+   },
+   "expected": "- WTO\n"
+  },
+  {
+   "name": "rename_missing_old_noop",
+   "initial": "- WTO\r\n",
+   "op": "rename",
+   "args": {
+    "old": "OECD",
+    "new": "WHO"
+   },
+   "result": {
+    "changed": false
+   },
+   "expected": "- WTO\r\n"
+  },
+  {
+   "name": "rename_missing_file_noop",
+   "initial": null,
+   "op": "rename",
+   "args": {
+    "old": "WTO",
+    "new": "WHO"
+   },
+   "result": {
+    "changed": false
+   },
+   "expected": null
+  },
+  {
+   "name": "load_fullwidth_and_nbsp_spaces",
+   "initial": "　- WTO　\n*　김철수 \n",
+   "op": "load",
+   "args": null,
+   "result": {
+    "terms": [
+     "WTO",
+     "김철수"
+    ]
+   },
+   "expected": "　- WTO　\n*　김철수 \n"
+  },
+  {
+   "name": "remove_fullwidth_and_nbsp_spaces",
+   "initial": "　- WTO　\n*　김철수 \n",
+   "op": "remove",
+   "args": [
+    "　WTO "
+   ],
+   "result": {
+    "removed": 1
+   },
+   "expected": "*　김철수 \n"
+  },
+  {
+   "name": "rename_duplicate_old_lines_collapses_to_one",
+   "initial": "- A\n- A\n",
+   "op": "rename",
+   "args": {
+    "old": "A",
+    "new": "C"
+   },
+   "result": {
+    "changed": true
+   },
+   "expected": "- C\n"
+  },
+  {
+   "name": "load_unicode_line_separator_2028",
+   "initial": "- WTO - OECD\n",
+   "op": "load",
+   "args": null,
+   "result": {
+    "terms": [
+     "WTO",
+     "OECD"
+    ]
+   },
+   "expected": "- WTO - OECD\n"
+  },
+  {
+   "name": "add_unicode_line_separator_2028",
+   "initial": "- WTO - OECD\n",
+   "op": "add",
+   "args": [
+    "WHO"
+   ],
+   "result": {
+    "added": [
+     "WHO"
+    ],
+    "skipped": []
+   },
+   "expected": "- WTO\n- OECD\n- WHO\n"
+  }
+ ]
+}

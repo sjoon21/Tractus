@@ -1,0 +1,3 @@
+# 워크스페이스 빌드 결과를 예전 자리(app/src-tauri/target)에 둔다: install.sh·build_app_bundle.sh·clean.sh·문서가 그 경로를 쓴다
+[build]
+target-dir = "app/src-tauri/target"

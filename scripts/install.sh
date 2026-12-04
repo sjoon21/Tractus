@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tractus 설치: 코어(uv) + 녹음 헬퍼(swift) + 데스크톱 앱(pnpm, tauri)을 이 저장소 안에서 빌드한다.
+# Tractus 설치: 순수 Rust 코어(cargo) + 녹음 헬퍼(swift) + 데스크톱 앱(pnpm, tauri)을 이 저장소 안에서 빌드한다.
 # 여러 번 실행해도 안전하다. 사용법은 --help, 안내서는 docs/setup.md.
 set -euo pipefail
 
@@ -29,7 +29,7 @@ usage() {
   --copy-app          만든 앱을 ~/Applications 에 복사합니다
   -h, --help          이 도움말
 
-도구(Rust, Node.js, pnpm, uv, ffmpeg)가 없으면 먼저 scripts/bootstrap.sh 를 실행하세요.
+도구(Rust, mlx, mlx-c, Node.js, pnpm, ffmpeg)가 없으면 먼저 scripts/bootstrap.sh 를 실행하세요.
 
 예: scripts/install.sh --check
     scripts/install.sh --models standard --copy-app
@@ -111,8 +111,17 @@ preflight() {
   if command -v pnpm >/dev/null 2>&1; then ok "pnpm $(pnpm -v)"
   else fail "pnpm이 없습니다. scripts/bootstrap.sh 를 먼저 실행하세요 (brew install pnpm)"; fi
 
-  if command -v uv >/dev/null 2>&1; then ok "uv $(uv --version | awk '{print $2}')"
-  else fail "uv가 없습니다. scripts/bootstrap.sh 를 먼저 실행하세요 (brew install uv)"; fi
+  local mlxc_prefix="" mlx_prefix=""
+  for base in /opt/homebrew/opt /usr/local/opt; do
+    [ -z "$mlx_prefix" ] && [ -f "$base/mlx/lib/libmlx.dylib" ] && [ -f "$base/mlx/lib/mlx.metallib" ] && mlx_prefix="$base/mlx"
+    [ -z "$mlxc_prefix" ] && [ -f "$base/mlx-c/lib/libmlxc.dylib" ] && mlxc_prefix="$base/mlx-c"
+  done
+  if command -v brew >/dev/null 2>&1; then
+    [ -n "$mlx_prefix" ] || { local p; p="$(brew --prefix mlx 2>/dev/null || true)"; [ -n "$p" ] && [ -f "$p/lib/libmlx.dylib" ] && mlx_prefix="$p"; }
+    [ -n "$mlxc_prefix" ] || { local p; p="$(brew --prefix mlx-c 2>/dev/null || true)"; [ -n "$p" ] && [ -f "$p/lib/libmlxc.dylib" ] && mlxc_prefix="$p"; }
+  fi
+  if [ -n "$mlx_prefix" ] && [ -n "$mlxc_prefix" ]; then ok "mlx + mlx-c ($mlxc_prefix/lib/libmlxc.dylib)"
+  else fail "mlx 또는 mlx-c가 없습니다. scripts/bootstrap.sh 또는 brew install mlx mlx-c"; fi
 
   if command -v ffmpeg >/dev/null 2>&1; then ok "ffmpeg ($(command -v ffmpeg))"
   elif command -v brew >/dev/null 2>&1; then
@@ -124,11 +133,11 @@ preflight() {
 
 plan() {
   step "할 일"
-  echo "  1. uv sync                                  코어(tractus 명령) 설치 → .venv"
-  echo "  2. (recorder) swift build -c release       녹음 프로그램 빌드 → recorder/.build/release/tractus-rec"
-  [ "$WITH_FLUID" -eq 1 ] && echo "     (recorder/diar) swift build -c release   9명 이상 구분 헬퍼 빌드 → recorder/diar/.build/release/tractus-diar"
-  echo "  3. pnpm install --frozen-lockfile           앱 의존성 설치"
-  echo "  4. pnpm tauri build --bundles app           앱 빌드 → ${APP_BUNDLE#"$REPO"/}"
+  echo "  1. cargo build --release --locked -p tractus-cli  코어(tractus) 빌드 → app/src-tauri/target/release/tractus"
+  echo "  2. (recorder) swift build -c release            녹음 프로그램 빌드 → recorder/.build/release/tractus-rec"
+  [ "$WITH_FLUID" -eq 1 ] && echo "     (recorder/diar) swift build -c release        9명 이상 구분 헬퍼 빌드 → recorder/diar/.build/release/tractus-diar"
+  echo "  3. pnpm install --frozen-lockfile                앱 의존성 설치"
+  echo "  4. pnpm tauri build --bundles app                앱 빌드 → ${APP_BUNDLE#"$REPO"/}"
   [ "$COPY_APP" -eq 1 ] && echo "  5. ~/Applications/Tractus.app 으로 복사"
   [ -n "$MODELS_PRESET" ] && echo "  6. tractus models download --preset $MODELS_PRESET   모델 받기"
   return 0
@@ -151,8 +160,10 @@ if [ "$FAILS" -gt 0 ]; then
   exit 1
 fi
 
-step "1/4 코어 설치 (uv sync)"
-(cd "$REPO" && uv sync)
+step "1/4 코어 빌드 (cargo build --release --locked -p tractus-cli)"
+(cd "$REPO" && cargo build --release --locked -p tractus-cli)
+CORE_BIN="$REPO/app/src-tauri/target/release/tractus"
+[ -x "$CORE_BIN" ] || { echo "${R}빌드된 tractus를 찾을 수 없습니다: $CORE_BIN${N}" >&2; exit 1; }
 
 step "2/4 녹음 프로그램 빌드 (swift)"
 (cd "$REPO/recorder" && swift build -c release)
@@ -179,9 +190,9 @@ fi
 
 if [ -n "$MODELS_PRESET" ]; then
   step "모델 받기 ($MODELS_PRESET)"
-  if (cd "$REPO" && uv run tractus models --help >/dev/null 2>&1); then
-    (cd "$REPO" && uv run tractus models download --preset "$MODELS_PRESET") \
-      || warn "모델을 다 받지 못했습니다. 같은 명령을 다시 실행하면 이어 받습니다: uv run tractus models download --preset $MODELS_PRESET"
+  if "$CORE_BIN" models --help >/dev/null 2>&1; then
+    "$CORE_BIN" models download --preset "$MODELS_PRESET" \
+      || warn "모델을 다 받지 못했습니다. 같은 명령을 다시 실행하면 이어 받습니다: $CORE_BIN models download --preset $MODELS_PRESET"
   else
     warn "이 버전의 tractus에는 models 명령이 없어 건너뜁니다. 앱 왼쪽 아래 ‘모델’에서 받으세요"
   fi
@@ -192,7 +203,8 @@ fi
 saved_paths_check() {
   local f="${TRACTUS_APP_SETTINGS:-$HOME/Library/Application Support/dev.tractus.app/settings.json}" out key why val
   [ -f "$f" ] || return 0
-  out="$("$REPO/.venv/bin/python" - "$f" "$REPO/.venv/bin/tractus" "$REPO/recorder/.build/release/tractus-rec" <<'PY' || true
+  command -v python3 >/dev/null 2>&1 || return 0
+  out="$(python3 - "$f" "$CORE_BIN" "$REPO/recorder/.build/release/tractus-rec" <<'PY' || true
 import json, os, sys
 
 f, *built = sys.argv[1:]
@@ -216,7 +228,7 @@ PY
 }
 
 step "설치 점검"
-doctor_out=$("$REPO/.venv/bin/tractus" doctor 2>&1) || warn "tractus doctor를 실행하지 못했습니다"  # 파이프 앞의 종료 코드를 봐야 한다 (sed의 것이 아니라)
+doctor_out=$("$CORE_BIN" doctor 2>&1) || warn "tractus doctor를 실행하지 못했습니다"  # 파이프 앞의 종료 코드를 봐야 한다 (sed의 것이 아니라)
 printf '%s\n' "$doctor_out" | sed 's/^/  /'
 saved_paths_check
 

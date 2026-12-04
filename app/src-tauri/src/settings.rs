@@ -122,6 +122,24 @@ impl Settings {
         expand(&self.home)
     }
 
+    /// `paths.py::models_dir`와 동일한 모델 폴더 해석:
+    /// `settings.models_dir` -> `$TRACTUS_MODELS_DIR` -> 기존 모델이 있는 `$TRACTUS_HOME/models` -> OS 기본 앱 모델 폴더.
+    pub(crate) fn models_dir_resolved(&self) -> PathBuf {
+        tractus_core::models_registry::resolve_models_dir(
+            (!self.models_dir.is_empty()).then_some(self.models_dir.as_str()),
+            std::env::var("TRACTUS_MODELS_DIR").ok().as_deref(),
+            &self.home(),
+            tractus_core::models_registry::Platform::current(),
+        )
+    }
+
+    pub(crate) fn has_local_embedding_model(&self) -> bool {
+        self.models_dir_resolved()
+            .join(tractus_llm::embed::LOCAL_EMBED_DIR)
+            .join("model.safetensors")
+            .is_file()
+    }
+
     /// 설정 파일을 읽는다. 없거나 깨졌으면 기본값. 저장된 코어·녹음 프로그램 경로가 없는 파일이면 자동으로 되돌리고 `stale`에 남긴다
     /// (파일 자체는 다음 저장 때 고쳐진다). 자동 후보와 같은 값(예전에 기본값을 저장한 것)은 조용히 자동으로 바꾼다
     pub(crate) fn load(raw: Option<&str>) -> Settings {
@@ -246,11 +264,23 @@ impl Settings {
         if reg.contains(&chosen) { chosen } else { reg.first().copied().unwrap_or(chosen) }
     }
 
-    /// tractus CLI는 현재 폴더의 .env/.env.local(API 키)을 읽는다. 저장소 .venv의 실행 파일이면 저장소 루트에서 실행한다.
+    /// tractus CLI는 현재 폴더의 .env/.env.local(API 키)을 읽는다. 저장소 내 실행 파일(.venv 또는 target/{release,debug})이면 저장소 루트에서 실행한다.
     pub(crate) fn tractus_cwd(&self) -> PathBuf {
         let bin = self.tractus_path();
-        // Windows venv는 실행 파일을 Scripts/에 둔다
-        match bin.parent().filter(|p| p.ends_with(".venv/bin") || p.ends_with(".venv/Scripts")).and_then(Path::parent).and_then(Path::parent) {
+        let venv_repo = bin
+            .parent()
+            .filter(|p| p.ends_with(".venv/bin") || p.ends_with(".venv/Scripts"))
+            .and_then(Path::parent)
+            .and_then(Path::parent);
+        let cargo_repo = bin
+            .parent()
+            .filter(|p| p.ends_with("app/src-tauri/target/release") || p.ends_with("app/src-tauri/target/debug"))
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .filter(|p| p.join("Cargo.toml").is_file());
+        match venv_repo.or(cargo_repo) {
             Some(repo) => repo.to_path_buf(),
             None => {
                 // 깨끗한 Mac에는 데이터 폴더가 아직 없다: 없는 폴더에서는 실행이 ENOENT로 실패하므로 먼저 만든다 (만들지 못하면 그대로 두고 실행이 오류를 말한다)
@@ -284,12 +314,14 @@ impl Settings {
     }
 
     /// 요약·질문처럼 AI 공급자를 부르는 실행만 쓴다 (녹음·변환은 `tractus`). provider: 이번에 고른 서비스 (없으면 기본). 그 서비스의 키를 환경변수로만 넘긴다 (llm_key.rs)
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn tractus_llm<S: AsRef<OsStr>>(&self, args: &[S], provider: Option<&str>) -> Result<Command, String> {
         let mut cmd = self.tractus_llm_with(args, self.config_dir.as_deref(), provider, |k| std::env::var(k).ok())?;
         cmd.envs(self.embed_key_env(|k| std::env::var(k).ok())); // 요약 뒤 색인·질문의 검색이 임베딩한다 (옵트인일 때만)
         Ok(cmd)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn tractus_llm_with<S: AsRef<OsStr>>(&self, args: &[S], config_dir: Option<&Path>, provider: Option<&str>, env: impl Fn(&str) -> Option<String>) -> Result<Command, String> {
         let mut cmd = self.tractus(args);
         let choice = self.llm_choice(provider)?;
@@ -444,7 +476,11 @@ mod tests {
     fn settings_defaults_and_env() {
         let s = Settings { home: "~/Tractus".into(), models_dir: String::new(), ..Default::default() };
         assert!(s.tractus_bin.is_empty() && s.rec_bin.is_empty()); // 자동: 경로를 저장하지 않는다
-        assert!(s.tractus_resolved().path.ends_with(if cfg!(windows) { ".venv/Scripts/tractus.exe" } else { "/.venv/bin/tractus" }));
+        assert!(s.tractus_resolved().path.ends_with(if cfg!(windows) {
+            "app/src-tauri/target/release/tractus.exe"
+        } else {
+            "app/src-tauri/target/release/tractus"
+        }));
         let env = s.child_env();
         assert!(env.iter().any(|(k, v)| k == "TRACTUS_HOME" && !v.starts_with('~')));
         assert!(!env.iter().any(|(k, _)| k == "TRACTUS_MODELS_DIR"));
@@ -669,57 +705,125 @@ mod tests {
         assert!(raw.contains("llm_profiles") && !raw.contains("key") && !raw.contains("llm_provider") && !raw.contains("config_dir"));
     }
 
-    /// 연결 테스트·모델 목록: `tractus llm test|models`를 인수 없이 (서비스·주소·AI 모델은 환경변수로) 돌리고 키를 선택한 서비스의 변수에만 싣는다. 코어는 가짜 스크립트
-    #[cfg(unix)] // sh 스크립트·유닉스 신호를 쓴다
+    /// 연결 테스트·모델 목록: 프로세스 내 HTTP 클라이언트가 선택한 공급자의 키·주소·모델을 쓰고 다른 공급자 키는 보내지 않는다
     #[test]
     fn llm_test_runs_the_core_with_injected_env() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
+
         let root = std::env::temp_dir().join(format!("tractus-llmtest-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (home, cfg, bin) = (root.join("home"), root.join("config"), root.join("fake-tractus"));
         std::fs::create_dir_all(&home).unwrap();
         paths::NO_AUTO.set(true);
-        // 받은 인수와 환경을 JSON 한 줄로 돌려준다. 키는 있다는 사실만 (값은 출력하지 않는다)
-        let script = |ok: bool| {
-            let body = if ok {
-                r#"if [ "$2" = models ]; then printf '{"models": ["%s"]}\n' "$TRACTUS_LLM_PROVIDER"; else printf '{"ok": true, "provider": "%s", "model": "%s", "host": "%s", "latency_ms": 7}\n' "$TRACTUS_LLM_PROVIDER" "$*" "${ANTHROPIC_API_KEY:+key-set}${OPENAI_API_KEY:+WRONG}"; fi"#
-            } else {
-                r#"printf '{"event":"error","message":"boom","code":"llm_auth"}\n'; exit 1"#
-            };
-            std::fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
-            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mock_url = format!("http://127.0.0.1:{port}/v1");
+        let auths: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+        let fail_401 = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let shut = Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+        let a_ref = Arc::clone(&auths);
+        let f_ref = Arc::clone(&fail_401);
+        let s_ref = Arc::clone(&shut);
+        std::thread::spawn(move || {
+            listener.set_nonblocking(true).ok();
+            while !s_ref.load(std::sync::atomic::Ordering::Relaxed) {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let a_ref = Arc::clone(&a_ref);
+                    let f_ref = Arc::clone(&f_ref);
+                    std::thread::spawn(move || {
+                        let _ = stream.set_nonblocking(false);
+                        let mut reader = BufReader::new(stream.try_clone().unwrap());
+                        let mut line = String::new();
+                        let _ = reader.read_line(&mut line);
+                        let path = line.split_whitespace().nth(1).unwrap_or("").to_string();
+                        let mut auth = String::new();
+                        let mut clen = 0usize;
+                        loop {
+                            let mut h = String::new();
+                            if reader.read_line(&mut h).unwrap_or(0) == 0 { break; }
+                            let t = h.trim_end_matches(['\r', '\n']);
+                            if t.is_empty() { break; }
+                            if let Some((k, v)) = t.split_once(':') {
+                                if k.trim().eq_ignore_ascii_case("authorization") { auth = v.trim().to_string(); }
+                                if k.trim().eq_ignore_ascii_case("content-length") { clen = v.trim().parse().unwrap_or(0); }
+                            }
+                        }
+                        if clen > 0 {
+                            let mut buf = vec![0u8; clen];
+                            let _ = reader.read_exact(&mut buf);
+                        }
+                        a_ref.lock().unwrap().push((path.clone(), auth));
+                        let (status, body) = if f_ref.load(std::sync::atomic::Ordering::Relaxed) {
+                            (401, r#"{"error":{"message":"boom"}}"#.to_string())
+                        } else if path.ends_with("/models") {
+                            (200, r#"{"object":"list","data":[{"id":"models/claude-x"}]}"#.to_string())
+                        } else {
+                            (200, r#"{"id":"x","choices":[{"message":{"content":"OK"}}]}"#.to_string())
+                        };
+                        let resp = format!(
+                            "HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                    });
+                } else {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        });
+
+        let s = Settings {
+            tractus_bin: bin.to_string_lossy().into_owned(),
+            home: home.to_string_lossy().into_owned(),
+            llm_default: "openai".into(),
+            llm_profiles: profiles(&[("claude", &mock_url, "claude-x"), ("openai", &mock_url, "gpt-x")]),
+            config_dir: Some(cfg.clone()),
+            ..Default::default()
         };
-        let s = Settings { tractus_bin: bin.to_string_lossy().into_owned(), home: home.to_string_lossy().into_owned(), llm_default: "openai".into(), llm_profiles: profiles(&[("claude", "", "claude-x")]), config_dir: Some(cfg.clone()), ..Default::default() };
         let none = |_: &str| None;
         llm_key::save(&cfg, "claude", "test-key-123").unwrap();
         llm_key::save(&cfg, "openai", "other-key-4567").unwrap();
-        script(true);
+
         // 고른 서비스(claude)로 돈다: 기본 공급자(openai)가 아니라
         let r = llm_key::run_test_for(&s, Some(&cfg), Some("claude"), none).unwrap();
         assert!(r.ok && r.provider.as_deref() == Some("claude"));
-        assert_eq!(r.model.as_deref(), Some("llm test")); // 인수는 `llm test`뿐
-        assert_eq!(r.host.as_deref(), Some("key-set")); // 키는 선택한 서비스의 변수에만
-        assert_eq!(llm_key::run_models_for(&s, Some(&cfg), Some("claude"), none).unwrap().models, ["claude"]);
-        assert_eq!(llm_key::run_models_for(&s, Some(&cfg), None, none).unwrap().models, ["openai"]); // 없으면 기본 공급자
-        // 실패: 코어의 코드와 문구가 그대로 온다
-        script(false);
+        assert_eq!(r.model.as_deref(), Some("claude-x"));
+        assert_eq!(r.host.as_deref(), Some(format!("127.0.0.1:{port}").as_str()));
+        assert_eq!(llm_key::run_models_for(&s, Some(&cfg), Some("claude"), none).unwrap().models, ["claude-x"]);
+        assert_eq!(llm_key::run_models_for(&s, Some(&cfg), None, none).unwrap().models, ["claude-x"]);
+        {
+            let recorded = auths.lock().unwrap();
+            assert_eq!(recorded[0], ("/v1/chat/completions".into(), "Bearer test-key-123".into()));
+            assert_eq!(recorded[1], ("/v1/models".into(), "Bearer test-key-123".into()));
+            assert_eq!(recorded[2], ("/v1/models".into(), "Bearer other-key-4567".into()));
+        }
+
+        // 실패: HTTP 401 -> llm_auth (키 미노출)
+        fail_401.store(true, std::sync::atomic::Ordering::Relaxed);
         let r = llm_key::run_test_for(&s, Some(&cfg), Some("claude"), none).unwrap();
-        assert_eq!((r.ok, r.code.as_deref(), r.message.as_deref()), (false, Some("llm_auth"), Some("boom")));
+        assert_eq!((r.ok, r.code.as_deref()), (false, Some("llm_auth")));
+        assert!(r.message.as_deref().unwrap().contains("HTTP 401"));
         let m = llm_key::run_models_for(&s, Some(&cfg), Some("claude"), none).unwrap();
-        assert_eq!((m.models.len(), m.code.as_deref(), m.message.as_deref()), (0, Some("llm_auth"), Some("boom")));
+        assert_eq!((m.models.len(), m.code.as_deref()), (0, Some("llm_auth")));
+
         // 직접 입력: 이 Mac이 아닌 주소에 키가 없으면 실행하지 않고 설정 오류
         let custom = Settings { llm_profiles: profiles(&[("custom", "https://gw.example.com/v1", "")]), ..s.clone() };
         let r = llm_key::run_test_for(&custom, Some(&cfg), Some("custom"), none).unwrap();
         assert_eq!(r.code.as_deref(), Some("llm_config"));
         assert_eq!(llm_key::run_models_for(&custom, Some(&cfg), Some("custom"), none).unwrap().code.as_deref(), Some("llm_config"));
+
         // 이 Mac 주소는 키 없이도 실행한다
-        script(true);
-        let local = Settings { llm_profiles: profiles(&[("custom", "http://localhost:11434/v1", "")]), ..s.clone() };
+        fail_401.store(false, std::sync::atomic::Ordering::Relaxed);
+        let local = Settings { llm_profiles: profiles(&[("custom", &mock_url, "local-m")]), ..s.clone() };
         assert!(llm_key::run_test_for(&local, Some(&cfg), Some("custom"), none).unwrap().ok);
-        // 모르는 서비스는 실행하지 않는다. 실행 파일이 없으면 오류 (첫 줄은 화면 문장)
+        // 모르는 서비스는 오류
         assert!(llm_key::run_test_for(&local, Some(&cfg), Some("../x"), none).is_err());
-        let missing = Settings { tractus_bin: "/no/such/tractus".into(), ..local };
-        assert!(llm_key::run_test_for(&missing, Some(&cfg), Some("custom"), none).unwrap_err().contains("실행할 수 없습니다"));
+
+        shut.store(true, std::sync::atomic::Ordering::Relaxed);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

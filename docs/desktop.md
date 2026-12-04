@@ -273,6 +273,8 @@ stdin으로 JSON 객체 하나를 받는다. 앱은 argv로 실행하고(셸 없
 | `glossary remove [--] <용어>…` | `{"removed":N}` — 없는 용어는 건너뜀 |
 | `glossary rename <옛> <새>` | `{"changed":bool}` — 새 용어가 이미 있으면 옛 줄만 지운다. 새 용어가 1~40자가 아니면 종료 코드 2 |
 
+앱은 v3.159부터 이 명령을 부르지 않고 `tractus-core::glossary`로 같은 규칙·같은 잠금(`.glossary.lock`)으로 직접 쓴다.
+
 ### 2.4 `tractus export <회의> --format <형식> --out <경로> [--force] [--summary KEY …] [--parts transcript,memo,marks]`
 
 파일을 쓰고 stdout에 `{"path":"<절대 경로>"}`를 출력한다. `--out`이 이미 있으면 `--force`일 때만 덮어쓰고, 아니면 종료 코드 1이다. 모든 형식이 화자는 `store.speaker_display`(이름, 없으면 `S3` → `참석자 3`, 화자를 모르면 비움), 본문은 `corrected_text ?? text`를 쓴다. transcript.md·vtt도 같다.

@@ -1,6 +1,6 @@
 [package]
 name = "tractus-app"
-version = "0.6.6"
+version = "0.7.0"
 description = "Tractus 데스크톱 앱"
 license = "Apache-2.0"
 edition = "2021"
@@ -27,6 +27,12 @@ tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
 # 설치가 끝난 뒤 '다시 열기'(relaunch) 용 (MIT/Apache-2.0)
 tauri-plugin-process = "2"
+# 공용 코어 (docs/design/rust-core.md)
+tractus-core = { path = "../../crates/tractus-core" }
+tractus-index = { path = "../../crates/tractus-index" }
+tractus-llm = { path = "../../crates/tractus-llm" }
+tractus-mlx = { path = "../../crates/tractus-mlx" }
+tractus-onnx = { path = "../../crates/tractus-onnx" }
 
 [dev-dependencies]
 # 릴리스 서명 검증 테스트(tests/update_signature.rs): tauri-plugin-updater 가 쓰는 것과 같은 크레이트·버전 (둘 다 이미 Cargo.lock 에 있다)
@@ -41,7 +47,3 @@ trash = { version = "5", default-features = false, features = ["coinit_apartment
 # 하위 프로세스를 앱의 Job Object에 넣는다: 앱이 끝나면 코어·ffmpeg가 남지 않게 (MIT/Apache-2.0, 이미 Cargo.lock에 있던 0.61, procs.rs)
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
-# 개발 빌드의 디버그 정보를 줄 번호만 남긴다 (역추적은 그대로, 깨끗한 개발 빌드의 target이 약 28% 작다: docs/setup.md 2026-10-15 실측).
-# 증분 컴파일은 기본값(켜짐)을 그대로 둔다. 릴리스 빌드(install.sh)에는 영향이 없다.
-[profile.dev]
-debug = "line-tables-only"

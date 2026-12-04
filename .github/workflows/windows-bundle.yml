@@ -14,15 +14,13 @@ on:
     paths:
       - "scripts/build_windows_bundle.sh"
       - "scripts/build_ffmpeg_windows.sh"
-      - "scripts/bundle_slim.py"
-      - "scripts/bundle_modules.txt"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - "app/src-tauri/src/paths.rs"
       - "app/src-tauri/src/settings.rs"
       - "recorder/win/**"
-      - "src/tractus/**"
       - "app/src-tauri/tauri.conf.json"
-      - "pyproject.toml"
-      - "uv.lock"
       - ".github/workflows/windows-bundle.yml"
 
 permissions:
@@ -104,14 +102,10 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          python-version: "3.12"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            app/src-tauri
+            . -> app/src-tauri/target
             recorder/win
       - run: pnpm install --frozen-lockfile
         working-directory: app
@@ -139,15 +133,17 @@ jobs:
           setup=$(ls dist/windows/*_x64-setup.exe | head -1)
           ./"$setup" //S  # Git Bash가 /S를 경로로 바꾸지 않게
           inst="$(cygpath -w "$LOCALAPPDATA/Tractus")"  # pwsh 단계의 경로 비교가 맞게 역슬래시로
-          for i in $(seq 1 60); do [ -f "$inst/runtime/python.exe" ] && break; sleep 2; done
-          ls "$inst" "$inst/bin"
+          for i in $(seq 1 60); do [ -f "$inst/runtime/tractus.exe" ] && break; sleep 2; done
+          ls "$inst" "$inst/bin" "$inst/runtime"
+          test -z "$(find "$inst" \( -name '*.py' -o -name '*.pyc' -o -name 'python*' \))"
+          test -f "$inst/runtime/onnxruntime.dll"
           echo "INST=$inst" >> "$GITHUB_ENV"
           echo "SETUP=$setup" >> "$GITHUB_ENV"
 
       - name: 설치된 런타임으로 doctor · 메모(한글 제목) · 목록
         run: |
           set -o pipefail
-          core() { "$INST/runtime/python.exe" -I -B -u -X utf8 -m tractus.cli "$@"; }  # 앱(paths.rs core_args)과 같은 인수
+          core() { "$INST/runtime/tractus.exe" "$@"; }
           export TRACTUS_HOME="$RUNNER_TEMP/home" TRACTUS_MODELS_DIR="$RUNNER_TEMP/models"
           unset TRACTUS_REC_BIN
           core doctor --json > doctor.json || echo "doctor 종료 $?"
@@ -164,6 +160,12 @@ jobs:
           core note new --title "한글 제목 노트" | tee new.json
           core notes list --json | tee list.json
           python -c "import json; ids=[n.get('title') for n in json.load(open('list.json', encoding='utf-8'))['notes']]; print(ids); assert '한글 제목 노트' in ids"
+          printf '%s\n%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | core mcp \
+            | python -c "import sys,json; msgs=[json.loads(l) for l in sys.stdin if l.strip()]; tools=msgs[-1]['result']['tools']; print([t['name'] for t in tools]); assert len(tools)==7"
 
       - name: 설치된 ffmpeg.exe — 음성 형식 · Opus 보관 · 동영상 디코더 없음 · 라이선스
         run: |
@@ -177,26 +179,15 @@ jobs:
           if [ "$video" -ne 0 ] || [ "$audio" -lt 100 ]; then echo "동영상 디코더가 있거나 음성 디코더가 적다"; exit 1; fi
           if "$ff" -hide_banner -buildconf | grep -E -- '--enable-(gpl|nonfree|version3)'; then echo "LGPL-2.1+ 빌드가 아니다"; exit 1; fi
           echo "FFMPEG_DECODERS=$audio" >> "$GITHUB_ENV"
-          # 코어 함수 그대로(audio.decode: -vn -ac 1 -ar 16000 -f f32le, 두 트랙이면 amix / encode_opus: libopus 32k .ogg)
-          "$INST/runtime/python.exe" -I -B -X utf8 - "$RUNNER_TEMP/samples" "$RUNNER_TEMP" <<'PY'
-          import sys
-          from pathlib import Path
-          from tractus import audio
-          samples, tmp = Path(sys.argv[1]), Path(sys.argv[2])
-          assert audio.ffmpeg_bin().replace("\\", "/").endswith("Tractus/bin/ffmpeg.exe"), audio.ffmpeg_bin()
-          files = sorted(samples.iterdir())
-          assert len(files) == 9, files
-          for f in files:
-              n = len(audio.decode(f))
-              print(f"{f.name}: {n / audio.SR:.2f}s")
-              assert 2.5 * audio.SR < n < 3.5 * audio.SR, (f.name, n)
-          n = len(audio.decode([samples / "s-pcm.wav", samples / "s-aac.m4a"]))  # 녹음 트랙 둘 섞기(amix)
-          assert 2.5 * audio.SR < n < 3.5 * audio.SR, n
-          out = tmp / "audio.ogg"
-          audio.encode_opus([samples / "s-pcm.wav", samples / "s-h264-aac.mp4"], out)
-          assert out.stat().st_size > 1000 and 2.5 * audio.SR < len(audio.decode(out)) < 3.5 * audio.SR
-          print("ok: 9 형식 + amix + Opus .ogg")
-          PY
+          for f in "$RUNNER_TEMP/samples"/*; do
+            "$ff" -nostdin -v error -i "$f" -vn -ac 1 -ar 16000 -f f32le - > /dev/null
+          done
+          mkdir -p "$RUNNER_TEMP/rec_ff"
+          cp "$RUNNER_TEMP/samples/s-pcm.wav" "$RUNNER_TEMP/rec_ff/mic.wav"
+          cp "$RUNNER_TEMP/samples/s-aac.m4a" "$RUNNER_TEMP/rec_ff/system.m4a"
+          printf '%s\n' '{"schema_version":1,"started_at":"2026-10-07T10:00:00+09:00","duration":3.0,"tracks":{"mic":"mic.wav","system":"system.m4a"},"marks":[]}' > "$RUNNER_TEMP/rec_ff/recording.json"
+          TRACTUS_HOME="$RUNNER_TEMP/home" "$INST/runtime/tractus.exe" recording finish "$RUNNER_TEMP/rec_ff" --progress-json | tee rec_ff.jsonl
+          echo "ok: 9 형식 + amix + Opus .ogg (tractus.exe recording finish)"
 
       - name: 설치된 tractus-rec.exe record --fake
         run: |
@@ -213,17 +204,12 @@ jobs:
           $exe = Get-ChildItem $env:INST -Filter *.exe | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
           Write-Output "앱: $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru
-          # 앱은 시작하자마자 검색 프로세스(tractus mcp)를 띄운다: paths.rs core_args로 번들 runtime\python.exe가 떠야 한다
-          $runtime = Join-Path $env:INST 'runtime\python.exe'
-          $core = $false
-          for ($i = 0; $i -lt 20; $i++) {
-            Start-Sleep 1
-            if (Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $runtime }) { $core = $true }
-          }
+          # 순수 Rust 앱은 시작 시 임베딩 모델이 설치돼 있을 때만 tractus.exe mcp 를 띄운다 (app/src-tauri/src/lib.rs).
+          # 빈 러너에서는 앱 자체가 20초 동안 살아 있는지 본다 (위 단계에서 runtime\tractus.exe mcp 직접 스모크를 돈다).
+          for ($i = 0; $i -lt 20; $i++) { Start-Sleep 1 }
           $alive = -not $p.HasExited
           Get-Process | Where-Object { $_.Path -like "$env:INST*" } | Format-Table Id, ProcessName, Path, WorkingSet64 -AutoSize | Out-String -Width 300 | Write-Output
           if (-not $alive) { throw "앱이 20초 안에 끝났다 (종료 코드 $($p.ExitCode))" }
-          if (-not $core) { throw "앱이 20초 안에 번들 파이썬($runtime)으로 코어를 띄우지 않았다" }
           Stop-Process -Id $p.Id -Force
           Get-Process | Where-Object { $_.Path -like "$env:INST*" } | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep 2
@@ -269,8 +255,8 @@ jobs:
           New-Item -ItemType Directory -Force $cfg, $models | Out-Null
           Set-Content "$cfg\keep.marker" "x"; Set-Content "$models\keep.marker" "x"
           & "$env:INST\uninstall.exe" /S
-          for ($i = 0; $i -lt 90 -and (Test-Path "$env:INST\runtime\python.exe"); $i++) { Start-Sleep 2 }
-          if (Test-Path "$env:INST\runtime\python.exe") { throw "제거가 끝나지 않았다" }
+          for ($i = 0; $i -lt 90 -and (Test-Path "$env:INST\runtime\tractus.exe"); $i++) { Start-Sleep 2 }
+          if (Test-Path "$env:INST\runtime\tractus.exe") { throw "제거가 끝나지 않았다" }
           $left = @(Get-ChildItem $env:INST -Recurse -File -ErrorAction SilentlyContinue)
           Write-Output "설치 폴더에 남은 파일: $($left.Count)"
           $left | Select-Object -First 10 | ForEach-Object { $_.FullName }

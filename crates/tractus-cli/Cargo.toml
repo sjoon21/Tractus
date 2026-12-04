@@ -1,0 +1,23 @@
+[package]
+name = "tractus-cli"
+version = "0.1.0"
+description = "Tractus CLI 및 stdio JSON-RPC MCP 서버"
+license = "Apache-2.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "tractus"
+path = "src/main.rs"
+
+[dependencies]
+tractus-core = { path = "../tractus-core" }
+tractus-index = { path = "../tractus-index" }
+tractus-llm = { path = "../tractus-llm" }
+tractus-mlx = { path = "../tractus-mlx" }
+tractus-onnx = { path = "../tractus-onnx" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

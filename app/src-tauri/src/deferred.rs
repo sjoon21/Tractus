@@ -1,16 +1,20 @@
 //! 녹음과 변환의 분리 (docs/desktop.md §2.16 코어, §3.3 앱).
 //! - `녹음을 끝내면` 설정(`after_record`): 매번 묻기 | 바로 변환 | 저장만 하고 나중에 변환.
-//! - `recording_finish`: 끝난 녹음을 변환 전 노트로 저장한다 (`tractus recording finish`).
+//! - `recording_finish`: 끝난 녹음을 변환 전 노트로 저장한다 (`tractus-core::deferred::finish_recording`).
 //! - `convert_note`: 변환 전 노트를 그 자리에서 텍스트로 변환한다 (`tractus transcribe --into`).
 //!
 //! 두 작업은 "job" 이벤트로 진행을 보낸다 (`{job, kind: "finish" | "convert"}`). 오류 문자열: 첫 줄은 화면 문장(WORDS.md), 둘째 줄부터는 원래 오류.
 
-use crate::i18n::tv;
+use crate::applog;
 use crate::edits::clean_title;
-use crate::{cancel_index, hold, is_meeting_id, meetings, procs, release, AppState};
+use crate::i18n::{doc_words, t, tv};
+use crate::{cancel_index, hold, is_meeting_id, meetings, procs, release, AppState, Cancellable};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, State};
+use tractus_core::audio::AudioError;
+use tractus_core::deferred::{finish_recording as core_finish_recording, DeferredError};
 
 /// `after_record`가 받는 값. 화면(afterRecord.ts)이 모르는 값은 "ask"로 읽는다
 const AFTER_RECORD: &[&str] = &["ask", "convert", "later"];
@@ -33,17 +37,64 @@ pub fn set_after_record(state: State<'_, AppState>, value: String) -> Result<(),
     Ok(())
 }
 
-/// `tractus recording finish <녹음 폴더> [--title=T] --progress-json`. 이 앱이 만든 녹음 폴더만 받는다.
-/// 제목은 `=`로 붙인다: `-`로 시작하는 제목을 옵션으로 읽지 않게
-fn finish_args(home: &Path, dir: &Path, title: Option<&str>) -> Result<Vec<String>, String> {
+fn validate_finish(home: &Path, dir: &Path, title: Option<&str>) -> Result<Option<String>, String> {
     if !meetings::is_recording_dir(home, dir) {
         return Err(tv("녹음 폴더가 아닙니다: {path}", &[("path", dir.display().to_string())]));
     }
-    let mut args = vec!["recording".to_string(), "finish".into(), dir.to_string_lossy().into_owned(), "--progress-json".into()];
-    if let Some(t) = title.map(str::trim).filter(|t| !t.is_empty()) {
-        args.push(format!("--title={}", clean_title(t)?));
+    match title.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => clean_title(t).map(Some),
+        None => Ok(None),
     }
-    Ok(args)
+}
+
+fn bundled_ffmpeg_hint() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        return std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|d| d.join("bin").join("ffmpeg.exe")))
+            .filter(|p| p.is_file());
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+fn map_finish_error(rec: &Path, err: DeferredError) -> (String, Option<&'static str>, i32) {
+    let rec_str = rec.display().to_string();
+    match err {
+        DeferredError::RecordingMissing(_) if !rec.is_dir() => (
+            tv("녹음 폴더를 찾지 못했습니다: {path}", &[("path", rec_str)]),
+            Some("recording_missing"),
+            2,
+        ),
+        DeferredError::RecordingMissing(detail) if detail == rec_str => (
+            tv("{path}에 녹음된 소리가 없습니다", &[("path", rec_str)]),
+            Some("recording_missing"),
+            2,
+        ),
+        DeferredError::RecordingMissing(detail) => (
+            tv("녹음 파일을 찾지 못했습니다 (recording.json): {error}", &[("error", detail)]),
+            Some("recording_missing"),
+            2,
+        ),
+        DeferredError::Audio(AudioError::Missing) => (
+            t("음성 파일을 읽는 데 필요한 ffmpeg가 없습니다. 터미널에서 brew install ffmpeg로 설치하세요."),
+            Some("ffmpeg_missing"),
+            1,
+        ),
+        DeferredError::Audio(other) => (
+            tv("음성 파일을 읽지 못했습니다: {error}", &[("error", other.to_string())]),
+            Some("audio_failed"),
+            1,
+        ),
+        other => (
+            tv("녹음을 저장하지 못했습니다: {error}", &[("error", other.to_string())]),
+            None,
+            1,
+        ),
+    }
 }
 
 /// `tractus transcribe --into <노트 ID> --progress-json`. 노트가 변환 전인지는 코어가 본다 (`not_recorded`)
@@ -79,7 +130,7 @@ fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: S
         Ok((_stdin, child)) => {
             // stdin은 쓰지 않으므로 핸들을 바로 버려 닫는다
             if let Some(r) = running.as_mut() {
-                r.insert(job, child);
+                r.insert(job, Cancellable::Child(child));
             }
             Ok(())
         }
@@ -90,12 +141,66 @@ fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: S
     }
 }
 
-/// 끝난 녹음을 변환 전 노트로 저장한다. 성공하면 코어가 녹음 폴더를 비우고, 실패하면 녹음 폴더가 그대로 남는다 (`변환 대기 중인 녹음`)
+/// 끝난 녹음을 변환 전 노트로 저장한다 (`tractus-core` 직접 호출). 성공하면 녹음 폴더를 비우고, 실패하면 녹음 폴더가 그대로 남는다 (`변환 대기 중인 녹음`)
 #[tauri::command]
 pub fn recording_finish(app: AppHandle, state: State<'_, AppState>, dir: String, title: Option<String>, job: String) -> Result<(), String> {
-    let s = state.settings();
-    let args = finish_args(&s.home(), Path::new(&dir), title.as_deref())?;
-    start(app, &state, args, "finish", job, &dir, false)
+    let home = state.settings().home();
+    let rec_dir = PathBuf::from(&dir);
+    let clean_t = validate_finish(&home, &rec_dir, title.as_deref())?;
+    let key = hold(&state.busy, &dir);
+    let busy = state.busy.clone();
+    cancel_index(&state.index);
+    let ffmpeg_hint = bundled_ffmpeg_hint();
+    let default_title_fmt = t("녹음 {time}");
+    let words = doc_words();
+
+    std::thread::spawn(move || {
+        let meetings_dir = home.join("meetings");
+        let res = fs::create_dir_all(&meetings_dir)
+            .map_err(|e| DeferredError::Io(e.to_string()))
+            .and_then(|()| {
+                core_finish_recording(
+                    &rec_dir,
+                    &meetings_dir,
+                    clean_t.as_deref(),
+                    &default_title_fmt,
+                    ffmpeg_hint.as_deref(),
+                    &words,
+                    |stage| {
+                        let _ = app.emit("job", json!({"job": &job, "kind": "finish", "event": "stage", "stage": stage}));
+                    },
+                )
+            });
+
+        match res {
+            Ok((d, mid)) => {
+                let abs = fs::canonicalize(&d).unwrap_or(d);
+                let _ = app.emit(
+                    "job",
+                    json!({
+                        "job": &job,
+                        "kind": "finish",
+                        "event": "done",
+                        "meeting_id": mid,
+                        "meeting_dir": abs.to_string_lossy(),
+                    }),
+                );
+                let _ = app.emit("job", json!({"job": &job, "kind": "finish", "event": "exit", "code": 0, "stderr": ""}));
+            }
+            Err(err) => {
+                let (msg, code, exit_code) = map_finish_error(&rec_dir, err);
+                applog::write(&format!("recording_finish failed (code {exit_code}): {msg}"));
+                let mut err_ev = json!({"job": &job, "kind": "finish", "event": "error", "message": &msg});
+                if let Some(c) = code {
+                    err_ev["code"] = json!(c);
+                }
+                let _ = app.emit("job", err_ev);
+                let _ = app.emit("job", json!({"job": &job, "kind": "finish", "event": "exit", "code": exit_code, "stderr": &msg}));
+            }
+        }
+        release(&busy, &key);
+    });
+    Ok(())
 }
 
 /// 변환 전 노트를 그 자리에서 텍스트로 변환한다. 변환하는 동안 그 노트는 삭제할 수 없다
@@ -110,17 +215,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finish_command_args() {
+    fn finish_validation_and_error_mapping() {
         let home = Path::new("/h");
         let dir = Path::new("/h/recordings/01REC");
-        assert_eq!(finish_args(home, dir, None).unwrap(), ["recording", "finish", "/h/recordings/01REC", "--progress-json"]);
-        assert_eq!(finish_args(home, dir, Some("  \n ")).unwrap().len(), 4); // 빈 제목은 코어의 기본 제목(`녹음 HH:MM`)
-        // 제목은 한 줄로 줄이고 `=`로 붙인다 (`-`로 시작해도 옵션이 아니다)
-        assert_eq!(finish_args(home, dir, Some(" -주간\n 회의 ")).unwrap().last().unwrap(), "--title=-주간 회의");
-        assert!(finish_args(home, dir, Some(&"가".repeat(121))).is_err());
+        assert_eq!(validate_finish(home, dir, None).unwrap(), None);
+        assert_eq!(validate_finish(home, dir, Some("  \n ")).unwrap(), None);
+        assert_eq!(validate_finish(home, dir, Some(" -주간\n 회의 ")).unwrap().as_deref(), Some("-주간 회의"));
+        assert!(validate_finish(home, dir, Some(&"가".repeat(121))).is_err());
         for bad in ["/etc", "/h/recordings", "/h/recordings/../x", "/h/recordings/01REC/mic.wav", "/h/meetings/01ABC", "rel/01REC"] {
-            assert!(finish_args(home, Path::new(bad), None).is_err(), "{bad}");
+            assert!(validate_finish(home, Path::new(bad), None).is_err(), "{bad}");
         }
+
+        let (msg, code, ec) = map_finish_error(dir, DeferredError::Audio(AudioError::Missing));
+        assert_eq!(code, Some("ffmpeg_missing"));
+        assert_eq!(ec, 1);
+        assert!(msg.contains("ffmpeg"));
     }
 
     #[test]

@@ -58,8 +58,8 @@ jobs:
         run: pnpm build
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/src-tauri
-      - run: cargo test --locked
+          workspaces: ". -> app/src-tauri/target"
+      - run: cargo test --locked --workspace
         working-directory: app/src-tauri
       - name: copyleft 검사 (npm · Rust)
         working-directory: .

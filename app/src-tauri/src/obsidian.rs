@@ -1,11 +1,16 @@
 //! Obsidian으로 보내기 (docs/design/obsidian-export.md, docs/desktop.md §2.18).
-//! 설정 `obsidian_vault`(비면 아직 안 고름)·`obsidian_audio`와, 노트 하나를 볼트에 쓰는 `obsidian_send`(`tractus obsidian`).
+//! 설정 `obsidian_vault`(비면 아직 안 고름)·`obsidian_audio`와, 노트 하나를 볼트에 쓰는 `obsidian_send`(`tractus-core` 직접 호출).
 
-use crate::i18n::{t, tv};
-use crate::{blocking, expand, is_meeting_id, run_tractus, stdout_json, summaries, AppState, BusyGuard};
+use crate::edits::map_store_err;
+use crate::i18n::{obsidian_words, t, tv};
+use crate::{blocking, expand, is_meeting_id, summaries, AppState, BusyGuard};
 use serde_json::{json, Value};
 use std::path::Path;
 use tauri::State;
+use tractus_core::obsidian as core_obsidian;
+use tractus_core::obsidian::ObsidianError;
+use tractus_core::store::{find_meeting_dir, read_transcript};
+use tractus_core::summary_io::read_summary_data;
 
 /// 설정 파일의 두 키만 바꾼다 (다른 키·환경변수에서 온 기본값은 그대로). 볼트는 비우거나 있는 폴더의 절대 경로
 pub fn merge_obsidian(raw: Option<&str>, vault: &str, audio: bool) -> Result<String, String> {
@@ -27,16 +32,31 @@ pub fn set_obsidian(state: State<'_, AppState>, vault: String, audio: bool) -> R
     Ok(())
 }
 
-/// `tractus obsidian <id> --vault=<볼트> [--summary=K] [--audio] [--force]`. 값은 `=`로 붙인다 (`-`로 시작하는 경로를 옵션으로 읽지 않게)
-fn send_args(id: &str, vault: &Path, summary: Option<&str>, audio: bool, force: bool) -> Result<Vec<String>, String> {
+fn validate_send(id: &str, vault: &Path, summary: Option<&str>) -> Result<(), String> {
     if !is_meeting_id(id) || !vault.is_absolute() || summary.is_some_and(|k| !summaries::is_summary_key(k)) {
         return Err(tv("잘못된 보내기: {id} {path}", &[("id", id.to_string()), ("path", vault.display().to_string())]));
     }
-    let mut args = vec!["obsidian".into(), id.into(), format!("--vault={}", vault.display())];
-    args.extend(summary.map(|k| format!("--summary={k}")));
-    args.extend(audio.then(|| "--audio".into()));
-    args.extend(force.then(|| "--force".into()));
-    Ok(args)
+    Ok(())
+}
+
+fn obsidian_send_in(home: &Path, id: &str, vault: &Path, summary: Option<&str>, audio: bool, force: bool) -> Result<Value, String> {
+    validate_send(id, vault, summary)?;
+    let fail = t("Obsidian으로 보내지 못했습니다");
+    let dir = find_meeting_dir(&home.join("meetings"), id).map_err(|e| map_store_err(e, &fail))?;
+    if let Some(k) = summary {
+        if read_summary_data(&dir, k).is_none() {
+            return Err(t("요약을 찾을 수 없습니다."));
+        }
+    }
+    let note = read_transcript(&dir).map_err(|e| map_store_err(e, &fail))?;
+    let res = core_obsidian::send(&dir, &note, home, vault, summary, audio, force, &obsidian_words()).map_err(|e| match e {
+        ObsidianError::NoVault => t("볼트 폴더를 찾지 못했습니다. 설정에서 다시 고르세요."),
+        ObsidianError::InsideHome => t("데이터 폴더 안에는 보낼 수 없습니다. 다른 볼트를 고르세요."),
+        ObsidianError::TooManySameName => t("같은 이름의 파일이 너무 많습니다"),
+        ObsidianError::Store(s) => map_store_err(s, &fail),
+        ObsidianError::Io(msg) => tv("볼트에 쓰지 못했습니다 ({error})", &[("error", msg)]),
+    })?;
+    serde_json::to_value(res).map_err(|e| e.to_string())
 }
 
 /// 노트를 설정의 볼트로 보낸다 → `{status: created|updated|unchanged|edited, path, audio}`. edited면 아무것도 쓰지 않았다 (화면이 묻고 force로 다시 부른다)
@@ -46,11 +66,14 @@ pub async fn obsidian_send(state: State<'_, AppState>, id: String, summary: Opti
     if s.obsidian_vault.is_empty() {
         return Err(t("Obsidian 볼트를 먼저 고르세요"));
     }
-    let args = send_args(&id, &expand(&s.obsidian_vault), summary.as_deref(), s.obsidian_audio, force)?;
+    let vault = expand(&s.obsidian_vault);
+    validate_send(&id, &vault, summary.as_deref())?;
+    let home = s.home();
+    let audio = s.obsidian_audio;
     let guard = BusyGuard::new(&state.busy, &id);
     blocking(move || {
         let _guard = guard;
-        stdout_json(&run_tractus(&s, &args, None, &t("Obsidian으로 보내지 못했습니다"))?)
+        obsidian_send_in(&home, &id, &vault, summary.as_deref(), audio, force)
     })
     .await
 }
@@ -82,12 +105,29 @@ mod tests {
 
     #[cfg(unix)] // 예시 경로가 유닉스 절대 경로다
     #[test]
-    fn send_args_pass_values_with_equals_and_reject_bad_input() {
-        assert_eq!(send_args("01ABC", Path::new("/v"), None, false, false).unwrap(), ["obsidian", "01ABC", "--vault=/v"]);
-        assert_eq!(send_args("01ABC", Path::new("/-v"), Some("brief"), true, true).unwrap(), ["obsidian", "01ABC", "--vault=/-v", "--summary=brief", "--audio", "--force"]);
-        assert!(send_args("../x", Path::new("/v"), None, false, false).is_err());
-        assert!(send_args("01ABC", Path::new("v"), None, false, false).is_err());
-        assert!(send_args("01ABC", Path::new("/v"), Some("../x"), false, false).is_err());
+    fn send_validation_and_in_process_send() {
+        assert!(validate_send("01ABC", Path::new("/v"), None).is_ok());
+        assert!(validate_send("01ABC", Path::new("/-v"), Some("brief")).is_ok());
+        assert!(validate_send("../x", Path::new("/v"), None).is_err());
+        assert!(validate_send("01ABC", Path::new("v"), None).is_err());
+        assert!(validate_send("01ABC", Path::new("/v"), Some("../x")).is_err());
+
+        let base = std::env::temp_dir().join(format!("tractus-obs-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let mdir = home.join("meetings/2026-10-02_테스트_01OBS");
+        let vault = base.join("vault");
+        std::fs::create_dir_all(&mdir).unwrap();
+        std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+        std::fs::write(
+            mdir.join("transcript.json"),
+            r#"{"schema_version":2,"meeting_id":"01OBS","title":"테스트","created_at":"2026-10-02T14:00:00+09:00","kind":"memo","segments":[{"id":"s0001","text":"내용","start":0.0,"end":0.0}]}"#,
+        )
+        .unwrap();
+        let res = obsidian_send_in(&home, "01OBS", &vault, None, false, false).unwrap();
+        assert_eq!(res["status"], "created");
+        assert!(Path::new(res["path"].as_str().unwrap()).is_file());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

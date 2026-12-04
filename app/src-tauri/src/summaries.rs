@@ -1,19 +1,37 @@
-//! 요약 유형(템플릿)과 한 노트의 여러 요약 (docs/desktop.md §2.13). 만들기·유형 저장·삭제는 코어(`tractus summarize --template/--custom`,
-//! `templates`, `summaries`)가 하고 앱은 인수·stdin JSON만 만든다. 요약 목록은 파일(summary.json, summaries/<key>.json)을 느슨하게 읽는다.
-//! 앱은 모든 key·ID를 모양으로 검증한 뒤 인수에 넣는다 (경로 조작·옵션 주입 방지).
+//! 요약 유형(템플릿)과 한 노트의 여러 요약·회의록·노트 완성·스마트 교정 (`tractus-core` + `tractus-llm` + `tractus-index` 직접 호출).
+//! 모든 key·ID 모양을 검증해 경로 조작을 막는다.
 
-use crate::applog::log_eprintln;
-use crate::i18n::{t, tv};
-use super::{blocking, cancel_index, hold, is_meeting_id, meetings, release, run_tractus, stdout_json, AppState, BusyGuard};
+use crate::applog::{self, log_eprintln};
+use crate::edits::map_store_err;
+use crate::i18n::{lang, llm_words, summary_words, t, tv};
+use crate::llm_key;
+use super::{blocking, cancel_index, hold, is_meeting_id, meetings, release, AppState, BusyGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 use tauri::{AppHandle, Emitter, State};
+use tractus_core::calendar_event::load_event;
+use tractus_core::glossary;
+use tractus_core::minutes::{self, MinutesEditError};
+use tractus_core::polish;
+use tractus_core::store::{
+    find_meeting_dir, is_memo, is_recorded, note_lock, read_transcript, seg_text, StoreError,
+};
+use tractus_core::summary_io::{
+    delete_summary, enhance_prompt_hash, read_summary_data, resolve_spec, write_enhanced,
+    write_generic, write_summary, SpecError, ENHANCED_KEY, MINUTES_KEY,
+};
+use tractus_core::summary_templates::{
+    all_templates, delete_user_template, save_user_template, Template, TemplateError,
+    MAX_USER_TEMPLATES,
+};
+use tractus_index::Index;
+use tractus_llm::workflows::{enhance_note, make_minutes, polish_suggest, summarize_default, summarize_generic};
+use tractus_llm::LlmClient;
 
 const MAX_PROMPT: usize = 4000;
 const MAX_NAME: usize = 40;
-const MAX_DESC: usize = 100;
 /// 기본 요약(summary.json)의 key
 const DEFAULT_KEY: &str = "meeting";
 
@@ -70,23 +88,7 @@ fn check_name(name: &str) -> Result<String, String> {
     Ok(name)
 }
 
-/// `tractus summarize <노트> --progress-json [--template <ID> | --custom]`. 유형을 주지 않으면 기본(회의록)
-pub fn summarize_args(id: &str, template: Option<&str>, custom: bool) -> Result<Vec<String>, String> {
-    if !is_meeting_id(id) {
-        return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
-    }
-    let mut args: Vec<String> = ["summarize", id, "--progress-json"].map(String::from).to_vec();
-    match (template, custom) {
-        (Some(_), true) => return Err(t("요약 유형과 직접 입력은 함께 쓸 수 없습니다.")),
-        (Some(t), false) if is_template_id(t) => args.extend(["--template".into(), t.into()]),
-        (Some(_), false) => return Err(t("요약 유형을 찾을 수 없습니다.")),
-        (None, true) => args.push("--custom".into()),
-        (None, false) => {}
-    }
-    Ok(args)
-}
-
-/// `--custom`의 stdin JSON {"prompt", "save_as"?, "key"?}. 요약 방법은 인수가 아니라 stdin으로 넘긴다
+/// 직접 요약 입력 검사 -> JSON 문자열 (`resolve_spec`에 전달)
 pub fn custom_input(c: &CustomSummary) -> Result<String, String> {
     let mut body = serde_json::Map::new();
     body.insert("prompt".into(), json!(check_prompt(&c.prompt)?));
@@ -101,24 +103,6 @@ pub fn custom_input(c: &CustomSummary) -> Result<String, String> {
     Ok(Value::Object(body).to_string())
 }
 
-/// `tractus templates save --name=<이름> [--description=<설명>] [--id <ID>]`와 stdin JSON {"prompt"}.
-/// `--name=` 꼴로 붙인다: "-박" 같은 이름을 옵션으로 읽지 않게
-pub fn save_template_args(id: Option<&str>, name: &str, description: &str, prompt: &str) -> Result<(Vec<String>, String), String> {
-    let name = check_name(name)?;
-    let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
-    if description.chars().count() > MAX_DESC {
-        return Err(t("설명은 100자까지 쓸 수 있습니다."));
-    }
-    let mut args: Vec<String> = vec!["templates".into(), "save".into(), format!("--name={name}"), format!("--description={description}")];
-    if let Some(id) = id {
-        if !is_user_template_id(id) {
-            return Err(t("요약 유형을 찾을 수 없습니다."));
-        }
-        args.extend(["--id".into(), id.into()]);
-    }
-    Ok((args, json!({ "prompt": check_prompt(prompt)? }).to_string()))
-}
-
 /// 요약 유형 하나. prompt는 요약 방법 본문
 #[derive(Deserialize, Serialize, Debug, PartialEq, Default)]
 #[serde(default)]
@@ -130,11 +114,30 @@ pub struct TemplateInfo {
     pub builtin: bool,
 }
 
-/// `templates list --json`의 마지막 줄 {"templates": [...]} 또는 `templates save`의 객체 하나. 읽지 못하는 항목은 건너뛴다
-fn parse_templates(out: &str) -> Result<Vec<TemplateInfo>, String> {
-    let v = stdout_json(out).map_err(|_| t("요약 유형을 읽지 못했습니다"))?;
-    let items = v.get("templates").and_then(Value::as_array).cloned().unwrap_or_else(|| vec![v.clone()]);
-    Ok(items.into_iter().filter_map(|t| serde_json::from_value::<TemplateInfo>(t).ok()).filter(|t| !t.id.is_empty()).collect())
+impl From<Template> for TemplateInfo {
+    fn from(tpl: Template) -> Self {
+        Self {
+            id: tpl.id,
+            name: tpl.name,
+            description: tpl.description,
+            prompt: tpl.prompt,
+            builtin: tpl.builtin,
+        }
+    }
+}
+
+fn map_template_err(err: TemplateError, fallback: &str) -> String {
+    match err {
+        TemplateError::NameEmpty => t("이름을 입력하세요."),
+        TemplateError::NameTooLong => t("이름은 40자까지 쓸 수 있습니다."),
+        TemplateError::DescTooLong => t("설명은 100자까지 쓸 수 있습니다."),
+        TemplateError::PromptEmpty => t("요약 방법을 입력하세요."),
+        TemplateError::PromptTooLong => t("요약 방법은 4,000자까지 쓸 수 있습니다."),
+        TemplateError::TooManyUserTemplates => tv("내 요약 유형은 {n}개까지 만들 수 있습니다.", &[("n", MAX_USER_TEMPLATES.to_string())]),
+        TemplateError::BuiltinFixed => t("기본 요약 유형은 고치거나 삭제할 수 없습니다."),
+        TemplateError::NotFound => t("요약 유형을 찾을 수 없습니다."),
+        TemplateError::Io(msg) => format!("{fallback}: {msg}"),
+    }
 }
 
 /// 노트에 요약 파일이 하나라도 있는지 (summary.json 또는 summaries/*.json). 노트 목록의 `요약 없음` 배지에 쓴다
@@ -172,18 +175,25 @@ pub fn read_docs(dir: &Path) -> Vec<Value> {
 
 #[tauri::command]
 pub async fn templates_list(state: State<'_, AppState>) -> Result<Vec<TemplateInfo>, String> {
-    let s = state.settings();
-    blocking(move || parse_templates(&run_tractus(&s, &["templates".into(), "list".into(), "--json".into()], None, &t("요약 유형을 읽지 못했습니다"))?)).await
+    let home = state.settings().home();
+    let en = lang() == "en";
+    blocking(move || Ok(all_templates(&home, en).into_iter().map(TemplateInfo::from).collect())).await
 }
 
 /// 내 요약 유형 만들기(id 없음)·고치기. 저장한 유형을 돌려준다
 #[tauri::command]
 pub async fn templates_save(state: State<'_, AppState>, id: Option<String>, name: String, description: String, prompt: String) -> Result<TemplateInfo, String> {
-    let s = state.settings();
-    let (args, input) = save_template_args(id.as_deref(), &name, &description, &prompt)?;
+    if let Some(tid) = id.as_deref() {
+        if !is_user_template_id(tid) {
+            return Err(t("요약 유형을 찾을 수 없습니다."));
+        }
+    }
+    let home = state.settings().home();
+    let fail = t("요약 유형을 저장하지 못했습니다");
     blocking(move || {
-        let out = run_tractus(&s, &args, Some(&input), &t("요약 유형을 저장하지 못했습니다"))?;
-        parse_templates(&out)?.into_iter().next().ok_or_else(|| t("요약 유형을 읽지 못했습니다"))
+        save_user_template(&home, &name, &prompt, &description, id.as_deref())
+            .map(TemplateInfo::from)
+            .map_err(|e| map_template_err(e, &fail))
     })
     .await
 }
@@ -193,8 +203,9 @@ pub async fn templates_delete(state: State<'_, AppState>, id: String) -> Result<
     if !is_user_template_id(&id) {
         return Err(t("기본 요약 유형은 고치거나 삭제할 수 없습니다."));
     }
-    let s = state.settings();
-    blocking(move || run_tractus(&s, &["templates".into(), "delete".into(), id], None, &t("요약 유형을 삭제하지 못했습니다")).map(|_| ())).await
+    let home = state.settings().home();
+    let fail = t("요약 유형을 삭제하지 못했습니다");
+    blocking(move || delete_user_template(&home, &id).map_err(|e| map_template_err(e, &fail))).await
 }
 
 /// 노트의 요약 전부 (원본 JSON + key)
@@ -209,102 +220,448 @@ pub async fn summaries_delete(state: State<'_, AppState>, id: String, key: Strin
     if !is_meeting_id(&id) || !is_summary_key(&key) {
         return Err(t("요약을 찾을 수 없습니다."));
     }
-    let s = state.settings();
-    let args: Vec<String> = ["summaries", &id, "delete", &key].map(String::from).to_vec();
+    let home = state.settings().home();
+    let fail = t("요약을 삭제하지 못했습니다");
     let guard = BusyGuard::new(&state.busy, &id);
     blocking(move || {
         let _guard = guard;
-        run_tractus(&s, &args, None, &t("요약을 삭제하지 못했습니다")).map(|_| ())
+        let dir = find_meeting_dir(&home.join("meetings"), &id).map_err(|e| map_store_err(e, &fail))?;
+        delete_summary(&dir, &key).map_err(|e| match e {
+            StoreError::NotFound(_) => t("요약을 찾을 수 없습니다."),
+            other => map_store_err(other, &fail),
+        })
     })
     .await
 }
 
-/// 회의록: 칸·위키용 Markdown·짧은 판 (`tractus minutes <노트> show`). 없으면 {"minutes": null}
+/// 회의록: 칸·위키용 Markdown·짧은 판. 없으면 {"minutes": null}
 #[tauri::command]
 pub async fn minutes_show(state: State<'_, AppState>, id: String) -> Result<Value, String> {
     if !is_meeting_id(&id) {
         return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
     }
-    let s = state.settings();
-    let args: Vec<String> = ["minutes", &id, "show"].map(String::from).to_vec();
-    blocking(move || stdout_json(&run_tractus(&s, &args, None, &t("회의록을 읽지 못했습니다"))?)).await // words-ok: 회의록은 문서 이름
+    let home = state.settings().home();
+    let fail = t("회의록을 읽지 못했습니다"); // words-ok: 회의록은 문서 이름
+    blocking(move || {
+        let dir = find_meeting_dir(&home.join("meetings"), &id).map_err(|e| map_store_err(e, &fail))?;
+        let transcript = read_transcript(&dir).map_err(|e| map_store_err(e, &fail))?;
+        let data = read_summary_data(&dir, MINUTES_KEY);
+        Ok(minutes::show(data.as_ref(), &transcript, &summary_words()))
+    })
+    .await
 }
 
-/// 회의록 칸 고치기 (`tractus minutes <노트> save`, stdin {"minutes": …}). 모양·근거 ID 검사는 코어가 한다. 돌려주는 값은 minutes_show와 같다
+/// 회의록 칸 고치기. 모양·근거 ID 검사를 거쳐 저장하고 돌려주는 값은 minutes_show와 같다
 #[tauri::command]
 pub async fn minutes_save(state: State<'_, AppState>, id: String, minutes: Value) -> Result<Value, String> {
     if !is_meeting_id(&id) {
         return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
     }
-    let s = state.settings();
-    let args: Vec<String> = ["minutes", &id, "save"].map(String::from).to_vec();
-    let input = json!({ "minutes": minutes }).to_string();
+    let home = state.settings().home();
+    let fail = t("회의록을 저장하지 못했습니다"); // words-ok: 회의록은 문서 이름
     let guard = BusyGuard::new(&state.busy, &id);
     blocking(move || {
         let _guard = guard;
-        stdout_json(&run_tractus(&s, &args, Some(&input), &t("회의록을 저장하지 못했습니다"))?) // words-ok: 회의록은 문서 이름
+        let dir = find_meeting_dir(&home.join("meetings"), &id).map_err(|e| map_store_err(e, &fail))?;
+        let transcript = read_transcript(&dir).map_err(|e| map_store_err(e, &fail))?;
+        minutes::save_edit(&dir, &transcript, &minutes, None, &summary_words()).map_err(|e| match e {
+            MinutesEditError::NoMinutes => t("이 노트에는 회의록이 없습니다"), // words-ok: 회의록은 문서 이름
+            MinutesEditError::BadEdit => t("회의록을 저장하지 못했습니다: 형식이 맞지 않습니다"), // words-ok: 회의록은 문서 이름
+            MinutesEditError::Io(msg) => format!("{fail}: {msg}"),
+        })
     })
     .await
 }
 
-/// 요약 하나 만들기. 이벤트는 "job"으로 보내고 {job, kind: "summarize"}를 덧붙인다 (job_start와 같다: 화면의 작업 상태가 그대로 쓴다).
-/// provider: 고른 AI 공급자 (없으면 기본 공급자). template이 없고 custom도 없으면 기본(회의록). custom이 있으면 stdin으로 요약 방법을 넘긴다. 작업하는 동안 그 노트는 삭제할 수 없다
-#[tauri::command]
-pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, template: Option<String>, custom: Option<CustomSummary>, provider: Option<String>) -> Result<(), String> {
-    let args = summarize_args(&id, template.as_deref(), custom.is_some())?;
-    let input = custom.as_ref().map(custom_input).transpose()?;
-    let cmd = state.llm_cmd(&args, provider.as_deref())?;
-    let tag = json!({"job": job, "kind": "summarize"}).as_object().unwrap().clone();
-    let (busy, key) = (state.busy.clone(), hold(&state.busy, &id));
-    cancel_index(&state.index);
-    let (slot_busy, slot_key) = (busy.clone(), key.clone());
-    let started = crate::procs::spawn_streaming(cmd, tag, move |ev| {
-        if ev["event"] == "exit" {
-            release(&slot_busy, &slot_key);
-        }
-        let _ = app.emit("job", ev);
-    });
-    match started {
-        Ok((mut stdin, _)) => {
-            // 코어는 stdin을 끝까지 읽고 시작한다. 파이썬이 뜨는 동안 UI 스레드가 막히지 않게 따로 쓰고 닫는다
-            std::thread::spawn(move || {
-                if let Some(input) = input {
-                    if let Err(e) = stdin.write_all(input.as_bytes()) {
-                        log_eprintln!("요약 방법을 넘기지 못했습니다: {e}"); // 코어가 입력 오류로 끝나고 exit가 간다
-                    }
-                }
-            });
-            Ok(())
-        }
-        Err(e) => {
-            release(&busy, &key);
-            Err(e)
-        }
+fn emit_job_fail(app: &AppHandle, job: &str, kind: &str, message: &str, code: Option<&str>, exit_code: i32) {
+    applog::write(&format!("{kind} failed (code {exit_code}): {message}"));
+    let mut err_ev = json!({"job": job, "kind": kind, "event": "error", "message": message});
+    if let Some(c) = code {
+        err_ev["code"] = json!(c);
     }
+    let _ = app.emit("job", err_ev);
+    let _ = app.emit("job", json!({"job": job, "kind": kind, "event": "exit", "code": exit_code, "stderr": message}));
 }
 
-/// `tractus polish <노트> run --progress-json`: AI 다듬기 제안 만들기 (docs/design/transcript-polish.md). 이벤트는 "job"으로 {job, kind: "polish"}를 덧붙인다.
+fn check_note_for_llm(
+    transcript: &Value,
+    require_recording: bool,
+    no_rec_msg: &str,
+    no_seg_msg: &str,
+) -> Result<(), (String, &'static str, i32)> {
+    if require_recording && is_memo(transcript) {
+        return Err((no_rec_msg.to_string(), "no_recording", 2));
+    }
+    if is_recorded(transcript) {
+        return Err((t("먼저 텍스트로 변환하세요."), "not_converted", 2));
+    }
+    if transcript
+        .get("segments")
+        .and_then(Value::as_array)
+        .is_none_or(Vec::is_empty)
+    {
+        return Err((no_seg_msg.to_string(), "no_segments", 1));
+    }
+    Ok(())
+}
+
+/// 요약 하나 만들기. 이벤트는 "job"으로 보내고 {job, kind: "summarize"}를 덧붙인다 (`job_start("summarize")`에서도 직접 부른다).
+/// provider: 고른 AI 공급자 (없으면 기본 공급자). template이 없고 custom도 없으면 기본(회의록). 작업하는 동안 그 노트는 삭제할 수 없다
+#[tauri::command]
+pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, template: Option<String>, custom: Option<CustomSummary>, provider: Option<String>) -> Result<(), String> {
+    if !is_meeting_id(&id) {
+        return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
+    }
+    if template.is_some() && custom.is_some() {
+        return Err(t("요약 유형과 직접 입력은 함께 쓸 수 없습니다."));
+    }
+    if let Some(tpl) = template.as_deref() {
+        if !is_template_id(tpl) {
+            return Err(t("요약 유형을 찾을 수 없습니다."));
+        }
+    }
+    let custom_raw = custom.as_ref().map(custom_input).transpose()?;
+    let s = state.settings();
+    s.llm_choice(provider.as_deref())?;
+    let config_dir = state.config_path.parent().map(Path::to_path_buf);
+    let home = s.home();
+    let en = lang() == "en";
+    let sum_words = summary_words();
+    let llm_words = llm_words();
+    let (busy, key) = (state.busy.clone(), hold(&state.busy, &id));
+    cancel_index(&state.index);
+
+    std::thread::spawn(move || {
+        struct Release<'a>(&'a crate::Busy, &'a str);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                release(self.0, self.1);
+            }
+        }
+        let _rel = Release(&busy, &key);
+
+        let dir = match find_meeting_dir(&home.join("meetings"), &id) {
+            Ok(d) => d,
+            Err(e) => {
+                let msg = map_store_err(e, &t("노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다."));
+                emit_job_fail(&app, &job, "summarize", &msg, Some("bad_input"), 2);
+                return;
+            }
+        };
+        let transcript = match read_transcript(&dir) {
+            Ok(tr) => tr,
+            Err(e) => {
+                let msg = map_store_err(e, &t("노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다."));
+                emit_job_fail(&app, &job, "summarize", &msg, None, 1);
+                return;
+            }
+        };
+
+        let resolve_provider = || -> Result<(tractus_llm::Provider, String, String, LlmClient), (String, &'static str, i32)> {
+            let (p, m, api_key) = llm_key::resolve_llm(&s, config_dir.as_deref(), provider.as_deref(), true, |k| std::env::var(k).ok())
+                .map_err(|r| match r {
+                    Ok(e) => (e.message, e.code, 1),
+                    Err(msg) => (msg, "llm_config", 1),
+                })?;
+            let client = LlmClient::new().map_err(|e| (e.message, e.code, 1))?;
+            Ok((p, m, api_key, client))
+        };
+
+        let outcome: Result<String, (String, Option<&'static str>, i32)> = match template.as_deref() {
+            Some(ENHANCED_KEY) => (|| {
+                let no_seg = t("인식된 대화가 없어 노트를 완성할 수 없습니다");
+                let no_rec = t("녹음이 없는 노트는 노트 완성을 할 수 없습니다");
+                check_note_for_llm(&transcript, true, &no_rec, &no_seg).map_err(|(m, c, ec)| (m, Some(c), ec))?;
+                let (p, m, api_key, client) = resolve_provider().map_err(|(m, c, ec)| (m, Some(c), ec))?;
+                let _ = app.emit("job", json!({"job": &job, "kind": "summarize", "event": "stage", "stage": "summarize"}));
+                let result = enhance_note(&client, &p, &m, &api_key, &transcript, &dir, en, &sum_words, &llm_words).map_err(|e| {
+                    if e.code == "llm_invalid" {
+                        log_eprintln!("{e}");
+                        (t("AI 응답이 형식에 맞지 않아 노트를 완성하지 못했습니다"), Some(e.code), 1)
+                    } else {
+                        (e.message, Some(e.code), 1)
+                    }
+                })?;
+                let title = result.get("title").and_then(Value::as_str).unwrap_or("");
+                write_enhanced(&dir, &transcript, title, &result["sections"], p.name, &m, &enhance_prompt_hash(en), None, &sum_words)
+                    .map_err(|e| (e.to_string(), None, 1))
+            })(),
+            Some(MINUTES_KEY) => (|| {
+                let no_rec = t("녹음이 없는 노트는 회의록을 만들 수 없습니다"); // words-ok: 회의록은 문서 이름
+                let no_seg = t("인식된 대화가 없어 회의록을 만들 수 없습니다"); // words-ok: 회의록은 문서 이름
+                check_note_for_llm(&transcript, true, &no_rec, &no_seg).map_err(|(m, c, ec)| (m, Some(c), ec))?;
+                let (p, m, api_key, client) = resolve_provider().map_err(|(m, c, ec)| (m, Some(c), ec))?;
+                let _ = app.emit("job", json!({"job": &job, "kind": "summarize", "event": "stage", "stage": "summarize"}));
+                let gloss = glossary::load(&home.join("glossary.md")).unwrap_or_default();
+                let res = make_minutes(&client, &p, &m, &api_key, &transcript, &gloss, en, &llm_words).map_err(|e| {
+                    if e.code == "llm_invalid" {
+                        log_eprintln!("{e}");
+                        (t("AI 응답이 형식에 맞지 않아 회의록을 만들지 못했습니다"), Some(e.code), 1) // words-ok: 회의록은 문서 이름
+                    } else {
+                        (e.message, Some(e.code), 1)
+                    }
+                })?;
+                let ev = load_event(&dir).and_then(|e| serde_json::to_value(e).ok());
+                let people = minutes::attendees(&transcript, ev.as_ref());
+                minutes::write(&dir, &transcript, &res, &people, p.name, &m, None, &sum_words, en)
+                    .map_err(|e| (e.to_string(), None, 1))
+            })(),
+            _ => (|| {
+                let spec = resolve_spec(&home, template.as_deref(), custom_raw.as_deref(), en, &sum_words.custom_name).map_err(|err| {
+                    let msg = match err {
+                        SpecError::ConflictTemplateAndCustom => t("요약 유형과 직접 입력은 함께 쓸 수 없습니다."),
+                        SpecError::BadInput => t("요약 유형을 찾을 수 없습니다."),
+                        SpecError::Template(te) => map_template_err(te, &t("요약 유형을 찾을 수 없습니다.")),
+                    };
+                    (msg, Some("bad_input"), 2)
+                })?;
+                let no_seg = if is_memo(&transcript) {
+                    t("메모가 비어 있어 요약할 수 없습니다")
+                } else {
+                    t("인식된 대화가 없어 요약할 수 없습니다")
+                };
+                check_note_for_llm(&transcript, false, "", &no_seg).map_err(|(m, c, ec)| (m, Some(c), ec))?;
+                let (p, m, api_key, client) = resolve_provider().map_err(|(m, c, ec)| (m, Some(c), ec))?;
+                let _ = app.emit("job", json!({"job": &job, "kind": "summarize", "event": "stage", "stage": "summarize"}));
+                if spec.is_default() {
+                    let res = summarize_default(&client, &p, &m, &api_key, &transcript, en, &llm_words).map_err(|e| {
+                        if e.code == "llm_invalid" {
+                            log_eprintln!("{e}");
+                            (t("AI 응답이 형식에 맞지 않아 요약하지 못했습니다"), Some(e.code), 1)
+                        } else {
+                            (e.message, Some(e.code), 1)
+                        }
+                    })?;
+                    write_summary(&dir, &res, &transcript, p.name, &m, None, &sum_words)
+                        .map_err(|e| (e.to_string(), None, 1))?;
+                    let _ = app.emit("job", json!({"job": &job, "kind": "summarize", "event": "stage", "stage": "index"}));
+                    if let Err(e) = Index::open(&home).and_then(|mut idx| idx.sync_keywords()) {
+                        log_eprintln!("sync_index_quietly failed: {e}");
+                    }
+                    Ok(DEFAULT_KEY.to_string())
+                } else {
+                    let res = summarize_generic(&client, &p, &m, &api_key, &transcript, &spec, en, &llm_words).map_err(|e| {
+                        if e.code == "llm_invalid" {
+                            log_eprintln!("{e}");
+                            (t("AI 응답이 형식에 맞지 않아 요약하지 못했습니다"), Some(e.code), 1)
+                        } else {
+                            (e.message, Some(e.code), 1)
+                        }
+                    })?;
+                    write_generic(&home, &dir, &spec, &res, &transcript, p.name, &m, None, &sum_words)
+                        .map_err(|e| (map_template_err(e, &t("요약 유형을 저장하지 못했습니다")), Some("bad_input"), 2))
+                }
+            })(),
+        };
+
+        match outcome {
+            Ok(summary_key) => {
+                let mid = transcript.get("meeting_id").and_then(Value::as_str).unwrap_or(&id);
+                let abs = fs::canonicalize(&dir).unwrap_or(dir);
+                let _ = app.emit("job", json!({
+                    "job": &job,
+                    "kind": "summarize",
+                    "event": "done",
+                    "meeting_id": mid,
+                    "meeting_dir": abs.to_string_lossy(),
+                    "summary_key": summary_key,
+                }));
+                let _ = app.emit("job", json!({"job": &job, "kind": "summarize", "event": "exit", "code": 0, "stderr": ""}));
+            }
+            Err((msg, code, exit_code)) => emit_job_fail(&app, &job, "summarize", &msg, code, exit_code),
+        }
+    });
+    Ok(())
+}
+
+/// AI 다듬기 제안 만들기 (`docs/design/transcript-polish.md`). 이벤트는 "job"으로 {job, kind: "polish"}를 덧붙인다.
 /// 창이 끝날 때마다 progress에 그 구간의 suggestions가 온다. provider: 고른 AI 공급자. 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn polish_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, provider: Option<String>) -> Result<(), String> {
     if !is_meeting_id(&id) {
         return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
     }
-    let cmd = state.llm_cmd(&["polish".into(), id.clone(), "run".into(), "--progress-json".into()], provider.as_deref())?;
-    let tag = json!({"job": job, "kind": "polish"}).as_object().unwrap().clone();
+    let s = state.settings();
+    s.llm_choice(provider.as_deref())?;
+    let config_dir = state.config_path.parent().map(Path::to_path_buf);
+    let home = s.home();
+    let llm_words = llm_words();
     let (busy, key) = (state.busy.clone(), hold(&state.busy, &id));
     cancel_index(&state.index);
-    let (slot_busy, slot_key) = (busy.clone(), key.clone());
-    let started = crate::procs::spawn_streaming(cmd, tag, move |ev| {
-        if ev["event"] == "exit" {
-            release(&slot_busy, &slot_key);
+
+    std::thread::spawn(move || {
+        struct Release<'a>(&'a crate::Busy, &'a str);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                release(self.0, self.1);
+            }
         }
-        let _ = app.emit("job", ev);
+        let _rel = Release(&busy, &key);
+
+        let dir = match find_meeting_dir(&home.join("meetings"), &id) {
+            Ok(d) => d,
+            Err(e) => {
+                let msg = map_store_err(e, &t("노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다."));
+                emit_job_fail(&app, &job, "polish", &msg, None, 2);
+                return;
+            }
+        };
+        let transcript = match read_transcript(&dir) {
+            Ok(tr) => tr,
+            Err(e) => {
+                let msg = map_store_err(e, &t("노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다."));
+                emit_job_fail(&app, &job, "polish", &msg, None, 1);
+                return;
+            }
+        };
+        let no_rec = t("녹음이 없는 노트는 스마트 교정을 쓸 수 없습니다");
+        let no_seg = t("인식된 대화가 없어 교정할 수 없습니다");
+        if let Err((msg, code, exit_code)) = check_note_for_llm(&transcript, true, &no_rec, &no_seg) {
+            emit_job_fail(&app, &job, "polish", &msg, Some(code), exit_code);
+            return;
+        }
+
+        let (p, m, api_key) = match llm_key::resolve_llm(&s, config_dir.as_deref(), provider.as_deref(), true, |k| std::env::var(k).ok()) {
+            Ok(v) => v,
+            Err(Ok(e)) => {
+                emit_job_fail(&app, &job, "polish", &e.message, Some(e.code), 1);
+                return;
+            }
+            Err(Err(msg)) => {
+                emit_job_fail(&app, &job, "polish", &msg, Some("llm_config"), 1);
+                return;
+            }
+        };
+        let client = match LlmClient::new() {
+            Ok(c) => c,
+            Err(e) => {
+                emit_job_fail(&app, &job, "polish", &e.message, Some(e.code), 1);
+                return;
+            }
+        };
+
+        let _ = app.emit("job", json!({"job": &job, "kind": "polish", "event": "stage", "stage": "polish"}));
+        let gloss = glossary::load(&home.join("glossary.md")).unwrap_or_default();
+        let found = match polish_suggest(
+            &client,
+            &p,
+            &m,
+            &api_key,
+            &transcript,
+            &gloss,
+            None,
+            |done, total, got, (a, b)| {
+                let _ = app.emit("job", json!({
+                    "job": &job,
+                    "kind": "polish",
+                    "event": "progress",
+                    "done": done,
+                    "total": total,
+                    "suggestions": got,
+                    "range": [a, b],
+                }));
+            },
+            &llm_words,
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                let msg = if e.code == "llm_invalid" {
+                    log_eprintln!("{e}");
+                    t("AI 응답이 형식에 맞지 않아 교정하지 못했습니다")
+                } else {
+                    e.message
+                };
+                emit_job_fail(&app, &job, "polish", &msg, Some(e.code), 1);
+                return;
+            }
+        };
+
+        let written: Result<usize, StoreError> = note_lock(&dir, || {
+            let latest = read_transcript(&dir)?;
+            let segs = latest.get("segments").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+            let mut now = std::collections::HashMap::with_capacity(segs.len());
+            for seg in segs {
+                if let Some(sid) = seg.get("id").and_then(Value::as_str) {
+                    now.insert(sid.to_string(), seg_text(seg));
+                }
+            }
+            let valid: Vec<Value> = found
+                .into_iter()
+                .filter(|x| {
+                    let id = x.get("id").and_then(Value::as_str).unwrap_or("");
+                    let before = x.get("before").and_then(Value::as_str).unwrap_or("");
+                    now.get(id).is_some_and(|cur| cur == before)
+                })
+                .collect();
+            let count = valid.len();
+            polish::write(&dir, &latest, &valid, p.name, &m, None)?;
+            Ok(count)
+        });
+
+        match written {
+            Ok(count) => {
+                let mid = transcript.get("meeting_id").and_then(Value::as_str).unwrap_or(&id);
+                let abs = fs::canonicalize(&dir).unwrap_or(dir);
+                let _ = app.emit("job", json!({
+                    "job": &job,
+                    "kind": "polish",
+                    "event": "done",
+                    "meeting_id": mid,
+                    "meeting_dir": abs.to_string_lossy(),
+                    "suggestions": count,
+                }));
+                let _ = app.emit("job", json!({"job": &job, "kind": "polish", "event": "exit", "code": 0, "stderr": ""}));
+            }
+            Err(e) => {
+                let msg = map_store_err(e, &t("AI 응답이 형식에 맞지 않아 교정하지 못했습니다"));
+                emit_job_fail(&app, &job, "polish", &msg, None, 1);
+            }
+        }
     });
-    started.map(|_| ()).map_err(|e| {
-        release(&busy, &key);
-        e
-    })
+    Ok(())
+}
+
+#[cfg(test)]
+const MAX_DESC: usize = 100;
+
+#[cfg(test)]
+fn summarize_args(id: &str, template: Option<&str>, custom: bool) -> Result<Vec<String>, String> {
+    if !is_meeting_id(id) {
+        return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
+    }
+    let mut args: Vec<String> = ["summarize", id, "--progress-json"].map(String::from).to_vec();
+    match (template, custom) {
+        (Some(_), true) => return Err(t("요약 유형과 직접 입력은 함께 쓸 수 없습니다.")),
+        (Some(t), false) if is_template_id(t) => args.extend(["--template".into(), t.into()]),
+        (Some(_), false) => return Err(t("요약 유형을 찾을 수 없습니다.")),
+        (None, true) => args.push("--custom".into()),
+        (None, false) => {}
+    }
+    Ok(args)
+}
+
+#[cfg(test)]
+fn save_template_args(id: Option<&str>, name: &str, description: &str, prompt: &str) -> Result<(Vec<String>, String), String> {
+    let name = check_name(name)?;
+    let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    if description.chars().count() > MAX_DESC {
+        return Err(t("설명은 100자까지 쓸 수 있습니다."));
+    }
+    let mut args: Vec<String> = vec!["templates".into(), "save".into(), format!("--name={name}"), format!("--description={description}")];
+    if let Some(id) = id {
+        if !is_user_template_id(id) {
+            return Err(t("요약 유형을 찾을 수 없습니다."));
+        }
+        args.extend(["--id".into(), id.into()]);
+    }
+    Ok((args, json!({ "prompt": check_prompt(prompt)? }).to_string()))
+}
+
+#[cfg(test)]
+fn parse_templates(out: &str) -> Result<Vec<TemplateInfo>, String> {
+    let v = super::stdout_json(out).map_err(|_| "요약 유형을 읽지 못했습니다".to_string())?;
+    let items = v.get("templates").and_then(Value::as_array).cloned().unwrap_or_else(|| vec![v.clone()]);
+    Ok(items.into_iter().filter_map(|t| serde_json::from_value::<TemplateInfo>(t).ok()).filter(|t| !t.id.is_empty()).collect())
 }
 
 #[cfg(test)]

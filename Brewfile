@@ -3,13 +3,14 @@
 # 설치 안내: docs/setup.md (English: docs/en/setup.md)
 # 이미 다른 방법(rustup, nvm 등)으로 PATH에 있는 도구는 bootstrap.sh 가 건너뜁니다.
 
-# 앱(Tauri) 백엔드 컴파일. cargo 가 필요합니다.
+# 앱(Tauri)·순수 Rust 코어(tractus) 컴파일. cargo 가 필요합니다.
 brew "rust"
+# Apple Silicon MLX C++/Metal 런타임 및 C 바인딩 (tractus-mlx).
+brew "mlx"
+brew "mlx-c"
 # 앱 프런트엔드(Vite) 빌드. 22.12 이상이 필요합니다.
 brew "node"
 # 앱 의존성 설치(app/pnpm-lock.yaml 을 그대로 재현).
 brew "pnpm"
-# Python 코어(tractus 명령)와 가상환경 관리. Python도 uv 가 알아서 받습니다.
-brew "uv"
-# 오디오 디코딩(텍스트 변환, 파일 가져오기). 앱에 넣지 않고 따로 설치합니다.
+# 오디오 디코딩(텍스트 변환, 파일 가져오기). 앱에 넣지 않고 따로 설치합니다. (참고: 레거시 Python 패리티 시험에만 uv가 필요합니다)
 brew "ffmpeg"
