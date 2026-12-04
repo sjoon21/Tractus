@@ -4972,6 +4972,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tractus-core",
  "tractus-index",
+ "tractus-llm",
  "trash",
  "ulid",
  "windows-sys 0.61.2",

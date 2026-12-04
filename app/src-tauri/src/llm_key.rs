@@ -10,9 +10,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::io::Read;
-use std::process::{Child, Output, Stdio};
-use std::time::{Duration, Instant};
 use tauri::State;
 
 const PROVIDER_ENV: &str = "TRACTUS_LLM_PROVIDER";
@@ -34,8 +31,6 @@ const MODEL_MAX: usize = 200;
 fn local_only_embed() -> String {
     t("로컬 전용 모드에서는 스마트 검색을 Upstage로 처리할 수 없습니다.")
 }
-/// 코어는 30초에 스스로 끝낸다 (llm.TEST_TIMEOUT_S). 그래도 안 끝나면 이 시간 뒤에 죽여 BusyGuard가 풀리게 한다
-const TEST_DEADLINE: Duration = Duration::from_secs(35);
 /// 연결 테스트가 도는 동안 표시하는 대상 (노트가 아니므로 삭제를 막지 않는다)
 const TEST_TARGET: &str = "<llm-test>";
 
@@ -458,72 +453,59 @@ pub struct TestResult {
     pub message: Option<String>,
 }
 
-/// `tractus llm test`의 stdout 마지막 JSON 한 줄 → 결과. 성공 줄이 없으면 error 이벤트, 그것도 없으면 stderr 마지막 줄
-pub fn parse_test(stdout: &str, stderr: &str, exit_ok: bool) -> TestResult {
-    let line = stdout.lines().rev().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|v| v.is_object());
-    let get = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
-    match line {
-        Some(v) if exit_ok && v["ok"] == true => TestResult { ok: true, provider: get(&v, "provider"), model: get(&v, "model"), host: get(&v, "host"), latency_ms: v["latency_ms"].as_u64(), empty: v["empty"] == true, ..Default::default() },
-        Some(v) if v["event"] == "error" => TestResult { code: get(&v, "code"), message: get(&v, "message"), ..Default::default() },
-        _ => TestResult { message: crate::last_error_line(stderr).or_else(|| Some(t("연결 테스트 결과를 읽지 못했습니다"))), ..Default::default() },
-    }
-}
-
 /// 직접 입력은 이 Mac이 아니면 키가 있어야 한다. 요약·질문에서는 코어가 같은 검사를 한다 (llm_config)
 fn custom_needs_key(c: &Choice, key: Option<&str>) -> bool {
     c.provider == "custom" && key.is_none() && !is_loopback(c.base_url)
 }
 
-/// `wait_with_output`에 시간 제한을 붙인다: 넘기면 죽이고 None. 출력은 별도 스레드가 읽는다 (파이프가 차서 멈추지 않게)
-/// ponytail: 자식만 죽인다 (손자 프로세스까지는 아니다)
-fn wait_with_deadline(mut child: Child, limit: Duration) -> Result<Option<Output>, String> {
-    fn drain<R: Read + Send + 'static>(r: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
-        std::thread::spawn(move || {
-            let mut buf = vec![];
-            if let Some(mut r) = r {
-                let _ = r.read_to_end(&mut buf);
-            }
-            buf
-        })
+/// 선택한 AI 공급자·모델·API 키를 프로세스 안에서 직접 해석한다 (`Settings::tractus_llm_with` + `tractus_llm::resolve_provider` 1:1).
+pub fn resolve_llm<F>(
+    s: &Settings,
+    config_dir: Option<&Path>,
+    provider: Option<&str>,
+    need_model: bool,
+    env_fn: F,
+) -> Result<(tractus_llm::Provider, String, String), Result<tractus_llm::LlmError, String>>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let choice = s.llm_choice(provider).map_err(Err)?;
+    let cwd = s.tractus_cwd();
+    let home = s.home();
+    let set = ask::llm_config(&[&cwd, &home], &env_fn);
+    let stored_key = config_dir.and_then(|d| load(d, choice.provider));
+    if set.provider.is_none() && custom_needs_key(&choice, stored_key.as_deref()) {
+        return Err(Ok(tractus_llm::LlmError::new(
+            "llm_config",
+            t("직접 입력한 공급자는 이 Mac이 아니면 API 키가 필요합니다"),
+        )));
     }
-    let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => break status,
-            None if start.elapsed() >= limit => {
-                crate::procs::kill_tree(&mut child);
-                let _ = child.wait();
-                return Ok(None);
-            }
-            None => std::thread::sleep(Duration::from_millis(50)),
-        }
+    let overrides = env(&choice, stored_key.as_deref(), &env_fn, &set);
+    let layer = tractus_llm::resolve_env_layers(&overrides, &[cwd.as_path(), home.as_path()], &env_fn);
+    tractus_llm::resolve_provider(
+        None,
+        None,
+        need_model,
+        |k| layer.get(k).cloned(),
+        &crate::i18n::llm_words(),
+    )
+    .map_err(Ok)
+}
+
+pub fn run_test_for(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, env_fn: impl Fn(&str) -> Option<String>) -> Result<TestResult, String> {
+    let (p, m, key) = match resolve_llm(s, config_dir, provider, true, env_fn) {
+        Ok(v) => v,
+        Err(Ok(e)) => return Ok(TestResult { code: Some(e.code.into()), message: Some(e.message), ..Default::default() }),
+        Err(Err(msg)) => return Err(msg),
     };
-    Ok(Some(Output { status, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() }))
-}
-
-/// `tractus llm <sub>`를 선택한 서비스의 환경(실제 요약·질문과 같은 환경변수)으로 시간 제한 안에 돌린다.
-/// 실행하기 전에 막히거나(키 없는 직접 입력) 시간이 넘으면 Err(코드, 문장). 실행하지 못하면 바깥 Err(화면 문장)
-fn run_llm_sub(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, env: impl Fn(&str) -> Option<String>, sub: &str) -> Result<Result<Output, (&'static str, String)>, String> {
-    let set = ask::llm_config(&[&s.tractus_cwd(), &s.home()], &env);
-    let c = s.llm_choice(provider)?;
-    if set.provider.is_none() && custom_needs_key(&c, config_dir.and_then(|d| load(d, c.provider)).as_deref()) {
-        return Ok(Err(("llm_config", t("직접 입력한 공급자는 이 Mac이 아니면 API 키가 필요합니다"))));
-    }
-    let mut cmd = s.tractus_llm_with(&["llm", sub], config_dir, provider, env)?;
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let child = crate::procs::spawn(&mut cmd).map_err(|e| crate::procs::cannot_run(&s.tractus_resolved().path, e))?;
-    Ok(wait_with_deadline(child, TEST_DEADLINE)?.ok_or_else(|| ("llm_conn", t("시간이 너무 오래 걸렸습니다"))))
-}
-
-pub fn run_test_for(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, env: impl Fn(&str) -> Option<String>) -> Result<TestResult, String> {
-    Ok(match run_llm_sub(s, config_dir, provider, env, "test")? {
-        Ok(out) => parse_test(&String::from_utf8_lossy(&out.stdout), &String::from_utf8_lossy(&out.stderr), out.status.success()),
-        Err((code, message)) => TestResult { code: Some(code.into()), message: Some(message), ..Default::default() },
+    let client = tractus_llm::LlmClient::new().map_err(|e| e.message)?;
+    Ok(match client.check_connection(&p, &m, &key, &crate::i18n::llm_words()) {
+        Ok(r) => TestResult { ok: r.ok, provider: Some(r.provider), model: Some(r.model), host: Some(r.host), latency_ms: Some(r.latency_ms), empty: r.empty, code: None, message: None },
+        Err(e) => TestResult { code: Some(e.code.into()), message: Some(e.message), ..Default::default() },
     })
 }
 
-/// 저장된 선택과 키로 `tractus llm test`를 돌린다. 한 번에 하나만, 노트는 잠그지 않는다. provider가 없으면 기본 공급자
+/// 저장된 선택과 키로 AI 공급자 연결 테스트를 돌린다. 한 번에 하나만, 노트는 잠그지 않는다. provider가 없으면 기본 공급자
 #[tauri::command]
 pub async fn llm_test(state: State<'_, AppState>, provider: Option<String>) -> Result<TestResult, String> {
     if crate::is_busy(&state.busy, TEST_TARGET) {
@@ -539,7 +521,7 @@ pub async fn llm_test(state: State<'_, AppState>, provider: Option<String>) -> R
     .await
 }
 
-/// `tractus llm models`의 결과: 서비스가 아는 AI 모델 이름들. 실패하면 models는 비고 code·message가 있다 (키는 어디에도 없다)
+/// 서비스가 아는 AI 모델 이름들. 실패하면 models는 비고 code·message가 있다 (키는 어디에도 없다)
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct ModelList {
     pub models: Vec<String>,
@@ -547,21 +529,16 @@ pub struct ModelList {
     pub message: Option<String>,
 }
 
-/// stdout 마지막 JSON 줄 `{"models": [...]}` → 목록. 성공 줄이 없으면 error 이벤트, 그것도 없으면 stderr 마지막 줄
-pub fn parse_models(stdout: &str, stderr: &str, exit_ok: bool) -> ModelList {
-    let line = stdout.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|v| v.is_object());
-    let get = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(String::from);
-    match line {
-        Some(v) if exit_ok && v["models"].is_array() => ModelList { models: v["models"].as_array().unwrap().iter().filter_map(|m| m.as_str().map(String::from)).collect(), ..Default::default() },
-        Some(v) if v["event"] == "error" => ModelList { code: get(&v, "code"), message: get(&v, "message"), ..Default::default() },
-        _ => ModelList { message: crate::last_error_line(stderr).or_else(|| Some(t("AI 모델 목록을 읽지 못했습니다"))), ..Default::default() },
-    }
-}
-
-pub fn run_models_for(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, env: impl Fn(&str) -> Option<String>) -> Result<ModelList, String> {
-    Ok(match run_llm_sub(s, config_dir, provider, env, "models")? {
-        Ok(out) => parse_models(&String::from_utf8_lossy(&out.stdout), &String::from_utf8_lossy(&out.stderr), out.status.success()),
-        Err((code, message)) => ModelList { code: Some(code.into()), message: Some(message), ..Default::default() },
+pub fn run_models_for(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, env_fn: impl Fn(&str) -> Option<String>) -> Result<ModelList, String> {
+    let (p, _, key) = match resolve_llm(s, config_dir, provider, false, env_fn) {
+        Ok(v) => v,
+        Err(Ok(e)) => return Ok(ModelList { code: Some(e.code.into()), message: Some(e.message), ..Default::default() }),
+        Err(Err(msg)) => return Err(msg),
+    };
+    let client = tractus_llm::LlmClient::new().map_err(|e| e.message)?;
+    Ok(match client.list_models(&p, &key, &crate::i18n::llm_words()) {
+        Ok(models) => ModelList { models, code: None, message: None },
+        Err(e) => ModelList { code: Some(e.code.into()), message: Some(e.message), ..Default::default() },
     })
 }
 
@@ -576,8 +553,57 @@ pub async fn llm_models(state: State<'_, AppState>, provider: Option<String>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
+    use std::process::{Child, Output, Stdio};
+    use std::time::{Duration, Instant};
     #[cfg(unix)]
     use std::process::Command;
+
+    fn parse_test(stdout: &str, stderr: &str, exit_ok: bool) -> TestResult {
+        let line = stdout.lines().rev().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|v| v.is_object());
+        let get = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
+        match line {
+            Some(v) if exit_ok && v["ok"] == true => TestResult { ok: true, provider: get(&v, "provider"), model: get(&v, "model"), host: get(&v, "host"), latency_ms: v["latency_ms"].as_u64(), empty: v["empty"] == true, ..Default::default() },
+            Some(v) if v["event"] == "error" => TestResult { code: get(&v, "code"), message: get(&v, "message"), ..Default::default() },
+            _ => TestResult { message: crate::last_error_line(stderr).or_else(|| Some("연결 테스트 결과를 읽지 못했습니다".into())), ..Default::default() },
+        }
+    }
+
+    fn parse_models(stdout: &str, stderr: &str, exit_ok: bool) -> ModelList {
+        let line = stdout.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|v| v.is_object());
+        let get = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(String::from);
+        match line {
+            Some(v) if exit_ok && v["models"].is_array() => ModelList { models: v["models"].as_array().unwrap().iter().filter_map(|m| m.as_str().map(String::from)).collect(), ..Default::default() },
+            Some(v) if v["event"] == "error" => ModelList { code: get(&v, "code"), message: get(&v, "message"), ..Default::default() },
+            _ => ModelList { message: crate::last_error_line(stderr).or_else(|| Some("AI 모델 목록을 읽지 못했습니다".into())), ..Default::default() },
+        }
+    }
+
+    fn wait_with_deadline(mut child: Child, limit: Duration) -> Result<Option<Output>, String> {
+        fn drain<R: Read + Send + 'static>(r: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+            std::thread::spawn(move || {
+                let mut buf = vec![];
+                if let Some(mut r) = r {
+                    let _ = r.read_to_end(&mut buf);
+                }
+                buf
+            })
+        }
+        let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
+        let start = Instant::now();
+        let status = loop {
+            match child.try_wait().map_err(|e| e.to_string())? {
+                Some(status) => break status,
+                None if start.elapsed() >= limit => {
+                    crate::procs::kill_tree(&mut child);
+                    let _ = child.wait();
+                    return Ok(None);
+                }
+                None => std::thread::sleep(Duration::from_millis(50)),
+            }
+        };
+        Ok(Some(Output { status, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() }))
+    }
 
     const KEY: &str = "test-key-123";
 

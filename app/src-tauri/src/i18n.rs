@@ -154,6 +154,14 @@ pub fn obsidian_words() -> tractus_core::obsidian::ObsidianWords {
     }
 }
 
+pub fn llm_words() -> tractus_llm::LlmWords {
+    if lang() == "en" {
+        tractus_llm::LlmWords::english()
+    } else {
+        tractus_llm::LlmWords::korean()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

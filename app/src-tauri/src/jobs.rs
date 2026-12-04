@@ -41,11 +41,18 @@ fn job_args(home: &Path, kind: &str, target: &str) -> Result<Vec<String>, String
 /// append_to: 글만 있는 노트의 ID. 있으면(transcribe·import만) 새 노트를 만들지 않고 그 노트에 녹음을 덧붙인다 (`--append-to`, docs/desktop.md §2.11). 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, target: String, job: String, append_to: Option<String>, provider: Option<String>) -> Result<(), String> {
+    if kind == "summarize" {
+        if let Some(id) = append_to.as_deref() {
+            return Err(tv("잘못된 작업: {kind} {id}", &[("kind", kind), ("id", id.to_string())]));
+        }
+        if !is_meeting_id(&target) {
+            return Err(tv("잘못된 작업: {kind} {target}", &[("kind", kind), ("target", target)]));
+        }
+        return crate::summaries::summary_start(app, state, target, job, None, None, provider);
+    }
     let s = state.settings();
     let args = s.with_asr_engine(attach::with_target(job_args(&s.home(), &kind, &target)?, &kind, append_to.as_deref(), &s.home(), |t| is_busy(&state.busy, t))?);
-    // provider: 요약에서 고른 AI 공급자 (없으면 기본 공급자). 다른 작업은 쓰지 않는다
     let cmd = match kind.as_str() {
-        "summarize" => state.llm_cmd(&args, provider.as_deref())?,
         "transcribe" | "import" => s.tractus_embed(&args), // 끝나면 색인한다
         _ => s.tractus(&args),
     };

@@ -30,6 +30,7 @@ tauri-plugin-process = "2"
 # 공용 코어 (docs/design/rust-core.md)
 tractus-core = { path = "../../crates/tractus-core" }
 tractus-index = { path = "../../crates/tractus-index" }
+tractus-llm = { path = "../../crates/tractus-llm" }
 
 [dev-dependencies]
 # 릴리스 서명 검증 테스트(tests/update_signature.rs): tauri-plugin-updater 가 쓰는 것과 같은 크레이트·버전 (둘 다 이미 Cargo.lock 에 있다)

@@ -27,6 +27,12 @@ enum ScriptReply {
         body: Value,
         delay: Duration,
     },
+    MatchJson {
+        needle: String,
+        status: u16,
+        body: Value,
+        delay: Duration,
+    },
     SseChunks {
         chunks: Vec<(String, Duration)>,
     },
@@ -141,6 +147,8 @@ fn handle_conn(
         None
     };
 
+    let body_text = body.as_ref().map(Value::to_string).unwrap_or_default();
+
     requests.lock().unwrap().push(RecordedReq {
         method,
         path,
@@ -148,12 +156,39 @@ fn handle_conn(
         body,
     });
 
-    let reply = queue.lock().unwrap().pop_front().unwrap_or(ScriptReply::Json {
-        status: 500,
-        headers: vec![],
-        body: json!({"error": {"message": "no scripted reply"}}),
-        delay: Duration::ZERO,
-    });
+    let reply = {
+        let mut q = queue.lock().unwrap();
+        let matched = q.iter().position(|r| {
+            matches!(r, ScriptReply::MatchJson { needle, .. } if body_text.contains(needle.as_str()))
+        });
+        let popped = match matched {
+            Some(idx) => q.remove(idx),
+            None => q
+                .iter()
+                .position(|r| !matches!(r, ScriptReply::MatchJson { .. }))
+                .and_then(|idx| q.remove(idx)),
+        };
+        popped.unwrap_or(ScriptReply::Json {
+            status: 500,
+            headers: vec![],
+            body: json!({"error": {"message": "no scripted reply"}}),
+            delay: Duration::ZERO,
+        })
+    };
+    let reply = match reply {
+        ScriptReply::MatchJson {
+            status,
+            body,
+            delay,
+            ..
+        } => ScriptReply::Json {
+            status,
+            headers: vec![],
+            body,
+            delay,
+        },
+        other => other,
+    };
 
     match reply {
         ScriptReply::Json {
@@ -204,6 +239,7 @@ fn handle_conn(
                 }
             }
         }
+        ScriptReply::MatchJson { .. } => unreachable!(),
     }
 }
 
@@ -546,17 +582,17 @@ fn polish_suggest_runs_windows_in_parallel_and_sorts_by_segment_order() {
         ]
     });
     let srv = MockServer::start(vec![
-        ScriptReply::Json {
+        ScriptReply::MatchJson {
+            needle: "고칠 수 있는 문장: s0001–s0001".into(),
             status: 200,
-            headers: vec![],
             body: json!({"choices": [{"message": {"content": serde_json::to_string(&json!({
                 "edits": [{"id": "s0001", "text": format!("{big} 첫째."), "kind": "style"}]
             })).unwrap()}}]}),
             delay: Duration::from_millis(30),
         },
-        ScriptReply::Json {
+        ScriptReply::MatchJson {
+            needle: "고칠 수 있는 문장: s0002–s0002".into(),
             status: 200,
-            headers: vec![],
             body: json!({"choices": [{"message": {"content": serde_json::to_string(&json!({
                 "edits": [{"id": "s0002", "text": format!("{big} 둘째."), "kind": "style"}]
             })).unwrap()}}]}),
