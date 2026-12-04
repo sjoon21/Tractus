@@ -10,6 +10,10 @@ on:
   pull_request:
     paths:
       - "app/src-tauri/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/**"
       - ".github/workflows/windows-app.yml"
 
 permissions:
@@ -43,8 +47,8 @@ jobs:
         run: pnpm build
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/src-tauri
-      - run: cargo check --locked --all-targets
+          workspaces: ". -> app/src-tauri/target"
+      - run: cargo check --locked --all-targets --workspace
         working-directory: app/src-tauri
-      - run: cargo test --locked
+      - run: cargo test --locked --workspace
         working-directory: app/src-tauri

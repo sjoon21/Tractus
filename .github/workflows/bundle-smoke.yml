@@ -31,7 +31,7 @@ jobs:
         working-directory: app
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/src-tauri
+          workspaces: ". -> app/src-tauri/target"
       - run: scripts/build_app_bundle.sh --check
       - run: scripts/build_app_bundle.sh --out "$RUNNER_TEMP/out"
 

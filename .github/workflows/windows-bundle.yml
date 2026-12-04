@@ -111,7 +111,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            app/src-tauri
+            . -> app/src-tauri/target
             recorder/win
       - run: pnpm install --frozen-lockfile
         working-directory: app

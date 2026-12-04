@@ -4456,9 +4456,17 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tractus-core",
  "trash",
  "ulid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tractus-core"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
