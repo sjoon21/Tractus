@@ -8,7 +8,7 @@
 use crate::applog;
 use crate::edits::clean_title;
 use crate::i18n::{doc_words, t, tv};
-use crate::{cancel_index, hold, is_meeting_id, meetings, procs, release, AppState};
+use crate::{cancel_index, hold, is_meeting_id, meetings, procs, release, AppState, Cancellable};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -130,7 +130,7 @@ fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: S
         Ok((_stdin, child)) => {
             // stdin은 쓰지 않으므로 핸들을 바로 버려 닫는다
             if let Some(r) = running.as_mut() {
-                r.insert(job, child);
+                r.insert(job, Cancellable::Child(child));
             }
             Ok(())
         }

@@ -122,6 +122,57 @@ impl Settings {
         expand(&self.home)
     }
 
+    /// `paths.py::models_dir`와 동일한 모델 폴더 해석:
+    /// `settings.models_dir` -> `$TRACTUS_MODELS_DIR` -> 기존 모델이 있는 `$TRACTUS_HOME/models` -> OS 기본 앱 모델 폴더.
+    pub(crate) fn models_dir_resolved(&self) -> PathBuf {
+        if !self.models_dir.is_empty() {
+            return expand(&self.models_dir);
+        }
+        if let Ok(env_dir) = std::env::var("TRACTUS_MODELS_DIR") {
+            if !env_dir.is_empty() {
+                return expand(&env_dir);
+            }
+        }
+        const KNOWN_DIRS: &[&str] = &[
+            "silero-vad-v6",
+            "silero-vad-v6-onnx",
+            "qwen3-asr-1.7b-8bit",
+            "qwen3-asr-1.7b-onnx-int8",
+            "qwen3-asr-0.6b-8bit",
+            "buzzasr-korean-mlx-8bit",
+            "qwen3-asr-1.7b-ko-8bit",
+            "nemotron-3-diarization",
+            "qwen3-forcedaligner-0.6b-8bit",
+            "qwen3-embedding-0.6b-8bit",
+            "3dspeaker-campplus-zh-en",
+            "fluidaudio-diarizer",
+        ];
+        let legacy = self.home().join("models");
+        if KNOWN_DIRS.iter().any(|d| legacy.join(d).is_dir()) {
+            return legacy;
+        }
+        #[cfg(windows)]
+        {
+            let local = std::env::var("LOCALAPPDATA")
+                .ok()
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| expand("~/AppData/Local"));
+            return local.join("dev.tractus.app").join("models");
+        }
+        #[cfg(not(windows))]
+        {
+            expand("~/Library/Application Support/dev.tractus.app/models")
+        }
+    }
+
+    pub(crate) fn has_local_embedding_model(&self) -> bool {
+        self.models_dir_resolved()
+            .join(tractus_llm::embed::LOCAL_EMBED_DIR)
+            .join("model.safetensors")
+            .is_file()
+    }
+
     /// 설정 파일을 읽는다. 없거나 깨졌으면 기본값. 저장된 코어·녹음 프로그램 경로가 없는 파일이면 자동으로 되돌리고 `stale`에 남긴다
     /// (파일 자체는 다음 저장 때 고쳐진다). 자동 후보와 같은 값(예전에 기본값을 저장한 것)은 조용히 자동으로 바꾼다
     pub(crate) fn load(raw: Option<&str>) -> Settings {
@@ -284,12 +335,14 @@ impl Settings {
     }
 
     /// 요약·질문처럼 AI 공급자를 부르는 실행만 쓴다 (녹음·변환은 `tractus`). provider: 이번에 고른 서비스 (없으면 기본). 그 서비스의 키를 환경변수로만 넘긴다 (llm_key.rs)
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn tractus_llm<S: AsRef<OsStr>>(&self, args: &[S], provider: Option<&str>) -> Result<Command, String> {
         let mut cmd = self.tractus_llm_with(args, self.config_dir.as_deref(), provider, |k| std::env::var(k).ok())?;
         cmd.envs(self.embed_key_env(|k| std::env::var(k).ok())); // 요약 뒤 색인·질문의 검색이 임베딩한다 (옵트인일 때만)
         Ok(cmd)
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn tractus_llm_with<S: AsRef<OsStr>>(&self, args: &[S], config_dir: Option<&Path>, provider: Option<&str>, env: impl Fn(&str) -> Option<String>) -> Result<Command, String> {
         let mut cmd = self.tractus(args);
         let choice = self.llm_choice(provider)?;

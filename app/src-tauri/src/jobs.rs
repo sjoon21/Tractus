@@ -1,14 +1,20 @@
 //! 오래 걸리는 작업: 변환·요약·단어 싱크·가져오기("job"), 질문("ask"), 검색 정보 갱신.
 //! 도는 동안 대상을 쓰는 중으로 표시하고(`hold`), 끝나면(exit 이벤트) 푼다.
 
-use crate::applog::log_eprintln;
-use crate::i18n::tv;
-use super::{ask, attach, blocking, cancel_index, hold, is_busy, is_meeting_id, last_error_line, meetings, procs, release, AppState, BusyGuard};
+use crate::applog;
+use crate::i18n::{ask_words, doc_words, llm_words, t, tv};
+use super::{ask, attach, blocking, cancel_index, hold, is_busy, is_meeting_id, last_error_line, llm_key, meetings, procs, release, search, AppState, BusyGuard, Cancellable};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::ffi::OsStr;
-use std::io::Write;
 use std::path::Path;
 use tauri::{AppHandle, Emitter, State};
+use tractus_core::ask::{done_event, evidence, finalize, save_chat, too_long, transcript_sources, ChatTurn};
+use tractus_core::organize::{load_folders, resolve_folder};
+use tractus_core::store::{is_recorded, read_transcript, find_meeting_dir};
+use tractus_index::{Embedder, Index, SearchFilter};
+use tractus_index::ask_search::global_sources;
+use tractus_llm::{CancelToken, ChatMessage as LlmChatMsg, LlmClient};
 
 /// 가져오기 작업이 쓰는 표시 대상 (노트 ID나 녹음 폴더가 아니므로 삭제를 막지 않는다)
 const IMPORT_TARGET: &str = "<import>";
@@ -84,7 +90,8 @@ pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, targe
     }
 }
 
-/// 회의 질의 (Phase 6.3). 이벤트는 "ask"로 보내고 {job}을 덧붙인다. meeting이 있으면 그 회의만 보고 chat.json에 남긴다
+/// 회의 질의 (Phase 6.3, 프로세스 내 직접 실행). 이벤트는 "ask"로 보내고 {job}을 덧붙인다.
+/// meeting이 있으면 그 회의만 보고 chat.json에 남긴다.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // 프론트엔드 invoke 인수 그대로
 pub fn ask_start(
@@ -99,80 +106,376 @@ pub fn ask_start(
     history: Vec<ask::ChatMessage>,
     provider: Option<String>,
 ) -> Result<(), String> {
-    let args = ask::ask_args(meeting.as_deref(), from.as_deref(), to.as_deref(), folder.as_deref())?;
-    let input = ask::ask_input(&question, &history)?;
-    let cmd = state.llm_cmd(&args, provider.as_deref())?;
-    let tag = json!({ "job": job }).as_object().unwrap().clone();
+    let _ = ask::ask_args(meeting.as_deref(), from.as_deref(), to.as_deref(), folder.as_deref())?;
+    let _ = ask::ask_input(&question, &history)?;
+    let s = state.settings();
+    s.llm_choice(provider.as_deref())?;
+    let config_dir = state.config_path.parent().map(Path::to_path_buf);
+
+    let (from_s, to_s, folder_s) = (
+        from.filter(|d| !d.is_empty()),
+        to.filter(|d| !d.is_empty()),
+        folder.filter(|f| !f.is_empty()),
+    );
+    let q_trimmed = question.trim().to_string();
+    let hist_turns: Vec<ChatTurn> = history
+        .iter()
+        .map(|m| ChatTurn {
+            role: m.role.clone(),
+            content: m.content.clone(),
+        })
+        .collect();
+
     let (asks, key) = (state.asks.clone(), job.clone());
-    // 한 노트에 묻는 동안은 그 노트 삭제를 거절한다
-    // 전체 범위 질문도 표시한다 (검색 정보 갱신이 비켜 가고, 이미 돌고 있으면 멈춘다)
-    let held = Some((state.busy.clone(), hold(&state.busy, meeting.as_deref().unwrap_or(ASK_TARGET))));
+    let held = Some((
+        state.busy.clone(),
+        hold(&state.busy, meeting.as_deref().unwrap_or(ASK_TARGET)),
+    ));
     cancel_index(&state.index);
-    let slot = held.clone();
-    // 넣기 전에 잠가 둔다: 바로 끝나는 프로세스의 exit가 넣기보다 먼저 지우지 않게
-    let mut running = state.asks.lock().unwrap();
-    let spawned = procs::spawn_streaming(cmd, tag, move |ev| {
-        if ev["event"] == "exit" {
-            asks.lock().unwrap().remove(&key);
-            if let Some((busy, k)) = &slot {
-                release(busy, k);
-            }
-        }
-        let _ = app.emit("ask", ev);
-    });
-    let (mut stdin, child) = match spawned {
-        Ok(p) => p,
-        Err(e) => {
-            if let Some((busy, k)) = &held {
-                release(busy, k);
-            }
-            return Err(e);
-        }
-    };
-    running.insert(job, child);
-    // 코어는 stdin을 끝까지 읽고 시작한다. 파이썬이 뜨는 동안 UI 스레드가 파이프에 막히지 않게 따로 쓰고 닫는다
+    let cancel = CancelToken::new();
+    state
+        .asks
+        .lock()
+        .unwrap()
+        .insert(job.clone(), Cancellable::Token(cancel.clone()));
+
+    let mcp = state.mcp.clone();
+    let aw = ask_words();
+    let lw = llm_words();
+    let dw = doc_words();
+
     std::thread::spawn(move || {
-        if let Err(e) = stdin.write_all(input.as_bytes()) {
-            log_eprintln!("질문을 넘기지 못했습니다: {e}"); // 코어가 입력 오류로 끝나고 exit가 간다
+        struct Cleanup<'a> {
+            asks: &'a std::sync::Mutex<std::collections::HashMap<String, Cancellable>>,
+            job: String,
+            held: Option<(crate::Busy, String)>,
         }
+        impl Drop for Cleanup<'_> {
+            fn drop(&mut self) {
+                self.asks.lock().unwrap().remove(&self.job);
+                if let Some((busy, k)) = &self.held {
+                    release(busy, k);
+                }
+            }
+        }
+        let _clean = Cleanup {
+            asks: &asks,
+            job: key,
+            held,
+        };
+
+        let emit_err = |msg: &str, code: Option<&str>| {
+            applog::write(&format!("ask failed: {msg}"));
+            let mut ev = json!({"job": &job, "event": "error", "message": msg});
+            if let Some(c) = code {
+                ev["code"] = json!(c);
+            }
+            let _ = app.emit("ask", ev);
+            let _ = app.emit("ask", json!({"job": &job, "event": "exit", "code": 1, "stderr": msg}));
+        };
+
+        let q_chars = q_trimmed.chars().count();
+        if q_chars > tractus_core::ask::MAX_QUESTION {
+            let msg = aw
+                .too_long_question
+                .replace("{n}", &q_chars.to_string())
+                .replace("{max}", &tractus_core::ask::MAX_QUESTION.to_string());
+            emit_err(&msg, Some("bad_input"));
+            return;
+        }
+
+        let home = s.home();
+        let scope = if meeting.is_some() { "meeting" } else { "global" };
+
+        let (allowed_ids, scope_meta): (Option<HashSet<String>>, Option<Value>) = if meeting.is_none() {
+            let mut sc = serde_json::Map::new();
+            if let Some(ref f) = from_s {
+                sc.insert("from".into(), json!(f));
+            }
+            if let Some(ref t) = to_s {
+                sc.insert("to".into(), json!(t));
+            }
+            if let Some(ref fld) = folder_s {
+                match resolve_folder(&home, fld) {
+                    Ok(fid) => {
+                        let only = match search::resolve_allowed_ids(&home, false, &[], Some(fld)) {
+                            Ok(o) => o,
+                            Err(e) => {
+                                emit_err(&e, Some("bad_input"));
+                                return;
+                            }
+                        };
+                        if let Some(ref id_str) = fid {
+                            sc.insert("folder".into(), json!(id_str));
+                            if let Some(fname) = load_folders(&home).into_iter().find(|f| &f.id == id_str).map(|f| f.name) {
+                                sc.insert("folder_name".into(), json!(fname));
+                            }
+                        } else {
+                            sc.insert("folder".into(), json!("none"));
+                        }
+                        (only, (!sc.is_empty()).then_some(Value::Object(sc)))
+                    }
+                    Err(_) => {
+                        emit_err(&t("폴더를 찾지 못했습니다. 노트 목록을 다시 불러 주세요."), Some("bad_input"));
+                        return;
+                    }
+                }
+            } else {
+                (None, (!sc.is_empty()).then_some(Value::Object(sc)))
+            }
+        } else {
+            (None, None)
+        };
+
+        let (prov, model_id, api_key) = match llm_key::resolve_llm(
+            &s,
+            config_dir.as_deref(),
+            provider.as_deref(),
+            true,
+            |k| std::env::var(k).ok(),
+        ) {
+            Ok(v) => v,
+            Err(Ok(e)) => {
+                emit_err(&e.message, Some(e.code));
+                return;
+            }
+            Err(Err(msg)) => {
+                emit_err(&msg, Some("llm_config"));
+                return;
+            }
+        };
+        let client = match LlmClient::new() {
+            Ok(c) => c,
+            Err(e) => {
+                emit_err(&e.message, Some(e.code));
+                return;
+            }
+        };
+
+        let _ = app.emit("ask", json!({"job": &job, "event": "stage", "stage": "retrieve"}));
+        if cancel.is_cancelled() {
+            let _ = app.emit("ask", json!({"job": &job, "event": "exit", "code": Value::Null, "stderr": ""}));
+            return;
+        }
+
+        let meeting_dir = if let Some(ref mref) = meeting {
+            match find_meeting_dir(&home.join("meetings"), mref) {
+                Ok(d) => Some(d),
+                Err(_) => {
+                    emit_err(&t("노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다."), Some("bad_input"));
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+
+        let run_indexed_search = |scoped_mid: Option<&str>| -> Vec<Value> {
+            let Ok(mut idx) = Index::open(&home) else {
+                return Vec::new();
+            };
+            let _ = idx.sync_keywords();
+            let filter = SearchFilter {
+                date_from: from_s.as_deref(),
+                date_to: to_s.as_deref(),
+                meeting_id: scoped_mid,
+                meeting_ids: allowed_ids.as_ref(),
+            };
+            let use_local_mcp = s.embedding_provider == "local"
+                && s.has_local_embedding_model()
+                && !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
+            if use_local_mcp {
+                let mut mcp_args = json!({"query": &q_trimmed, "limit": tractus_core::ask::GLOBAL_HITS});
+                if let Some(ref f) = from_s {
+                    mcp_args["date_from"] = json!(f);
+                }
+                if let Some(ref t) = to_s {
+                    mcp_args["date_to"] = json!(t);
+                }
+                if let Some(ref fld) = folder_s {
+                    mcp_args["folder"] = json!(fld);
+                }
+                if let Some(mid) = scoped_mid {
+                    mcp_args["meeting_id"] = json!(mid);
+                }
+                if let Ok(res) = mcp.call_tool("search_meetings", mcp_args) {
+                    if let Ok(hits) = search::hits_from_mcp_result(&res) {
+                        return tractus_index::ask_search::sources_from_hits(&idx, &hits, &dw.speaker);
+                    }
+                }
+            }
+            let mut emb = search::UpstageIndexEmbedder::from_settings(&s, |k| std::env::var(k).ok(), Some(cancel.clone()));
+            let emb_opt = emb.as_mut().map(|e| e as &mut dyn Embedder);
+            if scoped_mid.is_some() {
+                tractus_index::ask_search::search_sources(&mut idx, emb_opt, &q_trimmed, &hist_turns, &filter, &dw.speaker).unwrap_or_default()
+            } else {
+                global_sources(&mut idx, emb_opt, &q_trimmed, &hist_turns, &filter, None, &dw.speaker).unwrap_or_default()
+            }
+        };
+
+        let (sources, note_mid) = if let Some(ref dir) = meeting_dir {
+            let note = match read_transcript(dir) {
+                Ok(n) => n,
+                Err(_) => {
+                    emit_err(&t("노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다."), Some("bad_input"));
+                    return;
+                }
+            };
+            let src = transcript_sources(&note, None, &dw.speaker);
+            if is_recorded(&note) && src.is_empty() {
+                let _ = app.emit("ask", json!({
+                    "job": &job,
+                    "event": "warning",
+                    "code": "not_converted",
+                    "message": t("먼저 텍스트로 변환하세요."),
+                }));
+            }
+            let mid = note.get("meeting_id").and_then(Value::as_str).unwrap_or("").to_string();
+            let chosen = if too_long(&src) {
+                run_indexed_search(Some(&mid))
+            } else {
+                src
+            };
+            (chosen, Some(mid))
+        } else {
+            (run_indexed_search(None), None)
+        };
+
+        if cancel.is_cancelled() {
+            let _ = app.emit("ask", json!({"job": &job, "event": "exit", "code": Value::Null, "stderr": ""}));
+            return;
+        }
+
+        let _ = app.emit("ask", json!({"job": &job, "event": "sources", "sources": evidence(&sources)}));
+        if sources.is_empty() {
+            let mut done = done_event(&aw.no_evidence, &[], None, None);
+            done["job"] = json!(&job);
+            if let Some(ref sc) = scope_meta {
+                done["scope"] = sc.clone();
+            }
+            let _ = app.emit("ask", done);
+            let _ = app.emit("ask", json!({"job": &job, "event": "exit", "code": 0, "stderr": ""}));
+            return;
+        }
+
+        let _ = app.emit("ask", json!({"job": &job, "event": "stage", "stage": "answer"}));
+        let msgs_val = tractus_core::ask::build_messages(&q_trimmed, &hist_turns, &sources, scope, None, &aw.no_evidence);
+        let msgs: Vec<LlmChatMsg> = msgs_val
+            .into_iter()
+            .filter_map(|m| {
+                Some(LlmChatMsg {
+                    role: m.get("role")?.as_str()?.to_string(),
+                    content: m.get("content")?.as_str()?.to_string(),
+                })
+            })
+            .collect();
+
+        let mut answer_buf = String::new();
+        match client.stream_chat_cancellable(
+            &prov,
+            &model_id,
+            &api_key,
+            &msgs,
+            |delta| {
+                answer_buf.push_str(delta);
+                let _ = app.emit("ask", json!({"job": &job, "event": "delta", "text": delta}));
+            },
+            Some(cancel.clone()),
+            &lw,
+        ) {
+            Ok(()) => {}
+            Err(e) if e.code == "cancelled" => {
+                let _ = app.emit("ask", json!({"job": &job, "event": "exit", "code": Value::Null, "stderr": ""}));
+                return;
+            }
+            Err(e) => {
+                emit_err(&e.message, Some(e.code));
+                return;
+            }
+        }
+
+        if answer_buf.trim().is_empty() {
+            emit_err(&t("AI가 빈 답변을 보냈습니다. 다시 질문해 주세요."), Some("llm_invalid"));
+            return;
+        }
+
+        let (answer, citations) = finalize(&answer_buf, &sources, scope);
+        let mut done = done_event(&answer, &citations, Some(prov.name), Some(&model_id));
+        if let Some(ref sc) = scope_meta {
+            done["scope"] = sc.clone();
+        }
+        if let (Some(ref dir), Some(ref mid)) = (&meeting_dir, &note_mid) {
+            let turn = json!({
+                "question": q_trimmed,
+                "answer": done["answer"],
+                "citations": done["citations"],
+                "provider": done["provider"],
+                "model": done["model"],
+                "no_evidence": done["no_evidence"],
+            });
+            if let Err(e) = save_chat(dir, mid, &turn, None) {
+                let _ = app.emit("ask", json!({
+                    "job": &job,
+                    "event": "warning",
+                    "code": "chat_save_failed",
+                    "message": tv("질문 기록을 저장하지 못했습니다: {error}", &[("error", e.to_string())]),
+                }));
+            }
+        }
+        done["job"] = json!(&job);
+        let _ = app.emit("ask", done);
+        let _ = app.emit("ask", json!({"job": &job, "event": "exit", "code": 0, "stderr": ""}));
     });
     Ok(())
 }
 
-/// 질문 멈추기. 이미 끝났으면 아무것도 하지 않는다 (exit 이벤트는 프로세스가 끝나며 간다)
+/// 질문 멈추기. 이미 끝났으면 아무것도 하지 않는다
 #[tauri::command]
 pub fn ask_cancel(state: State<'_, AppState>, job: String) {
-    let child = state.asks.lock().unwrap().get(&job).cloned();
-    if let Some(c) = child {
-        procs::kill_tree(&mut c.lock().unwrap());
+    let handle = state.asks.lock().unwrap().get(&job).cloned();
+    if let Some(h) = handle {
+        h.cancel();
     }
 }
 
-/// 수정한 문장을 검색에 반영한다: `tractus index` (바뀐 노트만 다시 읽고 임베딩한다). 앱이 한가할 때 조용히 부른다.
-/// 다른 작업(변환·요약·단어 싱크·녹음·질문·수정·내보내기)이 하나라도 돌고 있거나 이미 갱신 중이면 하지 않고 false를 돌려준다.
-/// 실행했으면 true. 도는 중에 변환·녹음·질문이 시작하면 갱신 프로세스를 멈추고 false (다음 갱신이 이어서 한다). 실패는 오류 문장(코어 마지막 줄)
+/// 수정한 문장을 검색에 반영한다: 로컬 MLX 모델이 있으면 `tractus index`, 그 외는 `tractus-index` 직접 동기화.
+/// 다른 작업이 하나라도 돌고 있거나 이미 갱신 중이면 하지 않고 false를 돌려준다.
 #[tauri::command]
 pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     let s = state.settings();
     let Some(guard) = BusyGuard::new_if_idle(&state.busy, INDEX_TARGET) else { return Ok(false) };
     let (busy, slot) = (state.busy.clone(), state.index.clone());
+    if s.embedding_provider == "local" && s.has_local_embedding_model() {
+        return blocking(move || {
+            let _guard = guard;
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (stdin, child) = procs::spawn_streaming(s.tractus_embed(&["index".to_string()]), serde_json::Map::new(), move |ev| {
+                if ev["event"] == "exit" {
+                    let _ = tx.send(ev);
+                }
+            })?;
+            drop(stdin);
+            *slot.lock().unwrap() = Some(Cancellable::Child(child));
+            if busy.lock().unwrap().len() > 1 {
+                cancel_index(&slot);
+            }
+            let exit = rx.recv().map_err(|e| e.to_string());
+            *slot.lock().unwrap() = None;
+            index_outcome(&exit?)
+        })
+        .await;
+    }
+
     blocking(move || {
         let _guard = guard;
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (stdin, child) = procs::spawn_streaming(s.tractus_embed(&["index".to_string()]), serde_json::Map::new(), move |ev| {
-            if ev["event"] == "exit" {
-                let _ = tx.send(ev);
-            }
-        })?;
-        drop(stdin);
-        *slot.lock().unwrap() = Some(child);
-        // 시작하는 사이에 다른 작업이 표시를 하고 cancel_index를 지나갔을 수 있다: 내 표시 말고 다른 표시가 있으면 비켜 준다
+        let cancel = CancelToken::new();
+        *slot.lock().unwrap() = Some(Cancellable::Token(cancel.clone()));
         if busy.lock().unwrap().len() > 1 {
             cancel_index(&slot);
         }
-        let exit = rx.recv().map_err(|e| e.to_string());
+        let res = search::refresh_in_process(&s, &cancel, |k| std::env::var(k).ok());
         *slot.lock().unwrap() = None;
-        index_outcome(&exit?)
+        res
     })
     .await
 }

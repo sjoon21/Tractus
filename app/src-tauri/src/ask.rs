@@ -8,8 +8,8 @@ use std::path::Path;
 /// stdin의 history 한 항목. 자르기(6개·12k자)는 프론트엔드(ask.ts trimHistory)와 코어가 한다
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ChatMessage {
-    role: String,
-    content: String,
+    pub role: String,
+    pub content: String,
 }
 
 fn is_date(d: &str) -> bool {

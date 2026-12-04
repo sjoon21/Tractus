@@ -26,6 +26,7 @@ mod procs;
 mod quit;
 mod recording;
 mod removal;
+mod search;
 mod settings;
 mod summaries;
 mod tray;
@@ -37,38 +38,55 @@ use crate::i18n::{t, tv};
 use settings::{expand, merge_flag, patch_settings, Settings};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tauri::{Manager, State};
+
+#[derive(Clone)]
+pub(crate) enum Cancellable {
+    Child(Arc<Mutex<Child>>),
+    Token(Arc<tractus_llm::CancelToken>),
+}
+
+impl Cancellable {
+    pub(crate) fn cancel(&self) {
+        match self {
+            Self::Child(child) => {
+                if let Ok(mut c) = child.try_lock() {
+                    procs::kill_tree(&mut c);
+                }
+            }
+            Self::Token(tok) => tok.cancel(),
+        }
+    }
+}
 
 struct AppState {
     settings: Mutex<Settings>,
     config_path: PathBuf,
     mcp: Arc<mcp::McpClient>,
     rec: Arc<Mutex<Option<ChildStdin>>>,
-    /// 진행 중인 질문과 변환 전 노트의 변환 (작업 ID → 프로세스). 멈추기(ask_cancel)가 kill한다
-    asks: Arc<Mutex<HashMap<String, Arc<Mutex<Child>>>>>,
+    /// 진행 중인 질문·변환 전 노트의 변환 (작업 ID → 취소 핸들). 멈추기(ask_cancel)가 중단한다
+    asks: Arc<Mutex<HashMap<String, Cancellable>>>,
     /// 녹음 중 실시간 자막 프로세스. 녹음이 끝나면(stopped·exit) 정식 전사보다 먼저 끝낸다
     live: LiveSlot,
     /// 지금 쓰는 중인 대상 (작업·질문·녹음 ID → 노트 ID 또는 녹음 폴더). 삭제가 이 대상을 거절한다
     busy: Busy,
-    /// 돌고 있는 백그라운드 검색 정보 갱신 프로세스. 변환·녹음·질문이 시작하면 kill해 임베딩 모델이 겹쳐 올라가지 않게 한다 (다음 갱신이 이어서 한다)
+    /// 돌고 있는 백그라운드 검색 정보 갱신. 변환·녹음·질문이 시작하면 중단해 다음 갱신이 이어서 한다
     index: IndexSlot,
+    /// Upstage 질의 임베딩 연속 실패 시 60초 키워드 폴백 쿨다운 상태
+    search_vector_off_until: Arc<Mutex<Option<Instant>>>,
 }
 
-type IndexSlot = Arc<Mutex<Option<Arc<Mutex<Child>>>>>;
+type IndexSlot = Arc<Mutex<Option<Cancellable>>>;
 
-/// 갱신 중인 검색 정보 프로세스를 멈춘다. 없으면 아무 일도 없다. 먼저 `hold`로 자기 표시를 한 뒤 부른다
-/// (그 뒤에 시작하는 갱신은 `new_if_idle`에서 비켜 가고, 이미 시작한 갱신은 아래에서 멈춘다)
+/// 갱신 중인 검색 정보 작업을 멈춘다. 없으면 아무 일도 없다. 먼저 `hold`로 자기 표시를 한 뒤 부른다
 fn cancel_index(slot: &IndexSlot) {
-    if let Some(child) = slot.lock().unwrap().as_ref() {
-        // 대기 스레드가 이미 wait 중이면 끝나는 중이다
-        if let Ok(mut c) = child.try_lock() {
-            procs::kill_tree(&mut c);
-        }
+    if let Some(handle) = slot.lock().unwrap().as_ref().cloned() {
+        handle.cancel();
     }
 }
 
@@ -125,11 +143,6 @@ type LiveSlot = Arc<Mutex<Option<procs::Stoppable>>>;
 impl AppState {
     fn settings(&self) -> Settings {
         Settings { config_dir: self.config_path.parent().map(Path::to_path_buf), ..self.settings.lock().unwrap().clone() }
-    }
-
-    /// 요약·질문 프로세스 (고른 서비스의 API 키 포함)
-    fn llm_cmd<S: AsRef<OsStr>>(&self, args: &[S], provider: Option<&str>) -> Result<Command, String> {
-        self.settings().tractus_llm(args, provider)
     }
 }
 
@@ -208,14 +221,20 @@ async fn load_meeting(state: State<'_, AppState>, id: String) -> Result<meetings
     blocking(move || meetings::load(&home, &id)).await
 }
 
-/// MCP 도구 호출. 결과는 JSON-RPC result 그대로 (프론트엔드 lib.ts의 parseToolResult가 해석).
+/// 검색 요청 처리: 로컬 MLX 임베딩 모델이 실제로 설치되어 있고 로컬 모드일 때만 상주 `tractus mcp`를 쓰고,
+/// 그 외(키워드 검색 또는 Upstage 스마트 검색)는 프로세스 안에서 `tractus-index`를 직접 호출한다.
 #[tauri::command]
 async fn mcp_call(state: State<'_, AppState>, name: String, arguments: Value) -> Result<Value, String> {
     if !matches!(name.as_str(), "search_meetings" | "status") {
         return Err(tv("허용하지 않는 검색 요청입니다: {name}", &[("name", name.to_string())]));
     }
-    let client = state.mcp.clone();
-    blocking(move || client.call_tool(&name, arguments)).await
+    let s = state.settings();
+    if s.embedding_provider == "local" && s.has_local_embedding_model() {
+        let client = state.mcp.clone();
+        return blocking(move || client.call_tool(&name, arguments)).await;
+    }
+    let cooldown = state.search_vector_off_until.clone();
+    blocking(move || search::in_process_mcp_call(&s, &cooldown, |k| std::env::var(k).ok(), &name, arguments)).await
 }
 
 /// 회의의 질문 기록 (chat.json)
@@ -226,13 +245,12 @@ async fn load_chat(state: State<'_, AppState>, id: String) -> Result<Vec<meeting
 }
 
 /// 노트를 휴지통으로 옮긴다 (docs/desktop.md §2.8). 처리 중인 노트·변환이 끝나지 않은 노트·폴더 밖은 거절한다.
-/// 검색 색인은 사라진 폴더를 스스로 지운다: 백그라운드로 MCP `status`(= `sync(embed=False)`)를 불러 바로 맞춘다
-/// (실패해도 검색·질문이 매번 먼저 동기화하므로 지워진 노트는 나오지 않는다)
+/// 백그라운드에서 `tractus_index::sync_keywords`를 직접 호출해 사라진 노트 색인을 바로 정리한다
 #[tauri::command]
 async fn delete_meeting(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let (home, busy, mcp) = (state.settings().home(), state.busy.clone(), state.mcp.clone());
+    let (home, busy) = (state.settings().home(), state.busy.clone());
     blocking(move || removal::trash_note(&home, &id, |k| is_busy(&busy, k), removal::to_trash)).await?;
-    sync_index_later(mcp);
+    sync_index_later(state.settings().home());
     Ok(())
 }
 
@@ -243,9 +261,9 @@ async fn delete_recording(state: State<'_, AppState>, dir: String) -> Result<(),
     blocking(move || removal::trash_recording(&home, Path::new(&dir), |k| is_busy(&busy, k), removal::to_trash)).await
 }
 
-fn sync_index_later(mcp: Arc<mcp::McpClient>) {
+fn sync_index_later(home: PathBuf) {
     std::thread::spawn(move || {
-        if let Err(e) = mcp.call_tool("status", json!({})) {
+        if let Err(e) = tractus_index::Index::open(&home).and_then(|mut idx| idx.sync_keywords()) {
             log_eprintln!("검색 색인 정리 실패: {e}");
         }
     });
@@ -360,14 +378,26 @@ pub fn run() {
             applog::write(&format!("app start {} ({} {})", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
             i18n::set(i18n::resolve(&settings.ui_lang, i18n::system_lang().as_deref()));
             let mcp = Arc::new(mcp::McpClient::new(settings.mcp_spawn()));
-            // 첫 검색이 빠르도록 미리 띄워 둔다 (실패해도 검색 때 다시 시도)
-            let warm = mcp.clone();
-            std::thread::spawn(move || {
-                if let Err(e) = warm.call_tool("status", json!({})) {
-                    log_eprintln!("MCP 예열 실패: {e}");
-                }
+            // 로컬 임베딩 모델이 설치돼 있고 로컬 모드일 때만 상주 MCP 프로세스를 예열한다 (words-ok)
+            if settings.embedding_provider != "upstage" && settings.has_local_embedding_model() {
+                let warm = mcp.clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = warm.call_tool("status", json!({})) {
+                        log_eprintln!("MCP 예열 실패: {e}");
+                    }
+                });
+            }
+            app.manage(AppState {
+                settings: Mutex::new(settings.clone()),
+                config_path,
+                mcp,
+                rec: Arc::default(),
+                asks: Arc::default(),
+                live: Arc::default(),
+                busy: Arc::default(),
+                index: Arc::default(),
+                search_vector_off_until: Arc::default(),
             });
-            app.manage(AppState { settings: Mutex::new(settings.clone()), config_path, mcp, rec: Arc::default(), asks: Arc::default(), live: Arc::default(), busy: Arc::default(), index: Arc::default() });
             app.manage(tray::TrayState::default());
             app.manage(calls::CallState::default());
             calls::start(app.handle()); // 통화 감지: 설정이 꺼져 있으면 3초마다 설정만 본다
@@ -514,6 +544,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn busy_target_is_held_until_released() {
@@ -558,10 +589,15 @@ mod tests {
         cancel_index(&slot);
         let child = procs::tests::test_child("sleep").stdout(Stdio::null()).spawn().unwrap();
         let child = Arc::new(Mutex::new(child));
-        *slot.lock().unwrap() = Some(child.clone());
+        *slot.lock().unwrap() = Some(Cancellable::Child(child.clone()));
         cancel_index(&slot);
         let status = child.lock().unwrap().wait().unwrap();
         assert!(!status.success(), "멈췄다"); // macOS는 신호, Windows는 TerminateProcess
+
+        let tok = tractus_llm::CancelToken::new();
+        *slot.lock().unwrap() = Some(Cancellable::Token(tok.clone()));
+        cancel_index(&slot);
+        assert!(tok.is_cancelled());
     }
 
     #[test]

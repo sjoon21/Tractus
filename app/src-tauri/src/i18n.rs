@@ -162,6 +162,22 @@ pub fn llm_words() -> tractus_llm::LlmWords {
     }
 }
 
+pub fn ask_words() -> tractus_core::ask::AskWords {
+    if lang() == "en" {
+        tractus_core::ask::AskWords::english()
+    } else {
+        tractus_core::ask::AskWords::korean()
+    }
+}
+
+pub fn embed_words() -> tractus_llm::embed::EmbedWords {
+    if lang() == "en" {
+        tractus_llm::embed::EmbedWords::english()
+    } else {
+        tractus_llm::embed::EmbedWords::korean()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
