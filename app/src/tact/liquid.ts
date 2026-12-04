@@ -61,10 +61,11 @@ void main(){
   vec2 q = (gl_FragCoord.xy / uRes - .5) * ${SPAN}.;
   vec2 p = vec2(q.x, -q.y - 12.);
   vec2 bp = toLocal(p - uBody.xy);
-  // evaluate smooth-min distance, valley crease AO, and closest pom-pom center for radial strands
+  // evaluate smooth-min distance, valley crease AO, and the fur origin (crown for the body, own center for each pom-pom)
   float db = bodyDist(vec3(p, 0.));
   float bestD = db;
-  vec2 furC = bp;
+  // body fur flows down from a crown whorl at the top of the head (hidden under the ears), not from the face center
+  vec2 furC = bp + vec2(0., uBody.w * 1.1);
   float dAcc = db;
   float crease = 0.;
   for (int i = 0; i < ${MAX_ORBS}; i++) {
