@@ -781,6 +781,21 @@ pub fn hms(sec: f64) -> String {
     )
 }
 
+/// 세그먼트(또는 근거·인용)의 위치 표기: 메모 줄 `메모 n번째 줄` / `n번째 줄`, 일반 세그먼트 `HH:MM:SS` (`store.py::stamp`).
+pub fn stamp(s: &Value) -> String {
+    let line = s.get("line").and_then(Value::as_i64).filter(|&n| n != 0);
+    if s.get("source").and_then(Value::as_str) == Some("memo") {
+        if let Some(n) = line {
+            return format!("메모 {n}번째 줄"); // i18n-ok: 앱이 검색 결과·MCP 출력에서 읽는다
+        }
+    }
+    if let Some(n) = line {
+        return format!("{n}번째 줄"); // i18n-ok: 앱이 검색 결과·MCP 출력에서 읽는다
+    }
+    let start = s.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    hms(start)
+}
+
 pub fn is_memo(t: &Value) -> bool {
     t.get("kind").and_then(Value::as_str) == Some("memo")
 }

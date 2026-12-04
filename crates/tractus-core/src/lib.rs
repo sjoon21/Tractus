@@ -2,6 +2,7 @@
 //! 화면 문장을 만들지 않는다. 사용자에게 보이는 문장·머리말은 호출자(앱 i18n)가 넘긴다.
 
 pub mod align;
+pub mod ask;
 pub mod asr;
 pub mod attach;
 pub mod audio;
