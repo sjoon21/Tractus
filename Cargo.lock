@@ -5035,6 +5035,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tractus-mlx"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tokenizers",
+ "tractus-core",
+]
+
+[[package]]
 name = "tractus-onnx"
 version = "0.1.0"
 dependencies = [

@@ -1,7 +1,7 @@
 # Cargo 워크스페이스 (docs/design/rust-core.md). 앱과 공용 코어 크레이트를 묶는다. recorder/win은 Windows 전용 별도 크레이트라 뺀다
 [workspace]
 resolver = "2"
-members = ["app/src-tauri", "crates/tractus-cli", "crates/tractus-core", "crates/tractus-index", "crates/tractus-llm", "crates/tractus-onnx"]
+members = ["app/src-tauri", "crates/tractus-cli", "crates/tractus-core", "crates/tractus-index", "crates/tractus-llm", "crates/tractus-mlx", "crates/tractus-onnx"]
 exclude = ["recorder/win"]
 
 # 개발 빌드의 디버그 정보를 줄 번호만 남긴다 (역추적은 그대로, 깨끗한 개발 빌드의 target이 약 28% 작다: docs/setup.md 2026-10-15 실측).
