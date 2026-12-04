@@ -497,3 +497,33 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
 
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn index_command_syncs_and_rebuilds_keywords() {
+    let d = tmp("index_cmd");
+    let home = setup_fake_home(&d);
+    let models = d.join("models");
+    fs::create_dir_all(&models).unwrap();
+
+    let out = Command::new(bin())
+        .args(["index"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("노트 1개"), "stdout: {stdout}");
+
+    let rebuild = Command::new(bin())
+        .args(["index", "--rebuild"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(rebuild.status.success());
+    let rebuild_out = String::from_utf8_lossy(&rebuild.stdout);
+    assert!(rebuild_out.contains("노트 1개"), "stdout: {rebuild_out}");
+
+    let _ = fs::remove_dir_all(&d);
+}

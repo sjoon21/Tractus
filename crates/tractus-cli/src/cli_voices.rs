@@ -17,7 +17,10 @@ use tractus_core::voices::{
     suggestions_to_values, usable_people, VoiceError, MIN_CLIP_S, VOICES_FILE,
 };
 use tractus_index::Index;
-use tractus_onnx::campp::CamppEmbedder;
+#[cfg(target_os = "macos")]
+use tractus_mlx::onnx_mlx::CamppMlxEmbedder as PlatformCamppEmbedder;
+#[cfg(not(target_os = "macos"))]
+use tractus_onnx::campp::CamppEmbedder as PlatformCamppEmbedder;
 
 const CONSENT_KO: &str = "목소리는 생체정보(개인정보보호법 제23조 민감정보)입니다. 본인이거나 녹음·등록에 동의를 받은 사람만 등록하세요.\n\
 동의를 받았으면 --consent를 붙여 다시 실행하세요. 등록한 목소리는 이 Mac의 voices.json에만 저장되고 `tractus voices forget`으로 지웁니다.";
@@ -156,8 +159,21 @@ fn check_voices_registered(events: bool, env: &ResolvedEnv) -> Option<i32> {
     }
 }
 
-fn load_embedder_or_fail(events: bool, env: &ResolvedEnv) -> Result<CamppEmbedder, i32> {
-    match CamppEmbedder::load_from_models_dir(&env.models_dir, None) {
+fn load_platform_campp(
+    models_dir: &std::path::Path,
+) -> Result<Option<PlatformCamppEmbedder>, VoiceError> {
+    #[cfg(target_os = "macos")]
+    {
+        PlatformCamppEmbedder::load_from_models_dir(models_dir)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        PlatformCamppEmbedder::load_from_models_dir(models_dir, None)
+    }
+}
+
+fn load_embedder_or_fail(events: bool, env: &ResolvedEnv) -> Result<PlatformCamppEmbedder, i32> {
+    match load_platform_campp(&env.models_dir) {
         Ok(Some(e)) => Ok(e),
         Ok(None) => {
             eprintln!("{}", model_hint(&env.models_dir));

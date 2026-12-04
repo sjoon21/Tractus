@@ -1,5 +1,6 @@
 //! `tractus` 네이티브 CLI 및 stdio JSON-RPC MCP 서버 엔트리포인트.
 
+mod cli_index;
 mod cli_models;
 mod cli_voices;
 mod mcp;
@@ -194,7 +195,7 @@ fn detect_repo_root(exe: Option<&Path>, cwd: &Path) -> Option<PathBuf> {
 
 fn print_help() {
     println!(
-        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus mcp\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
+        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -211,7 +212,8 @@ fn main() -> ExitCode {
     }
     let env = ResolvedEnv::resolve();
     let code = match args[0].as_str() {
-        "mcp" => mcp::run_stdio(env.home, env.cwd),
+        "mcp" => mcp::run_stdio(env.home, env.cwd, env.models_dir),
+        "index" => cli_index::run_index(&env, &args[1..]),
         "doctor" => cli_models::run_doctor(&env, &args[1..]),
         "models" => cli_models::run_models(&env, &args[1..]),
         "voices" => cli_voices::run_voices(&env, &args[1..]),

@@ -125,22 +125,76 @@ impl Embedder for CliUpstageEmbedder {
     }
 }
 
+#[cfg(target_os = "macos")]
+struct CliMlxEmbedder {
+    inner: tractus_mlx::qwen3_embed::LazyMlxEmbedder,
+}
+
+#[cfg(target_os = "macos")]
+impl CliMlxEmbedder {
+    fn new(model_dir: PathBuf) -> Self {
+        Self {
+            inner: tractus_mlx::qwen3_embed::LazyMlxEmbedder::new(model_dir),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Embedder for CliMlxEmbedder {
+    fn model_id(&self) -> &str {
+        self.inner.model_id()
+    }
+
+    fn dim(&self) -> usize {
+        self.inner.dim()
+    }
+
+    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
+        self.inner
+            .embed(texts, is_query)
+            .map_err(|e| e.to_string())
+    }
+}
+
+pub(crate) fn open_embedder(
+    home: &Path,
+    cwd: &Path,
+    models_dir: &Path,
+) -> (Option<Box<dyn Embedder>>, bool) {
+    let env_map = resolve_all_env(&[cwd, home]);
+    let is_upstage = embed_mode(|k| env_map.get(k).cloned()) == "upstage";
+    if is_upstage {
+        let emb = CliUpstageEmbedder::from_env(home, cwd)
+            .map(|e| Box::new(e) as Box<dyn Embedder>);
+        return (emb, true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let model_dir = models_dir.join(tractus_mlx::qwen3_embed::MODEL_DIR);
+        if model_dir.join("model.safetensors").is_file() && tractus_mlx::is_available() {
+            return (Some(Box::new(CliMlxEmbedder::new(model_dir))), false);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = models_dir;
+    (None, false)
+}
+
 struct ServerState {
     home: PathBuf,
     cwd: PathBuf,
+    models_dir: PathBuf,
     index: Option<Index>,
     errors: Vec<String>,
     row_cache: HashMap<PathBuf, CachedRow>,
     todo_cache: HashMap<PathBuf, CachedTodo>,
-    embedder: Option<CliUpstageEmbedder>,
+    embedder: Option<Box<dyn Embedder>>,
     is_upstage_mode: bool,
 }
 
 impl ServerState {
-    fn new(home: PathBuf, cwd: PathBuf) -> Self {
-        let env_map = resolve_all_env(&[cwd.as_path(), home.as_path()]);
-        let is_upstage_mode = embed_mode(|k| env_map.get(k).cloned()) == "upstage";
-        let embedder = CliUpstageEmbedder::from_env(&home, &cwd);
+    fn new(home: PathBuf, cwd: PathBuf, models_dir: PathBuf) -> Self {
+        let (embedder, is_upstage_mode) = open_embedder(&home, &cwd, &models_dir);
         eprintln!(
             "tractus-mcp INFO home={} vector_search={}",
             home.display(),
@@ -155,6 +209,7 @@ impl ServerState {
         Self {
             home,
             cwd,
+            models_dir,
             index: None,
             errors: Vec::new(),
             row_cache: HashMap::new(),
@@ -251,12 +306,14 @@ impl ServerState {
         if let Err(e) = self.synced() {
             return ToolResult::err(e);
         }
-        let env_map = resolve_all_env(&[self.cwd.as_path(), self.home.as_path()]);
-        let is_upstage = embed_mode(|k| env_map.get(k).cloned()) == "upstage";
-        if is_upstage && self.embedder.is_none() {
-            self.embedder = CliUpstageEmbedder::from_env(&self.home, &self.cwd);
+        if self.embedder.is_none() {
+            let (emb, is_upstage) = open_embedder(&self.home, &self.cwd, &self.models_dir);
+            self.embedder = emb;
+            self.is_upstage_mode = is_upstage;
+        } else {
+            let env_map = resolve_all_env(&[self.cwd.as_path(), self.home.as_path()]);
+            self.is_upstage_mode = embed_mode(|k| env_map.get(k).cloned()) == "upstage";
         }
-        self.is_upstage_mode = is_upstage;
 
         let model_id = self.embedder.as_ref().map(|e| e.model_id().to_string());
         let st = match self.index.as_ref().unwrap().stats(model_id.as_deref()) {
@@ -345,7 +402,7 @@ impl ServerState {
             meeting_ids: allowed.as_ref(),
         };
         let idx = self.index.as_mut().unwrap();
-        let emb_opt = self.embedder.as_mut().map(|e| e as &mut dyn Embedder);
+        let emb_opt = self.embedder.as_deref_mut();
         let res = match idx.search_with_embedder(query, limit, &filter, emb_opt) {
             Ok(r) => r,
             Err(e) => return ToolResult::err(e.to_string()),
@@ -1071,8 +1128,8 @@ fn tools_list_json() -> Value {
     })
 }
 
-pub fn run_stdio(home: PathBuf, cwd: PathBuf) -> i32 {
-    let mut state = ServerState::new(home, cwd);
+pub fn run_stdio(home: PathBuf, cwd: PathBuf, models_dir: PathBuf) -> i32 {
+    let mut state = ServerState::new(home, cwd, models_dir);
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
