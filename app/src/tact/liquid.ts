@@ -50,11 +50,17 @@ vec3 normalAt(vec3 p){
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-// seamless radial pom-pom fur strands radiating from a local center (zero atan branch seam)
+// short plush tufts flowing out from a local center (zero atan branch seam): the flow is cut into staggered rows,
+// each row reshuffles its strands so tufts start and stop, darker at the root and lighter at the tip
 float strandFrom(vec2 c){
   float r = length(c);
   vec2 dir = c / max(r, .001);
-  return vnoise(dir * 12. + r * .045) * .55 + vnoise(dir * 26. + r * .095 + 5.7) * .45;
+  float rr = r / 9. + vnoise(dir * 23. + 3.1) * 1.4 + vnoise(dir * 7. + 8.3) * .8;
+  float row = floor(rr);
+  float f = fract(rr);
+  vec2 off = vec2(hash(vec2(row, 1.7)), hash(vec2(row, 9.1))) * 40.;
+  float s = vnoise(dir * 22. + off + f * .4) * .5 + vnoise(dir * 46. + off * 1.3 + 5.7) * .5;
+  return clamp(s * mix(.6, 1.2, smoothstep(0., .85, f)), 0., 1.);
 }
 void main(){
   float px = uPx;
