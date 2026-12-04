@@ -74,7 +74,8 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-E** | `tractus-cli` · MCP stdio · `models` · `doctor` | 완료 | `models_registry`·`models_ops`·`doctor`·`models_download`·`tractus-cli` 구현 및 앱 `models.rs` 100% 프로세스 내 직결 (`sensevoice` 제외, `feat/rust-core-1e`) |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 완료 | Kaldi fbank · `CAM++` ONNX(`ort`) · 헝가리안 매칭 · `voices.json`(`0600`) · `tractus voices` CLI · 앱 `voices.rs` 100% 직결 (실모델 코사인 ≥ `0.99999994`, `feat/rust-voices-2b`) |
 | **2-C1** | `tractus-mlx`(`dlopen` `mlx-c 0.8.0`) · `Silero VAD v6` · `Qwen3-Embedding` · `CAM++` ONNX-on-MLX · macOS 앱/CLI 직결 | 완료 | macOS 상주 `tractus mcp`·`tractus index` Python 하위 프로세스 및 macOS `libonnxruntime.dylib` 의존 제거 (VAD 0표본차 · Qwen3 ≥ `0.999987` & 누수 `0B` · CAM++ MLX `1.0`, `feat/rust-mlx-2c1`) |
-| **2-C2 · 2-C3** | macOS `Qwen3-ASR` · `Qwen3-ForcedAligner` · `Whisper`(`BuzzASR`) · `live` · `Nemotron-3` 화자 분리 · `tractus-diar` | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
+| **2-C2** | `tractus-core`(`mel`·`align`·`live`) · `tractus-mlx`(`Qwen3-ASR`·`ForcedAligner`·`Whisper` + `AudioEncoder` Float32 정밀도 유지) | 완료 | `qwen3` + `whisper` 계열(`sensevoice` 제외), 실모델 `Qwen3-ASR` 문자 완전 일치 · `ForcedAligner` 7/7 단어 `0.000s` 차 · `Live` E2E 통과 & 해제 후 `0B` (`feat/rust-mlx-2c2`) |
+| **2-C3** | macOS `Nemotron-3-Diarization` · `FluidDiarizer` 래퍼 · `tractus-core::diarize` | 예정 | 화자 분리 MLX 백엔드 및 Python 호환 파이프라인 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
 ## 6. `crates/tractus-core` 설계 원칙
@@ -202,4 +203,24 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
     - `Qwen3-Embedding-0.6B-8bit`(문서 4건+질의 2건, `1.44s`): Python 대비 6벡터 코사인 **`0.99998665`–`0.99999779`**, 모델 적재 `633,110,528B`(피크 `840,679,808B`) → 해제/`clear_cache()` 후 active memory **`0B`**(누수 0바이트).
     - `CAM++ ONNX-on-MLX`(`Yuna`·`Grandpa` 4클립): Python `voices` 대비 코사인 **`0.99999988`–`1.00000024`**, 동일 화자 `0.9391` > 타 화자 `0.2740`, 해제 후 active memory `0B`.
   - 워크스페이스 전체 테스트(`cargo test --locked --workspace`): 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 33 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-mlx` 단위 8 / `real_mlx` 3 ignored, `tractus-onnx` 13 / 1 ignored).
+  - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
+
+## 15. 2-C2 단계 구현 (`tractus-core` `mel`·`align`·`live` & `tractus-mlx` ASR·강제 정렬·`Whisper`, 브랜치 `feat/rust-mlx-2c2`)
+
+- **공용 오디오 전처리·강제 정렬·실시간 엔진 (`crates/tractus-core`, `e09dac9`)**:
+  - `mel.rs`: `tractus-onnx`에 있던 Slaney log-mel을 `tractus-core`로 승격하고 `log_mel_n` (`n_mels = 128 | 80`), `log_mel`, `log_mel_whisper`, `pad_or_trim_mel_frames`로 일반화했다(`tractus-onnx/src/mel.rs`는 `pub use tractus_core::mel::*;`로 축소).
+  - `align.rs`: Python `align.py` 및 `mlx-audio` `ForceAlignProcessor`와 동일한 `is_kept_char`, `clean_token`, `tokenize`, DP LIS 기반 `fix_timestamp`, `postprocess_aligned_words`, `to_absolute_words`, `WordAligner`, `align_segments`를 구현했다.
+  - `live.rs`: 48kHz WAV tail(`data_offset`, `WavTail`), `Mixer`, 97-tap Hamming windowed-sinc 48k→16k `Resampler`, `Segmenter`, `SpeakerTracker`/`SpeakerTrackBuffer`, `Live`, `LiveMessages`, `find_tracks`, `encode_wav_48k_i16`을 이식했다.
+- **MLX ASR·강제 정렬·`Whisper` 백엔드 (`crates/tractus-mlx`, `8d00732`)**:
+  - `mlx.rs`: macOS `dlopen` `mlx-c 0.8.0` 바인딩과 비-macOS C 빌드 없는 스텁을 확장했다(`mlx_erf`, `gelu`, `mlx_exp`, `mlx_log`, `mlx_sin`, `mlx_cos`, `mlx_argmax_axis`, `mlx_softmax_axis`, `mlx_logsumexp_axis`, `mlx_full`, `arange`, `mlx_slice_update`, `mlx_fast_layer_norm`, `sdpa_masked`, `load_safetensors_dir`, `to_vec_i32`, `item_i32`).
+  - `qwen3_tokenizer.rs`: `tokenizer.json` 직접 로드와 함께, `qwen3-forcedaligner-0.6b-8bit`처럼 `tokenizer.json`이 없는 모델을 위해 `vocab.json` + `merges.txt` + `tokenizer_config.json`에서 Hugging Face BPE JSON을 합성한다.
+  - `qwen3_common.rs`: `LinearLayer`(양자화 zero-point `.biases`와 가산 `.bias` 구분), `EmbeddingLayer`, `KvCache`(`slice_update`, `step=256`), `AudioEncoder`, `Qwen3TextModel`, `merge_audio_embeds`, `Rng`, `sample_next_token`을 구현했다.
+    - `AudioEncoder` 정밀도 승격: `mlx-audio`의 `WhisperFeatureExtractor`가 `Float32` mel을 전달해 `BF16` `audio_tower` 가중치가 `Float32`로 승격되는 동작을 재현하도록 입력·사인 위치 임베딩·마스크·스케일을 `Float32`로 유지했다(`BF16` 다운캐스트 시 근소 차이 구간에서 단어 경계가 밀리는 오차 제거).
+    - `feat_extract_output_len`: 100의 배수 길이에서 Python `(-1) // 2 == -1`과 일치하도록 부호 있는 `isize::div_euclid(2)`를 사용한다(`100 → 13`).
+  - `qwen3_asr.rs`·`forced_aligner.rs`: `Qwen3AsrMlx`(청크 프리필 + KV 캐시 디코드 + `AsrBackend`)와 `ForcedAlignerMlx`(5000 클래스 `lm_head` + `WordAligner`)를 구현했다.
+  - `whisper.rs`·`asr.rs`: `WhisperMlx`(MLX/HF 설정 및 가중치 정규화, `WhisperEncoder`, KV/Cross-KV 캐시 `WhisperDecoder`, `SuppressBlank`/`SuppressTokens`/`ApplyTimestampRules`, 순수 Rust LZ77 `compression_ratio`, 온도 폴백, `AsrBackend`), `MlxAsrBackend`, `detect_engine_family`(`qwen3` + `whisper` 전용, `sensevoice` 거부), `load_transcriber`를 구현했다.
+- **검증 결과**:
+  - `cargo test --locked -p tractus-mlx --test real_asr_mlx -- --ignored --nocapture`: 4 passed, 0 failed (`qwen3-asr-1.7b-ko-8bit` auto/고정 한국어 Python `tractus.asr.Transcriber` 대비 문자 완전 일치, `load=0.80s`·`auto=1.62s`·`ko=0.99s`·`peak=3,199,894,932B`·해제 후 `0B`; `qwen3-forcedaligner-0.6b-8bit` `elapsed=0.244s` 골든 토큰 및 7/7 단어 `0.000s` 오차 완전 일치·해제 후 `0B`; `SileroVadMlx`+`Qwen3AsrMlx`+`Live` 실시간 스트리밍 E2E `Final` 수신 & `asr_rtf=0.908` & 해제 후 `0B`; `whisper_real_if_installed`는 로컬 `buzzasr-korean-mlx-8bit` 미설치로 안내 후 건너뛰기 통과).
+  - `cargo test --locked -p tractus-mlx --test real_mlx -- --ignored --nocapture`: 3 passed, 0 failed (`Silero VAD` 최대 오차 `3.755093e-6`, `Qwen3-Embedding` `0.99998665`–`0.99999779` & 해제 후 `0B`, `CAM++` `0.99999988`–`1.00000024`).
+  - `cargo test --locked --workspace`: 컴파일 경고 `0개` 통과 (`tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 4, `tractus-core` 단위 45 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-mlx` 단위 18 / `real_asr_mlx` 4 ignored / `real_mlx` 3 ignored, `tractus-onnx` 12 / `real_campp` 1 ignored).
   - `cargo check --locked -p tractus-core -p tractus-onnx -p tractus-mlx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`636개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `Cargo.lock` 외부 크레이트 추가 `0개`.
