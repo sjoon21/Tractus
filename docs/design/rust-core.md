@@ -72,7 +72,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-C** | `prompts` · `summary_templates` · `summary_io` · `minutes` · `polish` · `crates/tractus-llm` · 앱 LLM·요약·회의록·노트완성·교정 직접 호출 | 완료 | `reqwest 0.13` + `rustls`(`ring`), `mock_http`·`phase1c.json`·`parity_llm` 통과 (`feat/rust-core-1c`) |
 | **1-D** | `ask` · `index` 검색 · Upstage 임베딩 · 색인 갱신 | 완료 | `tractus-core::ask` · `tractus-llm::embed`(`CancelToken`) · `tractus-index::ask_search` 구현 및 앱 프로세스 내 직결 (로컬 MLX 임베딩 설치 시 공존) |
 | **1-E** | `tractus-cli` · MCP stdio · `models` · `doctor` | 완료 | `models_registry`·`models_ops`·`doctor`·`models_download`·`tractus-cli` 구현 및 앱 `models.rs` 100% 프로세스 내 직결 (`sensevoice` 제외, `feat/rust-core-1e`) |
-| **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
+| **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 완료 | Kaldi fbank · `CAM++` ONNX(`ort`) · 헝가리안 매칭 · `voices.json`(`0600`) · `tractus voices` CLI · 앱 `voices.rs` 100% 직결 (실모델 코사인 ≥ `0.99999994`, `feat/rust-voices-2b`) |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
@@ -164,3 +164,23 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 206 passed / 4 ignored, `update_signature` 1 passed, `tractus-cli` `cli_and_mcp` 2 passed, `tractus-core` 단위 28 + 파리티 13, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-onnx` 12 passed).
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`635개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
   - `.venv/bin/pytest -q tests/test_parity_phase1e.py tests/test_models.py tests/test_mcp.py` (`96 passed, 2 deselected`) 통과.
+
+## 13. 2-B 단계 구현 (Kaldi fbank · `CAM++` 목소리 프로필 · 앱/CLI 직결)
+
+- **순수 Rust 특징 추출 및 도메인 (`crates/tractus-core`):**
+  - `fs_compat::write_atomic_restricted`: 소유자 전용(`0o600`) 원자적 저장으로 기존 `.tmp` 잔여 권한과 무관하게 `voices.json` 권한을 보장한다.
+  - `store::{apply_suggestions, forget_person}`: 이름 확정·거절(`dismissed`) 보존, 삭제된 사람(`person_id`)의 제안/거절 정리, `speakers`가 없는 옛 노트 무변경 보존을 1:1 이식했다.
+  - `fbank::kaldi_fbank`: `rustfft 6`만 사용해 `kaldi_native_fbank` 설정(`16kHz`, `25ms`/`10ms`, `Povey` 창, `preemphasis 0.97`, DC 제거, `snip_edges=false`, `512` FFT, Kaldi Mel 20~7600Hz 80빈, 전역 평균 차감)을 재현했다.
+  - `voices`: 3D-Speaker `CAM++` 상수·SHA-256 검증(`verify_model_file`, `model_present`), `clips`, Hungarian `linear_sum_assignment`, `dismissed` 2위 마진(`MARGIN = 0.08`) 보존 매칭(`match_speakers_with_params`), `voices.json`/`0o600`·`.voices.lock`(`note_lock → profiles_lock` 잠금 순서), `restore_profiles` 롤백, `forget_from_meetings`(`transcript.json` 무관 노트 미잠금 + `.job.json` 제안 정리)를 구현했다.
+- **`CAM++` ONNX 추론 (`crates/tractus-onnx`):**
+  - `campp.rs`: 순수 Rust ONNX protobuf 메타데이터/단일 입력 계약(`feature_normalize_type="global-mean"`, `normalize_samples="1"`, `sample_rate=16000`, 초기화 가중치 제외 입력 1개) 검증 및 `CamppEmbedder`(`VoiceEmbedder` 구현)를 추가했다.
+  - `tests/real_campp.rs`: 로컬 모델(`3dspeaker-campplus-zh-en`) + `onnxruntime 1.32.0` 실추론 대조 테스트를 추가했다.
+  - (Phase 2-C에서 macOS 번들의 `libonnxruntime.dylib` 비동봉 원칙에 따라 macOS용 `VoiceEmbedder` 구현을 `mlx-c`로 교체할 예정이다.)
+- **네이티브 CLI 및 앱 100% 직결 (`crates/tractus-cli` · `app/src-tauri`):**
+  - `crates/tractus-cli`: `tractus voices <list|enroll|forget|match>` 서브커맨드 및 실바이너리 E2E 테스트를 추가했다(`voices list --json` 및 API 응답에 생체 `embedding` 비노출).
+  - `app/src-tauri/src/voices.rs`: `voices_list` · `voices_enroll` · `voices_forget`을 100% 프로세스 내 `tractus-core`·`tractus-onnx` 직접 호출로 전환해 `run_tractus`·`spawn_streaming` 호출 `0건`을 달성했고, 앱 내 마지막 잔여 블로킹 헬퍼 `lib.rs::run_tractus`를 제거하고 `en.json`을 동기화했다.
+- **검증 결과 (브랜치 `feat/rust-voices-2b`, 미푸시):**
+  - 실모델 검증(`real_campp`, macOS `say` 한국어 화자 `Yuna`·`Grandpa`): Rust vs Python `voices.VoiceEmbedder` 코사인 **`0.99999994`–`1.00000012`** (최소 `0.99999994` ≥ `0.9999`), 동일 화자 최소 코사인 `0.9391` > 다른 화자 최대 `0.2740`.
+  - 골든 픽스처(`phase2b.json`): `broadband_4800` `fbank` 최대 오차 `< 1e-4` 및 전 케이스 평균 오차 `< 1e-4`, `clips`·`match`·`store`·`profiles` 100% 일치.
+  - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 205 passed / 4 ignored, `update_signature` 1, `tractus-cli` 3, `tractus-core` 단위 33 + 파리티 15, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `mock_models` 4 + `parity_llm` 1, `tractus-onnx` 13 / 1 ignored).
+  - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`635개`, copyleft `0개`), `bash scripts/check_words.sh` 통과, `.venv/bin/pytest -q tests/test_parity_phase2b.py tests/test_voices.py` (`21 passed, 1 deselected`) 및 픽스처 재생성 diff `0건` 확인.
