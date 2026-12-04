@@ -1,5 +1,5 @@
 //! Tractus 데스크톱 앱 (docs/desktop.md §3). 파일은 직접 읽고, 검색만 상주 `tractus mcp`로 한다.
-//! 여기에는 앱 상태(`AppState`)·쓰는 중 표시(`hold`·`BusyGuard`)·코어 실행(`run_tractus`)과 읽기 명령·`run()`만 둔다.
+//! 여기에는 앱 상태(`AppState`)·쓰는 중 표시(`hold`·`BusyGuard`)·오류 정리(`last_error_line`)와 읽기 명령·`run()`만 둔다.
 //! 명령은 영역 모듈에 둔다: 설정 `settings`, 녹음 `recording`, 오래 걸리는 작업 `jobs`, 노트 고치기 `edits`, 사전 `glossary`, 종료 `quit` 등.
 
 mod applog;
@@ -33,14 +33,14 @@ mod tray;
 mod voices;
 
 use crate::applog::log_eprintln;
-use crate::i18n::{t, tv};
+use crate::i18n::tv;
 // 여러 모듈이 `super::Settings`·`crate::patch_settings`로 쓰는 설정 이름
 use settings::{expand, merge_flag, patch_settings, Settings};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, ChildStdin};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::{Manager, State};
@@ -290,25 +290,6 @@ fn is_tagged(s: &str, prefix: char) -> bool {
     s.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// tractus 명령을 끝까지 실행하고 stdout을 돌려준다. input이 있으면 stdin으로 넘기고 닫는다.
-/// 실패하면 코어가 stderr 마지막 줄에 쓴 이유(없는 세그먼트 등)를 오류로 돌려준다.
-fn run_tractus(s: &Settings, args: &[String], input: Option<&str>, what: &str) -> Result<String, String> {
-    let mut cmd = s.tractus(args);
-    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = procs::spawn(&mut cmd).map_err(|e| procs::cannot_run(&s.tractus_resolved().path, e))?;
-    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-        // 코어는 stdin을 다 읽은 뒤에 출력하므로 먼저 쓰고 닫아도 막히지 않는다
-        stdin.write_all(text.as_bytes()).map_err(|e| tv("{what}\n입력을 넘기지 못했습니다: {e}", &[("what", what.to_string()), ("e", e.to_string())]))?;
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        procs::log_exit(&s.tractus_resolved().path, out.status.code(), &err, cmd.get_args());
-        return Err(last_error_line(&err).unwrap_or_else(|| tv("{what} (종료 코드 {code})", &[("what", what.to_string()), ("code", out.status.code().map_or(t("없음"), |c| c.to_string()))])));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
 /// stderr 마지막 줄 (코어가 WORDS.md 문장으로 쓴다). typer 접두어 `Error: `·`Error: Invalid value for MEETING: `는 뗀다
 /// (param_hint를 문자열로 주면 click은 따옴표 없이 찍는다. 자동 이름이면 `'--x'`처럼 따옴표가 붙는다)
 fn last_error_line(stderr: &str) -> Option<String> {
@@ -319,16 +300,6 @@ fn last_error_line(stderr: &str) -> Option<String> {
         None => line,
     };
     (!line.is_empty()).then(|| line.to_string())
-}
-
-/// stdout 마지막 줄의 JSON 객체 ({"changed": N}, {"added": N}, {"path": …}).
-fn stdout_json(out: &str) -> Result<Value, String> {
-    out.lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .and_then(|l| serde_json::from_str::<Value>(l).ok())
-        .filter(Value::is_object)
-        .ok_or_else(|| t("결과를 읽지 못했습니다"))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -542,9 +513,19 @@ pub fn run() {
 }
 
 #[cfg(test)]
+pub(crate) fn stdout_json(out: &str) -> Result<Value, String> {
+    out.lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .and_then(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(Value::is_object)
+        .ok_or_else(|| "결과를 읽지 못했습니다".to_string())
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
     #[test]
     fn busy_target_is_held_until_released() {

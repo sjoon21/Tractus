@@ -4973,6 +4973,7 @@ dependencies = [
  "tractus-core",
  "tractus-index",
  "tractus-llm",
+ "tractus-onnx",
  "trash",
  "ulid",
  "windows-sys 0.61.2",
