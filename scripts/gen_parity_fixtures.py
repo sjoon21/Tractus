@@ -32,6 +32,7 @@ from tractus import (
     summarize,
     vad,
     vad_onnx,
+    voices,
 )
 from tractus.calendar_event import save_event
 from tractus import enhance
@@ -374,6 +375,15 @@ def build_asr_text_fixture() -> dict[str, Any]:
 
 def synth_mel_pcm(n: int, mode: int):
     import numpy as np
+
+    if mode == 2:
+        state = 0x9E3779B97F4A7C15
+        mask = (1 << 64) - 1
+        out = np.empty(n, dtype=np.float32)
+        for i in range(n):
+            state = (state * 6364136223846793005 + 1442695040888963407) & mask
+            out[i] = np.float32((((state >> 33) / 2147483648.0) - 0.5) * 0.2)
+        return out
 
     t = np.arange(n, dtype=np.float64) / 16000.0
     if mode == 0:
@@ -2047,6 +2057,211 @@ def build_phase1e_fixture() -> dict[str, Any]:
             os.environ["TRACTUS_LANG"] = prev_lang
 
 
+def build_phase2b_fixture() -> dict[str, Any]:
+    import math
+    import numpy as np
+
+    def unit_vec(dim: int = 8, **cos: float) -> list[float]:
+        v = np.zeros(dim, dtype=np.float32)
+        for k, c in cos.items():
+            v[int(k[1:])] = c
+        v[dim - 1] = math.sqrt(max(0.0, 1.0 - float(np.sum(v**2))))
+        return [float(x) for x in v]
+
+    def make_person(pid: str, name: str, vecs: list[list[float]]) -> dict[str, Any]:
+        return {
+            "id": pid,
+            "name": name,
+            "created_at": "2026-10-07T10:00:00+09:00",
+            "consent": True,
+            "samples": [
+                {"embedding": v, "meeting_id": "m", "added_at": "2026-10-07T10:00:00+09:00"}
+                for v in vecs
+            ],
+        }
+
+    # 1. fbank cases
+    fbank_specs = [
+        ("empty_0", 0, 0),
+        ("short_79", 79, 0),
+        ("edge_80", 80, 0),
+        ("edge_160", 160, 1),
+        ("short_400", 400, 0),
+        ("short_1600", 1600, 1),
+        ("broadband_4800", 4800, 2),
+        ("one_sec_16000", 16000, 0),
+    ]
+    fbank_cases = []
+    for name, length, mode in fbank_specs:
+        fb = voices.fbank(synth_mel_pcm(length, mode))
+        fbank_cases.append({
+            "name": name,
+            "len": length,
+            "mode": mode,
+            "shape": list(fb.shape),
+            "fbank": [round(float(v), 6) for v in fb.reshape(-1).tolist()],
+        })
+
+    # 2. clips cases
+    segs = [
+        {"start": 0.0, "end": 1.0, "speaker": "S1"},
+        {"start": 2.0, "end": 3.5, "speaker": "S1"},
+        {"start": 4.0, "end": 16.0, "speaker": "S1"},
+        {"start": 20.0, "end": 23.0, "speaker": "S1"},
+        {"start": 30.0, "end": 35.0, "speaker": "S1"},
+        {"start": 36.0, "end": 39.0, "speaker": "S1"},
+        {"start": 40.0, "end": 60.0, "speaker": "S2"},
+    ]
+    clips_cases = [
+        {"segments": segs, "label": "S1", "expected": [list(c) for c in voices.clips(segs, "S1")]},
+        {"segments": segs, "label": "S2", "expected": [list(c) for c in voices.clips(segs, "S2")]},
+        {"segments": segs, "label": "S3", "expected": [list(c) for c in voices.clips(segs, "S3")]},
+    ]
+
+    # 3. match cases
+    def run_match(
+        speaker_embs: dict[str, list[float]],
+        people: list[dict[str, Any]],
+        dismissed: dict[str, list[str]],
+        threshold: float,
+        margin: float,
+    ) -> dict[str, Any]:
+        prev_thr, prev_mar = voices.THRESHOLD, voices.MARGIN
+        voices.THRESHOLD, voices.MARGIN = threshold, margin
+        try:
+            embs_np = {k: np.array(v, dtype=np.float32) for k, v in speaker_embs.items()}
+            dis_sets = {k: set(v) for k, v in dismissed.items()}
+            return voices.match(embs_np, people, dis_sets)
+        finally:
+            voices.THRESHOLD, voices.MARGIN = prev_thr, prev_mar
+
+    p_hong = make_person("P1", "홍길동", [unit_vec(a0=1.0)])
+    p_kim = make_person("P2", "김영희", [unit_vec(a1=1.0)])
+    p_multi = make_person("P1", "홍길동", [unit_vec(a0=1.0), unit_vec(a1=1.0)])
+    match_specs = [
+        ("threshold_accept", {"S1": unit_vec(a0=0.55), "S2": unit_vec(a1=1.0)}, [p_hong], {}, 0.50, 0.08),
+        ("threshold_reject", {"S1": unit_vec(a0=0.45)}, [p_hong], {}, 0.50, 0.08),
+        ("margin_reject", {"S1": unit_vec(a0=0.65, a1=0.60)}, [p_hong, p_kim], {}, 0.50, 0.08),
+        ("margin_accept", {"S1": unit_vec(a0=0.65, a1=0.55)}, [p_hong, p_kim], {}, 0.50, 0.08),
+        ("one_to_one", {"S1": unit_vec(a0=0.70), "S2": unit_vec(a0=0.80)}, [p_hong], {}, 0.50, 0.08),
+        (
+            "non_greedy_2x2",
+            {"S1": unit_vec(a0=0.70, a1=0.68), "S2": unit_vec(a0=0.65, a1=0.15)},
+            [p_hong, p_kim],
+            {},
+            0.50,
+            0.08,
+        ),
+        (
+            "dismissed_still_in_margin_reject",
+            {"S1": unit_vec(a0=0.65, a1=0.62)},
+            [p_hong, p_kim],
+            {"S1": ["P1"]},
+            0.50,
+            0.08,
+        ),
+        (
+            "dismissed_margin_ok_accept",
+            {"S1": unit_vec(a0=0.50, a1=0.70)},
+            [p_hong, p_kim],
+            {"S1": ["P1"]},
+            0.50,
+            0.08,
+        ),
+        (
+            "normalized_centroid",
+            {"S1": unit_vec(a0=1.0 / math.sqrt(2.0), a1=1.0 / math.sqrt(2.0))},
+            [p_multi],
+            {},
+            0.70,
+            0.08,
+        ),
+        ("empty_inputs", {}, [p_hong], {}, 0.70, 0.08),
+    ]
+    match_cases = [
+        {
+            "name": name,
+            "speaker_embs": speaker_embs,
+            "people": people,
+            "dismissed": dismissed,
+            "threshold": thr,
+            "margin": mar,
+            "expected": run_match(speaker_embs, people, dismissed, thr, mar),
+        }
+        for name, speaker_embs, people, dismissed, thr, mar in match_specs
+    ]
+
+    # 4. store apply_suggestions / forget_person
+    sugg = {"person_id": "P1", "name": "홍길동", "score": 0.82}
+    sugg_kim = {"person_id": "P2", "name": "김영희", "score": 0.82}
+    base_tr = {
+        "schema_version": 2,
+        "meeting_id": "M",
+        "title": "회의",
+        "created_at": "2026-10-07T10:00:00+09:00",
+        "audio": {"file": "audio.ogg", "duration_sec": 9.0, "source": "x", "sha256": "x"},
+        "asr": {"model": "m", "track": "lite", "runtime": "mlx-audio", "language": "auto", "hotwords": []},
+        "speakers": {
+            "S1": {"name": None, "suggested": sugg},
+            "S2": {"name": None, "suggested": sugg_kim},
+            "S3": {"name": "박민수"},
+            "S4": {"name": None, "dismissed": ["P1"]},
+        },
+        "diarization": None,
+        "segments": [
+            {"id": "s0001", "start": 0.0, "end": 2.0, "text": "가", "lang": "ko", "speaker": "S1", "corrected_text": None, "words": None},
+            {"id": "s0002", "start": 2.0, "end": 4.0, "text": "나", "lang": "ko", "speaker": "S2", "corrected_text": None, "words": None},
+            {"id": "s0003", "start": 4.0, "end": 6.0, "text": "다", "lang": "ko", "speaker": "S3", "corrected_text": None, "words": None},
+            {"id": "s0004", "start": 6.0, "end": 8.0, "text": "라", "lang": "ko", "speaker": "S4", "corrected_text": None, "words": None},
+        ],
+    }
+    legacy_tr = {
+        "schema_version": 1,
+        "meeting_id": "LEGACY",
+        "title": "옛 노트",
+        "created_at": "2026-01-01T00:00:00+09:00",
+        "segments": [{"id": "s0001", "start": 0.0, "end": 1.0, "text": "가"}],
+    }
+    store_cases = {
+        "base": base_tr,
+        "suggestions_in": {"S2": sugg, "S3": sugg, "S4": sugg},
+        "apply_suggestions_expected": store.apply_suggestions(base_tr, {"S2": sugg, "S3": sugg, "S4": sugg}),
+        "forget_gone": ["P1"],
+        "forget_base_expected": store.forget_person(base_tr, {"P1"}),
+        "legacy": legacy_tr,
+        "forget_legacy_expected": store.forget_person(legacy_tr, {"P1"}),
+    }
+
+    # 5. profiles rules (forget & foreign model reenroll & embedding rounding)
+    sample_emb = np.array([0.1234567, -0.5, 0.25, 0.0, 0.3, 0.4, -0.1, 0.2], dtype=np.float32)
+    old_prof = {"version": 1, "model": "other-model", "people": [p_hong]}
+    enrolled_fresh, p_new = voices.enroll(old_prof, "김영희", sample_emb, "m1")
+    prof_for_forget = {"version": 1, "model": voices.MODEL_ID, "people": [p_hong, p_kim]}
+    after_name, gone_name = voices.forget(prof_for_forget, "홍길동")
+    after_id, gone_id = voices.forget(prof_for_forget, "P2")
+    after_none, gone_none = voices.forget(prof_for_forget, "없는사람")
+
+    return {
+        "model_id": voices.MODEL_ID,
+        "fbank": fbank_cases,
+        "clips": clips_cases,
+        "match": match_cases,
+        "store": store_cases,
+        "profiles": {
+            "old_needs_reenroll": voices.needs_reenroll(old_prof),
+            "old_usable": voices.usable_people(old_prof),
+            "sample_emb": [float(x) for x in sample_emb],
+            "enrolled_rounded_embedding": p_new["samples"][0]["embedding"],
+            "enrolled_model": enrolled_fresh["model"],
+            "enrolled_names": [p["name"] for p in enrolled_fresh["people"]],
+            "for_forget": prof_for_forget,
+            "forget_by_name": {"gone": gone_name, "left": after_name},
+            "forget_by_id": {"gone": gone_id, "left": after_id},
+            "forget_missing": {"gone": gone_none, "left": after_none},
+        },
+    }
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     _write("glossary.json", build_glossary_fixture())
@@ -2059,6 +2274,7 @@ def main() -> None:
     _write("phase1c.json", build_phase1c_fixture())
     _write("phase1d.json", build_phase1d_fixture())
     _write("phase1e.json", build_phase1e_fixture())
+    _write("phase2b.json", build_phase2b_fixture(), compact=True)
 
 
 if __name__ == "__main__":
