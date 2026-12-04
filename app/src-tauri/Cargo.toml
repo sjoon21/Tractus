@@ -31,6 +31,7 @@ tauri-plugin-process = "2"
 tractus-core = { path = "../../crates/tractus-core" }
 tractus-index = { path = "../../crates/tractus-index" }
 tractus-llm = { path = "../../crates/tractus-llm" }
+tractus-mlx = { path = "../../crates/tractus-mlx" }
 tractus-onnx = { path = "../../crates/tractus-onnx" }
 
 [dev-dependencies]

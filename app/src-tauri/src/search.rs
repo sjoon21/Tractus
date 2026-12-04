@@ -6,14 +6,131 @@ use crate::Settings;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+#[cfg(target_os = "macos")]
+use std::sync::MutexGuard;
 use std::time::Instant;
-use tractus_core::ask::cite_label;
+use tractus_core::ask::{cite_label, ChatTurn};
 use tractus_core::organize::{matching_ids, OrganizeError};
 use tractus_core::store::{find_meeting_dir, read_transcript, seg_text, stamp};
+use tractus_index::ask_search::{global_sources, search_sources};
 use tractus_index::{Embedder, Hit, Index, SearchFilter};
 use tractus_llm::embed::{resolve_upstage_embedder, UpstageEmbedder};
 use tractus_llm::{resolve_env_layers, CancelToken, LlmClient};
+
+/// macOS 프로세스 내 로컬 MLX 임베딩(`Qwen3-Embedding-0.6B-8bit`) 지연 캐시.
+/// 첫 벡터 검색·색인 때만 가중치를 올리고, 설정 변경·모델 삭제 시 `clear()`로 즉시 해제한다.
+#[cfg(target_os = "macos")]
+pub struct LocalMlxCache {
+    slot: Mutex<Option<(PathBuf, tractus_mlx::qwen3_embed::LazyMlxEmbedder)>>,
+}
+
+#[cfg(not(target_os = "macos"))]
+pub struct LocalMlxCache;
+
+impl LocalMlxCache {
+    pub fn new() -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                slot: Mutex::new(None),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Self
+        }
+    }
+
+    pub fn clear(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(mut guard) = self.slot.lock() {
+                *guard = None;
+            }
+            let _ = tractus_mlx::clear_cache();
+        }
+    }
+}
+
+impl Default for LocalMlxCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct LocalMlxGuardEmbedder<'a> {
+    guard: MutexGuard<'a, Option<(PathBuf, tractus_mlx::qwen3_embed::LazyMlxEmbedder)>>,
+}
+
+#[cfg(target_os = "macos")]
+impl Embedder for LocalMlxGuardEmbedder<'_> {
+    fn model_id(&self) -> &str {
+        tractus_llm::embed::LOCAL_EMBED_MODEL_ID
+    }
+
+    fn dim(&self) -> usize {
+        tractus_mlx::qwen3_embed::DIM
+    }
+
+    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
+        let (_, inner) = self
+            .guard
+            .as_mut()
+            .ok_or_else(|| "local MLX embedder missing".to_string())?;
+        inner.embed(texts, is_query).map_err(|e| e.to_string())
+    }
+}
+
+fn active_model_id(s: &Settings, env_fn: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if s.embedding_provider == "upstage" {
+        return UpstageIndexEmbedder::from_settings(s, env_fn, None)
+            .map(|e| e.model_id().to_string());
+    }
+    #[cfg(target_os = "macos")]
+    if s.has_local_embedding_model() && tractus_mlx::is_available() {
+        return Some(tractus_llm::embed::LOCAL_EMBED_MODEL_ID.to_string());
+    }
+    None
+}
+
+fn with_embedder<R>(
+    s: &Settings,
+    local_cache: &LocalMlxCache,
+    cancel: Option<Arc<CancelToken>>,
+    env_fn: impl Fn(&str) -> Option<String>,
+    use_vector: bool,
+    f: impl FnOnce(Option<&mut dyn Embedder>) -> R,
+) -> R {
+    if !use_vector {
+        return f(None);
+    }
+    if s.embedding_provider == "upstage" {
+        let mut emb = UpstageIndexEmbedder::from_settings(s, env_fn, cancel);
+        return f(emb.as_mut().map(|e| e as &mut dyn Embedder));
+    }
+    #[cfg(target_os = "macos")]
+    if s.has_local_embedding_model() && tractus_mlx::is_available() {
+        let model_dir = s
+            .models_dir_resolved()
+            .join(tractus_llm::embed::LOCAL_EMBED_DIR);
+        let mut guard = local_cache.slot.lock().unwrap();
+        if guard.as_ref().is_none_or(|(d, _)| d != &model_dir) {
+            *guard = Some((
+                model_dir.clone(),
+                tractus_mlx::qwen3_embed::LazyMlxEmbedder::new(model_dir),
+            ));
+        }
+        let mut adapter = LocalMlxGuardEmbedder { guard };
+        return f(Some(&mut adapter));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = local_cache;
+    f(None)
+}
 
 /// `tractus-llm::embed::UpstageEmbedder`를 `tractus_index::Embedder` 트레잇으로 감싼 어댑터.
 pub struct UpstageIndexEmbedder {
@@ -135,6 +252,7 @@ fn hit_to_json(h: &Hit) -> Value {
 /// 프로세스 내 `"status"` · `"search_meetings"` 실행 (`mcp_server.py` JSON-RPC result 형식 1:1 호환).
 pub fn in_process_mcp_call(
     s: &Settings,
+    local_cache: &LocalMlxCache,
     cooldown: &Mutex<Option<Instant>>,
     env_fn: impl Fn(&str) -> Option<String>,
     name: &str,
@@ -147,13 +265,11 @@ pub fn in_process_mcp_call(
         .sync_keywords()
         .map_err(|e| format!("{}: {e}", t("검색 중 오류가 났습니다")))?;
 
-    let mut emb = UpstageIndexEmbedder::from_settings(s, env_fn, None);
-
     match name {
         "status" => {
-            let model_id = emb.as_ref().map(|e| e.model_id());
+            let model_id = active_model_id(s, env_fn);
             let st = idx
-                .stats(model_id)
+                .stats(model_id.as_deref())
                 .map_err(|e| format!("{}: {e}", t("검색 중 오류가 났습니다")))?;
             let vector_search = model_id.is_some() && st.vectors > 0;
             let payload = json!({
@@ -219,14 +335,10 @@ pub fn in_process_mcp_call(
                 meeting_ids: allowed.as_ref(),
             };
             idx.set_vector_off_until(*cooldown.lock().unwrap());
-            let res = idx
-                .search_with_embedder(
-                    query,
-                    limit,
-                    &filter,
-                    emb.as_mut().map(|e| e as &mut dyn Embedder),
-                )
-                .map_err(|e| format!("{}: {e}", t("검색 중 오류가 났습니다")))?;
+            let res = with_embedder(s, local_cache, None, env_fn, true, |emb| {
+                idx.search_with_embedder(query, limit, &filter, emb)
+            })
+            .map_err(|e| format!("{}: {e}", t("검색 중 오류가 났습니다")))?;
             *cooldown.lock().unwrap() = idx.vector_off_until();
 
             let hits_json: Vec<Value> = res.hits.iter().map(hit_to_json).collect();
@@ -241,7 +353,38 @@ pub fn in_process_mcp_call(
     }
 }
 
+/// 프로세스 내 질의용 색인 근거 검색 (`ask_start`의 Upstage · macOS 로컬 MLX 공통 경로).
+#[allow(clippy::too_many_arguments)]
+pub fn ask_indexed_sources(
+    idx: &mut Index,
+    s: &Settings,
+    local_cache: &LocalMlxCache,
+    cancel: &Arc<CancelToken>,
+    query: &str,
+    hist_turns: &[ChatTurn],
+    filter: &SearchFilter<'_>,
+    speaker_tmpl: &str,
+    use_vector: bool,
+) -> Vec<Value> {
+    with_embedder(
+        s,
+        local_cache,
+        Some(cancel.clone()),
+        |k| std::env::var(k).ok(),
+        use_vector,
+        |emb| {
+            if filter.meeting_id.is_some() {
+                search_sources(idx, emb, query, hist_turns, filter, speaker_tmpl).unwrap_or_default()
+            } else {
+                global_sources(idx, emb, query, hist_turns, filter, None, speaker_tmpl)
+                    .unwrap_or_default()
+            }
+        },
+    )
+}
+
 /// `state.mcp.call_tool("search_meetings", ...)` 결과를 `tractus_index::Hit` 목록으로 복원한다.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn hits_from_mcp_result(val: &Value) -> Result<Vec<Hit>, String> {
     let sc = if let Some(s) = val.get("structuredContent").filter(|v| v.is_object()) {
         s.clone()
@@ -297,21 +440,20 @@ pub fn hits_from_mcp_result(val: &Value) -> Result<Vec<Hit>, String> {
         .collect())
 }
 
-/// Upstage/키워드 색인 갱신 실행 (`index_refresh`의 비-MLX 경로).
+/// 색인 갱신 실행 (Upstage · macOS 로컬 MLX · 키워드 전용).
 pub fn refresh_in_process(
     s: &Settings,
+    local_cache: &LocalMlxCache,
     cancel: &CancelToken,
     env_fn: impl Fn(&str) -> Option<String>,
 ) -> Result<bool, String> {
     let home = s.home();
     let _ = std::fs::create_dir_all(&home);
     let mut idx = Index::open(&home).map_err(|e| e.to_string())?;
-    let mut emb = UpstageIndexEmbedder::from_settings(s, env_fn, None);
-    let (_rep, interrupted) = idx
-        .sync_cancellable(emb.as_mut().map(|e| e as &mut dyn Embedder), || {
-            cancel.is_cancelled()
-        })
-        .map_err(|e| e.to_string())?;
+    let (_rep, interrupted) = with_embedder(s, local_cache, None, env_fn, true, |emb| {
+        idx.sync_cancellable(emb, || cancel.is_cancelled())
+    })
+    .map_err(|e| e.to_string())?;
     Ok(!interrupted)
 }
 
@@ -422,13 +564,15 @@ mod tests {
             config_dir: Some(cfg_dir.clone()),
             ..Settings::default()
         };
+        let cache = LocalMlxCache::new();
         let cooldown = Mutex::new(None);
-        let st = in_process_mcp_call(&s, &cooldown, |_| None, "status", json!({})).unwrap();
+        let st = in_process_mcp_call(&s, &cache, &cooldown, |_| None, "status", json!({})).unwrap();
         assert_eq!(st["structuredContent"]["meetings"], 1);
         assert_eq!(st["structuredContent"]["vector_search"], false);
 
         let res = in_process_mcp_call(
             &s,
+            &cache,
             &cooldown,
             |_| None,
             "search_meetings",
@@ -454,13 +598,14 @@ mod tests {
             },
         );
         let tok = CancelToken::new();
-        assert!(refresh_in_process(&s, &tok, |_| None).unwrap());
-        let st2 = in_process_mcp_call(&s, &cooldown, |_| None, "status", json!({})).unwrap();
+        assert!(refresh_in_process(&s, &cache, &tok, |_| None).unwrap());
+        let st2 = in_process_mcp_call(&s, &cache, &cooldown, |_| None, "status", json!({})).unwrap();
         assert_eq!(st2["structuredContent"]["vector_search"], true);
         assert_eq!(st2["structuredContent"]["vectors"], 1);
 
         let res2 = in_process_mcp_call(
             &s,
+            &cache,
             &cooldown,
             |_| None,
             "search_meetings",
@@ -468,6 +613,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(res2["structuredContent"]["vector_used"], true);
+        cache.clear();
         stop.store(true, Ordering::Relaxed);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -481,9 +627,10 @@ mod tests {
             home: home.to_string_lossy().into_owned(),
             ..Settings::default()
         };
+        let cache = LocalMlxCache::new();
         let tok = CancelToken::new();
         tok.cancel();
-        assert!(!refresh_in_process(&s, &tok, |_| None).unwrap());
+        assert!(!refresh_in_process(&s, &cache, &tok, |_| None).unwrap());
         let _ = std::fs::remove_dir_all(&root);
     }
 

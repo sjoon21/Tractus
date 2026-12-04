@@ -63,6 +63,7 @@ impl McpClient {
     }
 
     /// tools/call. 반환값은 JSON-RPC `result` 그대로다(content·structuredContent·isError는 프론트엔드가 해석).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn call_tool(&self, name: &str, arguments: Value) -> Result<Value, String> {
         let params = json!({"name": name, "arguments": arguments});
         match self.request("tools/call", params.clone()) {

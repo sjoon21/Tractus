@@ -434,7 +434,11 @@ pub fn embedding_provider_save(state: State<'_, AppState>, provider: String) -> 
         return Err(local_only_embed());
     }
     patch_file(&state, |v| v["embedding_provider"] = provider.clone().into())?;
+    let is_local = provider == "local";
     state.settings.lock().unwrap().embedding_provider = provider;
+    if !is_local {
+        state.local_embed.clear();
+    }
     refresh_mcp(&state);
     Ok(())
 }

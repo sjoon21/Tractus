@@ -672,6 +672,7 @@ pub async fn models_remove(state: State<'_, AppState>, id: String) -> Result<(),
         return Err(t("모델을 받는 중에는 삭제할 수 없습니다"));
     }
     let s = state.settings();
+    let local_embed = state.local_embed.clone();
     blocking(move || {
         let words = crate::i18n::model_words();
         let root = s.models_dir_resolved();
@@ -686,6 +687,9 @@ pub async fn models_remove(state: State<'_, AppState>, id: String) -> Result<(),
         )?;
         let model_id = resolved.into_iter().next().unwrap_or_default();
         remove(&model_id, &root, Platform::current(), &words).map_err(|e| e.message)?;
+        if !s.has_local_embedding_model() {
+            local_embed.clear();
+        }
         Ok(())
     })
     .await
@@ -966,6 +970,7 @@ mod tests {
                 match listener.accept() {
                     Ok((mut st, _)) => {
                         std::thread::spawn(move || {
+                            let _ = st.set_nonblocking(false);
                             let mut r = BufReader::new(st.try_clone().unwrap());
                             let mut line = String::new();
                             let _ = r.read_line(&mut line);

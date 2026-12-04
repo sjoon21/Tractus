@@ -4973,6 +4973,7 @@ dependencies = [
  "tractus-core",
  "tractus-index",
  "tractus-llm",
+ "tractus-mlx",
  "tractus-onnx",
  "trash",
  "ulid",

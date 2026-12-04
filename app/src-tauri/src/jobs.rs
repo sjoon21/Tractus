@@ -12,8 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 use tractus_core::ask::{done_event, evidence, finalize, save_chat, too_long, transcript_sources, ChatTurn};
 use tractus_core::organize::{load_folders, resolve_folder};
 use tractus_core::store::{is_recorded, read_transcript, find_meeting_dir};
-use tractus_index::{Embedder, Index, SearchFilter};
-use tractus_index::ask_search::global_sources;
+use tractus_index::{Index, SearchFilter};
 use tractus_llm::{CancelToken, ChatMessage as LlmChatMsg, LlmClient};
 
 /// 가져오기 작업이 쓰는 표시 대상 (노트 ID나 녹음 폴더가 아니므로 삭제를 막지 않는다)
@@ -139,7 +138,9 @@ pub fn ask_start(
         .unwrap()
         .insert(job.clone(), Cancellable::Token(cancel.clone()));
 
+    #[cfg(not(target_os = "macos"))]
     let mcp = state.mcp.clone();
+    let local_embed = state.local_embed.clone();
     let aw = ask_words();
     let lw = llm_words();
     let dw = doc_words();
@@ -281,36 +282,35 @@ pub fn ask_start(
                 meeting_id: scoped_mid,
                 meeting_ids: allowed_ids.as_ref(),
             };
-            let use_local_mcp = s.embedding_provider == "local"
-                && s.has_local_embedding_model()
-                && !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
-            if use_local_mcp {
-                let mut mcp_args = json!({"query": &q_trimmed, "limit": tractus_core::ask::GLOBAL_HITS});
-                if let Some(ref f) = from_s {
-                    mcp_args["date_from"] = json!(f);
-                }
-                if let Some(ref t) = to_s {
-                    mcp_args["date_to"] = json!(t);
-                }
-                if let Some(ref fld) = folder_s {
-                    mcp_args["folder"] = json!(fld);
-                }
-                if let Some(mid) = scoped_mid {
-                    mcp_args["meeting_id"] = json!(mid);
-                }
-                if let Ok(res) = mcp.call_tool("search_meetings", mcp_args) {
-                    if let Ok(hits) = search::hits_from_mcp_result(&res) {
-                        return tractus_index::ask_search::sources_from_hits(&idx, &hits, &dw.speaker);
+            #[cfg(not(target_os = "macos"))]
+            {
+                let use_local_mcp = s.embedding_provider == "local"
+                    && s.has_local_embedding_model()
+                    && !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
+                if use_local_mcp {
+                    let mut mcp_args = json!({"query": &q_trimmed, "limit": tractus_core::ask::GLOBAL_HITS});
+                    if let Some(ref f) = from_s {
+                        mcp_args["date_from"] = json!(f);
+                    }
+                    if let Some(ref t) = to_s {
+                        mcp_args["date_to"] = json!(t);
+                    }
+                    if let Some(ref fld) = folder_s {
+                        mcp_args["folder"] = json!(fld);
+                    }
+                    if let Some(mid) = scoped_mid {
+                        mcp_args["meeting_id"] = json!(mid);
+                    }
+                    if let Ok(res) = mcp.call_tool("search_meetings", mcp_args) {
+                        if let Ok(hits) = search::hits_from_mcp_result(&res) {
+                            return tractus_index::ask_search::sources_from_hits(&idx, &hits, &dw.speaker);
+                        }
                     }
                 }
             }
-            let mut emb = search::UpstageIndexEmbedder::from_settings(&s, |k| std::env::var(k).ok(), Some(cancel.clone()));
-            let emb_opt = emb.as_mut().map(|e| e as &mut dyn Embedder);
-            if scoped_mid.is_some() {
-                tractus_index::ask_search::search_sources(&mut idx, emb_opt, &q_trimmed, &hist_turns, &filter, &dw.speaker).unwrap_or_default()
-            } else {
-                global_sources(&mut idx, emb_opt, &q_trimmed, &hist_turns, &filter, None, &dw.speaker).unwrap_or_default()
-            }
+            let allow_vector = s.embedding_provider == "upstage"
+                || !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
+            search::ask_indexed_sources(&mut idx, &s, &local_embed, &cancel, &q_trimmed, &hist_turns, &filter, &dw.speaker, allow_vector)
         };
 
         let (sources, note_mid) = if let Some(ref dir) = meeting_dir {
@@ -438,13 +438,15 @@ pub fn ask_cancel(state: State<'_, AppState>, job: String) {
     }
 }
 
-/// 수정한 문장을 검색에 반영한다: 로컬 MLX 모델이 있으면 `tractus index`, 그 외는 `tractus-index` 직접 동기화.
+/// 수정한 문장을 검색에 반영한다: macOS에서는 Upstage·로컬 MLX 모두 프로세스 내에서 직접 동기화한다.
+/// 비-macOS는 로컬 MLX 모델이 있으면 `tractus index`, 그 외는 `tractus-index` 직접 동기화.
 /// 다른 작업이 하나라도 돌고 있거나 이미 갱신 중이면 하지 않고 false를 돌려준다.
 #[tauri::command]
 pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     let s = state.settings();
     let Some(guard) = BusyGuard::new_if_idle(&state.busy, INDEX_TARGET) else { return Ok(false) };
     let (busy, slot) = (state.busy.clone(), state.index.clone());
+    #[cfg(not(target_os = "macos"))]
     if s.embedding_provider == "local" && s.has_local_embedding_model() {
         return blocking(move || {
             let _guard = guard;
@@ -466,6 +468,7 @@ pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
         .await;
     }
 
+    let local_embed = state.local_embed.clone();
     blocking(move || {
         let _guard = guard;
         let cancel = CancelToken::new();
@@ -473,7 +476,7 @@ pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
         if busy.lock().unwrap().len() > 1 {
             cancel_index(&slot);
         }
-        let res = search::refresh_in_process(&s, &cancel, |k| std::env::var(k).ok());
+        let res = search::refresh_in_process(&s, &local_embed, &cancel, |k| std::env::var(k).ok());
         *slot.lock().unwrap() = None;
         res
     })
@@ -481,6 +484,7 @@ pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
 }
 
 /// 검색 정보 갱신 프로세스의 exit 이벤트 → 했으면 true, 다른 작업에 밀려 멈췄으면 false(신호로 끝나 종료 코드가 없다), 실패는 오류 문장
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn index_outcome(exit: &Value) -> Result<bool, String> {
     match exit["code"].as_i64() {
         Some(0) => Ok(true),

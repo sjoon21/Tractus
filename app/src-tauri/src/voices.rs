@@ -19,7 +19,10 @@ use tractus_core::voices::{
     restore_profiles, save_profiles, speaker_embedding, VoiceError, VoicePerson, VOICES_FILE,
 };
 use tractus_index::Index;
-use tractus_onnx::campp::CamppEmbedder;
+#[cfg(target_os = "macos")]
+use tractus_mlx::onnx_mlx::CamppMlxEmbedder as PlatformCamppEmbedder;
+#[cfg(not(target_os = "macos"))]
+use tractus_onnx::campp::CamppEmbedder as PlatformCamppEmbedder;
 
 /// 등록된 사람 한 명. samples는 저장된 목소리 표본 수(최대 5)
 #[derive(Serialize, Debug, PartialEq)]
@@ -109,6 +112,17 @@ fn list_sync(home: &Path, models_dir: &Path) -> Result<VoiceList, String> {
     })
 }
 
+fn load_platform_campp(models_dir: &Path) -> Result<Option<PlatformCamppEmbedder>, VoiceError> {
+    #[cfg(target_os = "macos")]
+    {
+        PlatformCamppEmbedder::load_from_models_dir(models_dir)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        PlatformCamppEmbedder::load_from_models_dir(models_dir, None)
+    }
+}
+
 fn enroll_sync(
     home: &Path,
     models_dir: &Path,
@@ -147,7 +161,7 @@ fn enroll_sync(
         return Err(t("이름을 입력하세요."));
     }
 
-    let embedder = match CamppEmbedder::load_from_models_dir(models_dir, None) {
+    let embedder = match load_platform_campp(models_dir) {
         Ok(Some(e)) => e,
         Ok(None) => return Err(t("목소리 인식에 필요한 파일이 없습니다.")),
         Err(VoiceError::InvalidModel(p, _)) => {
