@@ -2,18 +2,103 @@
 
 mod cli_index;
 mod cli_models;
+mod cli_notes;
+mod cli_transcribe;
 mod cli_voices;
 mod mcp;
 
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tractus_core::doctor::DoctorEnv;
 use tractus_core::models_registry::{
-    expand_user_path, resolve_models_dir, user_home_dir, Platform,
+    expand_user_path, resolve_models_dir, user_home_dir, ModelWords, Platform,
 };
+use tractus_core::store::DocWords;
+use tractus_core::summary_io::SummaryWords;
+use tractus_index::Index;
 use tractus_llm::models_download::DownloadConfig;
 use tractus_llm::resolve_all_env;
+
+pub(crate) fn doc_words(lang_en: bool) -> DocWords {
+    if lang_en {
+        DocWords {
+            not_converted: "Not transcribed yet.".to_string(),
+            memo: "Memo".to_string(),
+            bookmark: "Bookmark".to_string(),
+            speaker: "Speaker {n}".to_string(),
+        }
+    } else {
+        DocWords::korean()
+    }
+}
+
+pub(crate) fn summary_words(lang_en: bool) -> SummaryWords {
+    if lang_en {
+        SummaryWords::english()
+    } else {
+        SummaryWords::korean()
+    }
+}
+
+pub(crate) fn model_words(lang_en: bool) -> ModelWords {
+    if lang_en {
+        ModelWords::english()
+    } else {
+        ModelWords::korean()
+    }
+}
+
+pub(crate) fn msg<'a>(lang_en: bool, ko: &'a str, en: &'a str) -> &'a str {
+    if lang_en { en } else { ko }
+}
+
+pub(crate) fn emit_json_line(v: &Value) {
+    if let Ok(line) = serde_json::to_string(v) {
+        let mut out = io::stdout().lock();
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    }
+}
+
+pub(crate) fn emit_event(events: bool, v: Value) {
+    if events {
+        emit_json_line(&v);
+    }
+}
+
+pub(crate) fn fail_cli(
+    events: bool,
+    message: &str,
+    code: Option<&str>,
+    model: Option<&str>,
+    hint: Option<&str>,
+    exit_code: i32,
+) -> i32 {
+    if events {
+        let mut obj = serde_json::Map::new();
+        obj.insert("event".into(), json!("error"));
+        obj.insert("message".into(), json!(message));
+        if let Some(c) = code {
+            obj.insert("code".into(), json!(c));
+        }
+        if let Some(m) = model {
+            obj.insert("model".into(), json!(m));
+        }
+        if let Some(h) = hint {
+            obj.insert("hint".into(), json!(h));
+        }
+        emit_json_line(&Value::Object(obj));
+    }
+    eprintln!("{message}");
+    exit_code
+}
+
+pub(crate) fn sync_keywords_quietly(home: &Path) {
+    let _ = Index::open(home).and_then(|mut idx| idx.sync_keywords());
+}
 
 pub struct ResolvedEnv {
     pub home: PathBuf,
@@ -147,30 +232,37 @@ impl ResolvedEnv {
 
     fn bundled_tool(&self, name: &str) -> Option<PathBuf> {
         let exe = self.exe_path.as_deref()?;
+        let parent = exe.parent()?;
         if cfg!(windows) {
-            let parent = exe.parent()?;
+            if parent
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("runtime"))
+            {
+                return parent.parent().map(|grand| grand.join("bin").join(name));
+            }
             return Some(parent.join("bin").join(name));
         }
-        // macOS app bundle: <App>.app/Contents/MacOS/tractus -> ../Resources/bin/<name>
-        // or inside runtime/bin/tractus -> ../../bin/<name>
-        let parent = exe.parent()?;
+        // macOS app bundle:
+        // - <App>.app/Contents/MacOS/tractus -> ../Resources/bin/<name>
+        // - <App>.app/Contents/Resources/runtime/bin/tractus -> ../../bin/<name>
         if parent.file_name().is_some_and(|n| n == "MacOS") {
-            if let Some(contents) = parent.parent() {
-                return Some(contents.join("Resources").join("bin").join(name));
+            return parent
+                .parent()
+                .map(|contents| contents.join("Resources").join("bin").join(name));
+        }
+        if parent.file_name().is_some_and(|n| n == "bin") {
+            if let Some(runtime) = parent.parent() {
+                if runtime.file_name().is_some_and(|n| n == "runtime") {
+                    return runtime.parent().map(|res| res.join("bin").join(name));
+                }
             }
         }
         None
     }
 
     fn bundled_ffmpeg(&self) -> Option<PathBuf> {
-        if cfg!(windows) {
-            self.exe_path
-                .as_deref()
-                .and_then(Path::parent)
-                .map(|p| p.join("bin").join("ffmpeg.exe"))
-        } else {
-            None
-        }
+        let name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+        self.bundled_tool(name)
     }
 }
 
@@ -195,7 +287,7 @@ fn detect_repo_root(exe: Option<&Path>, cwd: &Path) -> Option<PathBuf> {
 
 fn print_help() {
     println!(
-        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
+        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title>\n  tractus engines [--json]\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -212,6 +304,13 @@ fn main() -> ExitCode {
     }
     let env = ResolvedEnv::resolve();
     let code = match args[0].as_str() {
+        "transcribe" => cli_transcribe::run_transcribe(&env, &args[1..]),
+        "align" => cli_transcribe::run_align(&env, &args[1..]),
+        "live" => cli_transcribe::run_live(&env, &args[1..]),
+        "recording" => cli_transcribe::run_recording(&env, &args[1..]),
+        "engines" => cli_transcribe::run_engines(&env, &args[1..]),
+        "notes" => cli_notes::run_notes(&env, &args[1..]),
+        "note" => cli_notes::run_note(&env, &args[1..]),
         "mcp" => mcp::run_stdio(env.home, env.cwd, env.models_dir),
         "index" => cli_index::run_index(&env, &args[1..]),
         "doctor" => cli_models::run_doctor(&env, &args[1..]),

@@ -527,3 +527,216 @@ fn index_command_syncs_and_rebuilds_keywords() {
 
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn note_new_save_title_and_notes_list_work() {
+    let d = tmp("notes_cli");
+    let home = setup_fake_home(&d);
+    let models = d.join("models");
+    fs::create_dir_all(&models).unwrap();
+
+    // 1. flag 기반 note new
+    let out = Command::new(bin())
+        .args(["note", "new", "--title", "아침 메모", "--body", "첫째 줄\n둘째 줄"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let created: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mid = created["meeting_id"].as_str().unwrap().to_string();
+    let mdir = PathBuf::from(created["meeting_dir"].as_str().unwrap());
+    assert!(mdir.join("transcript.json").is_file());
+    assert!(mdir.join("transcript.md").is_file());
+
+    // 2. stdin JSON 기반 note new
+    let mut child = Command::new(bin())
+        .args(["note", "new", "--json"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(r#"{"title":"스탠드업","body":"진행 공유"}"#.as_bytes())
+        .unwrap();
+    let stdin_out = child.wait_with_output().unwrap();
+    assert!(stdin_out.status.success());
+    let created2: Value = serde_json::from_slice(&stdin_out.stdout).unwrap();
+    assert!(created2["meeting_id"].as_str().is_some());
+
+    // 3. note save & note title
+    let mut save_c = Command::new(bin())
+        .args(["note", "save", &mid])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    save_c
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(r#"{"body":"고친 본문"}"#.as_bytes())
+        .unwrap();
+    let save_out = save_c.wait_with_output().unwrap();
+    assert!(save_out.status.success());
+    let save_json: Value = serde_json::from_slice(&save_out.stdout).unwrap();
+    assert_eq!(save_json["saved"], true);
+
+    let mut title_c = Command::new(bin())
+        .args(["note", "title", &mid])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    title_c
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(r#"{"title":"바뀐 제목"}"#.as_bytes())
+        .unwrap();
+    let title_out = title_c.wait_with_output().unwrap();
+    assert!(title_out.status.success());
+
+    // 4. notes list --json
+    let list_out = Command::new(bin())
+        .args(["notes", "list", "--json"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(list_out.status.success());
+    let list_json: Value = serde_json::from_slice(&list_out.stdout).unwrap();
+    let notes = list_json["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 4);
+    assert!(notes.iter().any(|n| n["meeting_id"] == mid && n["title"] == "바뀐 제목"));
+
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn engines_transcribe_validation_and_recording_finish_work() {
+    let d = tmp("engines_rec");
+    let home = setup_fake_home(&d);
+    let models = d.join("models");
+    fs::create_dir_all(&models).unwrap();
+
+    // 1. engines --json
+    let eng_out = Command::new(bin())
+        .args(["engines", "--json"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(eng_out.status.success(), "stderr: {}", String::from_utf8_lossy(&eng_out.stderr));
+    let eng_json: Value = serde_json::from_slice(&eng_out.stdout).unwrap();
+    assert!(!eng_json["engines"].as_array().unwrap().is_empty());
+
+    // 2. transcribe 인수 검증 및 모델 누락 오류 (--progress-json)
+    let bad = Command::new(bin())
+        .args(["transcribe"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+
+    let wav_path = d.join("sample.wav");
+    let mut wav = b"RIFF".to_vec();
+    wav.extend(36u32.to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend([1u16, 1].iter().flat_map(|v| v.to_le_bytes()));
+    wav.extend([16000u32, 32000].iter().flat_map(|v| v.to_le_bytes()));
+    wav.extend([2u16, 16].iter().flat_map(|v| v.to_le_bytes()));
+    wav.extend(b"data");
+    wav.extend(0u32.to_le_bytes());
+    fs::write(&wav_path, wav).unwrap();
+
+    let miss = Command::new(bin())
+        .args(["transcribe", wav_path.to_str().unwrap(), "--progress-json"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert_eq!(miss.status.code(), Some(2));
+    let miss_ev: Value = serde_json::from_str(
+        String::from_utf8_lossy(&miss.stdout).lines().last().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(miss_ev["event"], "error");
+
+    // 3. recording finish (ffmpeg가 있는 환경에서만)
+    if tractus_core::audio::find_ffmpeg(None).is_some() {
+        let rec = home.join("recordings").join("01REC_TEST");
+        fs::create_dir_all(&rec).unwrap();
+        let data = vec![0u8; 96000]; // 48kHz mono 1s
+        let mut rw = b"RIFF".to_vec();
+        rw.extend((36 + data.len() as u32).to_le_bytes());
+        rw.extend(b"WAVEfmt ");
+        rw.extend(16u32.to_le_bytes());
+        rw.extend([1u16, 1].iter().flat_map(|v| v.to_le_bytes()));
+        rw.extend([48000u32, 96000].iter().flat_map(|v| v.to_le_bytes()));
+        rw.extend([2u16, 16].iter().flat_map(|v| v.to_le_bytes()));
+        rw.extend(b"data");
+        rw.extend((data.len() as u32).to_le_bytes());
+        rw.extend(data);
+        fs::write(rec.join("mic.wav"), rw).unwrap();
+        fs::write(
+            rec.join("recording.json"),
+            json!({
+                "schema_version": 1,
+                "started_at": "2026-10-07T10:00:00+09:00",
+                "duration": 1.0,
+                "tracks": { "mic": "mic.wav" },
+                "marks": []
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let fin = Command::new(bin())
+            .args([
+                "recording",
+                "finish",
+                rec.to_str().unwrap(),
+                "--title",
+                "녹음 완료 시험",
+                "--progress-json",
+            ])
+            .env("TRACTUS_HOME", &home)
+            .env("TRACTUS_MODELS_DIR", &models)
+            .output()
+            .unwrap();
+        assert!(
+            fin.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&fin.stderr)
+        );
+        let events: Vec<Value> = String::from_utf8_lossy(&fin.stdout)
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let done = events.last().unwrap();
+        assert_eq!(done["event"], "done");
+        let note_dir = PathBuf::from(done["meeting_dir"].as_str().unwrap());
+        assert!(note_dir.join("audio.ogg").is_file());
+        assert!(note_dir.join("tracks").join("mic.wav").is_file());
+        let tr: Value = serde_json::from_str(
+            &fs::read_to_string(note_dir.join("transcript.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tr["state"], "recorded");
+        assert!(!rec.exists());
+    }
+
+    let _ = fs::remove_dir_all(&d);
+}
