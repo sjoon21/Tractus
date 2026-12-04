@@ -816,6 +816,13 @@ pub fn onnx_repos(w: &ModelWords) -> Vec<String> {
         .collect()
 }
 
+pub fn is_onnx_repo(repo: &str) -> bool {
+    windows_models(&ModelWords::korean())
+        .into_iter()
+        .filter(|m| m.engine.is_some())
+        .any(|m| m.repo.as_deref() == Some(repo))
+}
+
 pub fn capabilities(models: &[ModelSpec], w: &ModelWords) -> Vec<CapabilitySpec> {
     let asr_group: Vec<String> = models
         .iter()

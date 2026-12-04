@@ -466,15 +466,22 @@ mod imp {
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(parent) = exe.parent() {
-                if let Some(contents) = parent.parent() {
-                    let res = contents.join("Resources").join("lib").join("libmlxc.dylib");
-                    if let Some(s) = res.to_str() {
+                let mut dirs = vec![parent.join("lib").join("libmlxc.dylib")];
+                if let Some(grand) = parent.parent() {
+                    dirs.push(grand.join("lib").join("libmlxc.dylib"));
+                    dirs.push(grand.join("Resources").join("lib").join("libmlxc.dylib"));
+                    dirs.push(
+                        grand
+                            .join("Resources")
+                            .join("runtime")
+                            .join("lib")
+                            .join("libmlxc.dylib"),
+                    );
+                }
+                for cand in dirs {
+                    if let Some(s) = cand.to_str() {
                         out.push(s.to_string());
                     }
-                }
-                let sib = parent.join("lib").join("libmlxc.dylib");
-                if let Some(s) = sib.to_str() {
-                    out.push(s.to_string());
                 }
             }
         }

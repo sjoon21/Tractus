@@ -62,6 +62,10 @@ fn platform_candidates() -> Vec<PathBuf> {
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 out.push(dir.join("onnxruntime.dll"));
+                out.push(dir.join("lib").join("onnxruntime.dll"));
+                if let Some(grand) = dir.parent() {
+                    out.push(grand.join("lib").join("onnxruntime.dll"));
+                }
             }
         }
         out.push(PathBuf::from("onnxruntime.dll"));

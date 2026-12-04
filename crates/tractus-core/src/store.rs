@@ -2,17 +2,18 @@
 //! 사용자에게 보이는 문장·기본 단어는 `StoreError`와 `DocWords`로 호출자(`i18n.rs`)에게 맡긴다.
 
 use crate::align::{remap_words, Word};
+use crate::asr::Segment;
 use crate::fs_compat;
 use crate::pytext::{py_collapse_ws, py_split_ws, py_strip};
 use chrono::{Local, SecondsFormat};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer as SerdeSerializer};
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
-use std::fs;
-use std::io;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use ulid::Ulid;
 
@@ -125,6 +126,418 @@ pub fn json_pretty_1(value: &Value) -> String {
     let mut ser = Serializer::with_formatter(&mut buf, fmt);
     let _ = value.serialize(&mut ser);
     String::from_utf8(buf).unwrap_or_default()
+}
+
+pub fn now_iso() -> String {
+    Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
+}
+
+pub fn today_date() -> String {
+    Local::now().date_naive().format("%Y-%m-%d").to_string()
+}
+
+pub fn now_hhmm() -> String {
+    Local::now().format("%H:%M").to_string()
+}
+
+pub fn runtime_of(repo: &str) -> &'static str {
+    if crate::models_registry::is_onnx_repo(repo) {
+        "onnxruntime"
+    } else {
+        "mlx-audio"
+    }
+}
+
+pub type JobChunk = (usize, usize, Option<String>);
+
+fn round3(v: f64) -> f64 {
+    let r = (v * 1000.0).round_ties_even() / 1000.0;
+    if r == 0.0 {
+        0.0
+    } else {
+        r
+    }
+}
+
+fn default_engine() -> String {
+    "qwen3".to_string()
+}
+
+fn default_audio_file() -> String {
+    "audio.opus".to_string()
+}
+
+fn de_engine<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let opt = Option::<String>::deserialize(d)?;
+    Ok(match opt {
+        Some(s) if !s.is_empty() => s,
+        _ => default_engine(),
+    })
+}
+
+fn de_audio_file<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let opt = Option::<String>::deserialize(d)?;
+    Ok(match opt {
+        Some(s) if !s.is_empty() => s,
+        _ => default_audio_file(),
+    })
+}
+
+fn de_hotwords<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
+}
+
+fn de_suggestions<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Value>, D::Error> {
+    Ok(Option::<BTreeMap<String, Value>>::deserialize(d)?.unwrap_or_default())
+}
+
+fn de_bool_or_null<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(match v {
+        Value::Bool(b) => b,
+        Value::Null => false,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawJobChunk {
+    Triple(usize, usize, Option<String>),
+    Pair(usize, usize),
+}
+
+fn de_chunks<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<JobChunk>, D::Error> {
+    let raw = Vec::<RawJobChunk>::deserialize(d)?;
+    Ok(raw
+        .into_iter()
+        .map(|c| match c {
+            RawJobChunk::Triple(s, e, spk) => (s, e, spk),
+            RawJobChunk::Pair(s, e) => (s, e, None),
+        })
+        .collect())
+}
+
+fn ser_chunks<S: SerdeSerializer>(chunks: &[JobChunk], s: S) -> Result<S::Ok, S::Error> {
+    chunks.serialize(s)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct JobFile {
+    meeting_id: String,
+    sha256: String,
+    source: String,
+    title: String,
+    created_at: String,
+    duration_sec: f64,
+    model: String,
+    track: String,
+    #[serde(default = "default_engine", deserialize_with = "de_engine")]
+    engine: String,
+    language: String,
+    #[serde(default, deserialize_with = "de_hotwords")]
+    hotwords: Vec<String>,
+    #[serde(serialize_with = "ser_chunks", deserialize_with = "de_chunks")]
+    chunks: Vec<JobChunk>,
+    #[serde(default = "default_audio_file", deserialize_with = "de_audio_file")]
+    audio_file: String,
+    #[serde(default)]
+    diarizer: Option<Value>,
+    #[serde(default, deserialize_with = "de_suggestions")]
+    suggestions: BTreeMap<String, Value>,
+    #[serde(default, deserialize_with = "de_bool_or_null")]
+    attach: bool,
+    #[serde(default, deserialize_with = "de_bool_or_null")]
+    convert: bool,
+}
+
+#[derive(Deserialize)]
+struct ChunkLine {
+    i: usize,
+    text: String,
+    #[serde(default)]
+    lang: Option<String>,
+    #[serde(default)]
+    repaired: bool,
+}
+
+/// 진행 중인 전사 작업(`.job.json` + `.chunks.jsonl`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Job {
+    pub dir: PathBuf,
+    pub meeting_id: String,
+    pub sha256: String,
+    pub source: String,
+    pub title: String,
+    pub created_at: String,
+    pub duration_sec: f64,
+    pub model: String,
+    pub track: String,
+    pub engine: String,
+    pub language: String,
+    pub hotwords: Vec<String>,
+    pub chunks: Vec<JobChunk>,
+    pub audio_file: String,
+    pub diarizer: Option<Value>,
+    pub suggestions: BTreeMap<String, Value>,
+    pub attach: bool,
+    pub convert: bool,
+}
+
+impl Job {
+    pub fn save(&self) -> Result<(), StoreError> {
+        fs::create_dir_all(&self.dir)?;
+        let raw = JobFile {
+            meeting_id: self.meeting_id.clone(),
+            sha256: self.sha256.clone(),
+            source: self.source.clone(),
+            title: self.title.clone(),
+            created_at: self.created_at.clone(),
+            duration_sec: self.duration_sec,
+            model: self.model.clone(),
+            track: self.track.clone(),
+            engine: if self.engine.is_empty() {
+                default_engine()
+            } else {
+                self.engine.clone()
+            },
+            language: self.language.clone(),
+            hotwords: self.hotwords.clone(),
+            chunks: self.chunks.clone(),
+            audio_file: if self.audio_file.is_empty() {
+                default_audio_file()
+            } else {
+                self.audio_file.clone()
+            },
+            diarizer: self.diarizer.clone(),
+            suggestions: self.suggestions.clone(),
+            attach: self.attach,
+            convert: self.convert,
+        };
+        let val = serde_json::to_value(raw)?;
+        fs_compat::write_atomic(&self.dir.join(JOB_FILE), &json_pretty_1(&val))?;
+        Ok(())
+    }
+
+    pub fn load(dir: &Path) -> Result<Self, StoreError> {
+        let raw = fs::read_to_string(dir.join(JOB_FILE))?;
+        let f: JobFile = serde_json::from_str(&raw)?;
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            meeting_id: f.meeting_id,
+            sha256: f.sha256,
+            source: f.source,
+            title: f.title,
+            created_at: f.created_at,
+            duration_sec: f.duration_sec,
+            model: f.model,
+            track: f.track,
+            engine: f.engine,
+            language: f.language,
+            hotwords: f.hotwords,
+            chunks: f.chunks,
+            audio_file: f.audio_file,
+            diarizer: f.diarizer,
+            suggestions: f.suggestions,
+            attach: f.attach,
+            convert: f.convert,
+        })
+    }
+
+    pub fn append(&self, i: usize, seg: &Segment) -> Result<(), StoreError> {
+        fs::create_dir_all(&self.dir)?;
+        let line = serde_json::to_string(&json!({
+            "i": i,
+            "text": seg.text,
+            "lang": seg.lang,
+            "repaired": seg.repaired,
+        }))?;
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.dir.join(CHUNKS_FILE))?;
+        // 직전 기록이 잘려 줄바꿈 없이 끝났더라도 새 줄에서 시작해 다음 재개 때 살린다.
+        writeln!(f, "\n{line}")?;
+        f.sync_data()?;
+        Ok(())
+    }
+
+    pub fn done(&self) -> BTreeMap<usize, Segment> {
+        let mut out = BTreeMap::new();
+        let Ok(raw) = fs::read_to_string(self.dir.join(CHUNKS_FILE)) else {
+            return out;
+        };
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(c) = serde_json::from_str::<ChunkLine>(trimmed) {
+                out.insert(
+                    c.i,
+                    Segment {
+                        text: c.text,
+                        lang: c.lang,
+                        repaired: c.repaired,
+                    },
+                );
+            }
+        }
+        out
+    }
+}
+
+pub fn find_job(
+    meetings: &Path,
+    sha256: &str,
+    append_to: Option<&str>,
+    into: Option<&str>,
+) -> Option<Job> {
+    let entries = fs::read_dir(meetings).ok()?;
+    let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    for d in dirs {
+        if !d.is_dir() {
+            continue;
+        }
+        if d.join("transcript.json").is_file() && !is_job_pending(&d) {
+            clean_stale_job(&d);
+            continue;
+        }
+        if !d.join(JOB_FILE).is_file() {
+            continue;
+        }
+        let Ok(job) = Job::load(&d) else {
+            continue;
+        };
+        if job.sha256 != sha256 {
+            continue;
+        }
+        let want = if job.attach {
+            append_to == Some(job.meeting_id.as_str())
+        } else if job.convert {
+            into == Some(job.meeting_id.as_str())
+        } else {
+            append_to.is_none() && into.is_none()
+        };
+        if want {
+            return Some(job);
+        }
+    }
+    None
+}
+
+pub fn find_transcribed(meetings: &Path, sha256: &str) -> Option<PathBuf> {
+    let entries = fs::read_dir(meetings).ok()?;
+    let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    for d in dirs {
+        if !d.is_dir() || !d.join("transcript.json").is_file() {
+            continue;
+        }
+        clean_stale_job(&d);
+        let Ok(tr) = read_transcript(&d) else {
+            continue;
+        };
+        if is_recorded(&tr) || is_memo(&tr) {
+            continue;
+        }
+        if tr
+            .get("audio")
+            .and_then(|a| a.get("sha256"))
+            .and_then(Value::as_str)
+            == Some(sha256)
+        {
+            return Some(d);
+        }
+    }
+    None
+}
+
+pub fn build_transcript(job: &Job) -> Result<Value, StoreError> {
+    let done = job.done();
+    let missing: Vec<usize> = (0..job.chunks.len())
+        .filter(|i| !done.contains_key(i))
+        .collect();
+    if !missing.is_empty() {
+        return Err(StoreError::Incomplete(missing));
+    }
+    let mut segments = Vec::new();
+    let mut speaker_labels = BTreeMap::<String, ()>::new();
+    for (i, (s, e, speaker)) in job.chunks.iter().enumerate() {
+        let seg = &done[&i];
+        if py_strip(&seg.text).is_empty() {
+            continue;
+        }
+        if let Some(spk) = speaker {
+            speaker_labels.insert(spk.clone(), ());
+        }
+        segments.push(json!({
+            "id": format!("s{:04}", segments.len() + 1),
+            "start": round3(*s as f64 / SR as f64),
+            "end": round3(*e as f64 / SR as f64),
+            "text": seg.text,
+            "lang": seg.lang,
+            "speaker": speaker,
+            "corrected_text": Value::Null,
+            "words": Value::Null,
+        }));
+    }
+    let mut speakers = BTreeMap::<String, Value>::new();
+    for spk in speaker_labels.keys() {
+        let mut entry = serde_json::Map::new();
+        entry.insert("name".to_string(), Value::Null);
+        if let Some(sugg) = job.suggestions.get(spk) {
+            entry.insert("suggested".to_string(), sugg.clone());
+        }
+        speakers.insert(spk.clone(), Value::Object(entry));
+    }
+    let engine = if job.engine.is_empty() {
+        default_engine()
+    } else {
+        job.engine.clone()
+    };
+    let audio_file = if job.audio_file.is_empty() {
+        default_audio_file()
+    } else {
+        job.audio_file.clone()
+    };
+    Ok(json!({
+        "schema_version": SCHEMA_VERSION,
+        "meeting_id": job.meeting_id,
+        "title": job.title,
+        "created_at": job.created_at,
+        "audio": {
+            "file": audio_file,
+            "duration_sec": round3(job.duration_sec),
+            "source": job.source,
+            "sha256": job.sha256,
+        },
+        "asr": {
+            "model": job.model,
+            "track": job.track,
+            "engine": engine,
+            "runtime": runtime_of(&job.model),
+            "language": job.language,
+            "hotwords": job.hotwords,
+        },
+        "speakers": speakers,
+        "diarization": job.diarizer,
+        "segments": segments,
+    }))
+}
+
+pub fn write_transcript(job: &Job, words: &DocWords) -> Result<Value, StoreError> {
+    let t = build_transcript(job)?;
+    fs::create_dir_all(&job.dir)?;
+    save_transcript(&job.dir, &t, words)?;
+    clean_stale_job(&job.dir);
+    Ok(t)
 }
 
 pub fn new_ulid() -> String {
@@ -1379,4 +1792,189 @@ pub fn render_markdown(
         lines.extend(markdown_memo(t, words));
     }
     format!("{}\n", lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+
+    fn tmp_dir(prefix: &str) -> PathBuf {
+        let n = SEQ.fetch_add(1, Ordering::Relaxed);
+        let d = std::env::temp_dir().join(format!(
+            "tractus-core-store-{prefix}-{}-{n}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn sample_job(dir: PathBuf) -> Job {
+        Job {
+            dir,
+            meeting_id: "01J9X".to_string(),
+            sha256: "abc".to_string(),
+            source: "회의.m4a".to_string(),
+            title: "회의".to_string(),
+            created_at: "2026-10-02T10:00:00+09:00".to_string(),
+            duration_sec: 75.0,
+            model: "mlx-community/Qwen3-ASR-1.7B-8bit".to_string(),
+            track: "standard".to_string(),
+            engine: "qwen3".to_string(),
+            language: "auto".to_string(),
+            hotwords: vec!["WTO".to_string()],
+            chunks: vec![(0, SR * 30, None), (SR * 40, SR * 75, None)],
+            audio_file: "audio.opus".to_string(),
+            diarizer: None,
+            suggestions: BTreeMap::new(),
+            attach: false,
+            convert: false,
+        }
+    }
+
+    #[test]
+    fn job_roundtrip_torn_line_and_resume() {
+        let root = tmp_dir("job-rt");
+        let meetings = root.join("meetings");
+        let m1 = meetings.join("m1");
+        let job = sample_job(m1.clone());
+        job.save().unwrap();
+        job.append(
+            0,
+            &Segment {
+                text: "첫 청크".to_string(),
+                lang: Some("ko".to_string()),
+                repaired: false,
+            },
+        )
+        .unwrap();
+
+        let resumed = find_job(&meetings, "abc", None, None).unwrap();
+        assert_eq!(resumed.chunks, job.chunks);
+        assert_eq!(resumed.done().len(), 1);
+        assert!(find_job(&meetings, "other", None, None).is_none());
+
+        // 줄바꿈 없이 잘린 기록 뒤에도 다음 append와 done이 살아남는다
+        let mut f = OpenOptions::new()
+            .append(true)
+            .open(m1.join(CHUNKS_FILE))
+            .unwrap();
+        f.write_all(r#"{"i": 1, "text": "잘린"#.as_bytes()).unwrap();
+        drop(f);
+        assert_eq!(job.done().len(), 1);
+
+        job.append(
+            1,
+            &Segment {
+                text: "다시 전사".to_string(),
+                lang: Some("ko".to_string()),
+                repaired: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(job.done().len(), 2);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn write_transcript_missing_chunks_and_suggestions() {
+        let root = tmp_dir("write-tr");
+        let mut job = sample_job(root.join("m1"));
+        job.chunks = vec![
+            (0, SR * 30, Some("S2".to_string())),
+            (SR * 40, SR * 75, Some("S1".to_string())),
+        ];
+        job.suggestions
+            .insert("S1".to_string(), json!({"person_id": "P1", "name": "홍길동", "score": 0.9}));
+        job.save().unwrap();
+        job.append(
+            0,
+            &Segment {
+                text: "첫 번째".to_string(),
+                lang: Some("ko".to_string()),
+                repaired: false,
+            },
+        )
+        .unwrap();
+
+        let err = write_transcript(&job, &DocWords::korean()).unwrap_err();
+        assert_eq!(err, StoreError::Incomplete(vec![1]));
+        assert!(job.dir.join(JOB_FILE).is_file());
+
+        job.append(
+            1,
+            &Segment {
+                text: "두 번째".to_string(),
+                lang: Some("ko".to_string()),
+                repaired: false,
+            },
+        )
+        .unwrap();
+        let tr = write_transcript(&job, &DocWords::korean()).unwrap();
+        assert_eq!(tr["asr"]["runtime"], "mlx-audio");
+        assert_eq!(tr["speakers"]["S1"]["suggested"]["name"], "홍길동");
+        assert_eq!(tr["speakers"]["S2"], json!({"name": null}));
+        assert!(!job.dir.join(JOB_FILE).exists());
+        assert!(!job.dir.join(CHUNKS_FILE).exists());
+        assert!(job.dir.join("transcript.json").is_file());
+        assert!(job.dir.join("transcript.md").is_file());
+        assert!(job.dir.join("transcript.vtt").is_file());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn legacy_pair_chunks_and_find_modes() {
+        let root = tmp_dir("legacy");
+        let meetings = root.join("meetings");
+        let m1 = meetings.join("2026-10-10_x_01M1");
+        fs::create_dir_all(&m1).unwrap();
+        fs::write(
+            m1.join(JOB_FILE),
+            json!({
+                "meeting_id": "01M1",
+                "sha256": "abc",
+                "source": "a.wav",
+                "title": "x",
+                "created_at": "2026-10-10T10:00:00+09:00",
+                "duration_sec": 2.0,
+                "model": "voyagar/Qwen3-ASR-1.7B-onnx-int8",
+                "track": "standard",
+                "language": "auto",
+                "chunks": [[0, 16000], [16000, 32000]],
+                "convert": true
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let loaded = Job::load(&m1).unwrap();
+        assert_eq!(loaded.chunks, vec![(0, 16000, None), (16000, 32000, None)]);
+        assert_eq!(loaded.audio_file, "audio.opus");
+        assert_eq!(runtime_of(&loaded.model), "onnxruntime");
+        assert!(find_job(&meetings, "abc", None, None).is_none());
+        assert!(find_job(&meetings, "abc", None, Some("01M1")).is_some());
+        assert!(find_job(&meetings, "abc", Some("01M1"), None).is_none());
+
+        // 변환 완료 노트는 stale .job.json을 청소하고 find_transcribed에 걸린다
+        fs::write(
+            m1.join("transcript.json"),
+            json!({
+                "schema_version": 2,
+                "meeting_id": "01M1",
+                "title": "x",
+                "created_at": "2026-10-10T10:00:00+09:00",
+                "audio": {"file": "audio.ogg", "duration_sec": 2.0, "source": "a.wav", "sha256": "abc"},
+                "speakers": {},
+                "segments": []
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert!(find_job(&meetings, "abc", None, Some("01M1")).is_none());
+        assert!(!m1.join(JOB_FILE).exists());
+        assert_eq!(find_transcribed(&meetings, "abc"), Some(m1));
+        let _ = fs::remove_dir_all(root);
+    }
 }
