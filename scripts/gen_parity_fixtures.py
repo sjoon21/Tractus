@@ -12,7 +12,29 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from tractus import align, asr, asr_onnx, index, itn, notes, polish, store, vad, vad_onnx
+from tractus import (
+    align,
+    asr,
+    asr_onnx,
+    attach,
+    deferred,
+    export as exp,
+    index,
+    itn,
+    minutes,
+    notes,
+    obsidian,
+    organize,
+    polish,
+    sample_note,
+    store,
+    summaries,
+    summarize,
+    vad,
+    vad_onnx,
+)
+from tractus.calendar_event import save_event
+from tractus import enhance
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "tests" / "fixtures" / "parity"
@@ -608,6 +630,512 @@ def _write(name: str, data: dict[str, Any], *, compact: bool = False) -> None:
     (OUT_DIR / name).write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
+def build_phase1b_fixture() -> dict[str, Any]:
+    import hashlib
+    import io
+    import zipfile
+    import docx
+    from docx.oxml.ns import qn
+    from datetime import datetime
+
+    prev_lang = os.environ.get("TRACTUS_LANG")
+    os.environ["TRACTUS_LANG"] = "ko"
+    try:
+        mid = "01K6X3TESTMEETING000000000"
+        base_note = {
+            "schema_version": 2,
+            "meeting_id": mid,
+            "title": "주간회의: 1차",
+            "created_at": "2026-10-02T14:00:00+09:00",
+            "audio": {
+                "file": "audio.ogg",
+                "duration_sec": 3702.0,
+                "source": "주간회의.m4a",
+                "sha256": "deadbeef" * 8,
+            },
+            "asr": {
+                "model": "mlx-community/Qwen3-ASR-1.7B-8bit",
+                "track": "standard",
+                "runtime": "mlx-audio",
+                "language": "auto",
+                "hotwords": [],
+            },
+            "speakers": {
+                "S1": {"name": "김민수"},
+                "S2": {"name": None, "suggested": {"person_id": "P1", "name": "홍길동", "score": 0.85}},
+            },
+            "diarization": None,
+            "segments": [
+                {
+                    "id": "s0001",
+                    "start": 0.0,
+                    "end": 2.5,
+                    "text": "안녕하세요",
+                    "lang": "ko",
+                    "speaker": "S1",
+                    "corrected_text": "안녕하십니까",
+                    "words": None,
+                },
+                {
+                    "id": "s0002",
+                    "start": 3.0,
+                    "end": 65.123,
+                    "text": "예산, 보겠습니다",
+                    "lang": "ko",
+                    "speaker": "S2",
+                    "corrected_text": "=1+2",
+                    "words": None,
+                },
+                {
+                    "id": "s0003",
+                    "start": 3700.5,
+                    "end": 3702.0,
+                    "text": "a --> b\n\n줄  바꿈",
+                    "lang": "ko",
+                    "speaker": None,
+                    "corrected_text": None,
+                    "words": None,
+                },
+            ],
+            "memo": {
+                "body": "첫 메모\n\n둘째 메모",
+                "lines": [
+                    {"id": "m0001", "line": 1, "text": "첫 메모"},
+                    {"id": "m0002", "line": 3, "text": "둘째 메모"},
+                ],
+                "seq": 2,
+            },
+        }
+        memo_note = {
+            "schema_version": 2,
+            "kind": "memo",
+            "meeting_id": "01K6X3MEMONOTE000000000000",
+            "title": "예산 메모",
+            "created_at": "2026-10-03T09:00:00+09:00",
+            "audio": {"file": None, "duration_sec": 0, "source": "memo", "sha256": None},
+            "body": "=수식 시작\n\n일반 메모",
+            "seg_seq": 2,
+            "speakers": {},
+            "diarization": None,
+            "segments": [
+                {"id": "s0001", "start": 0.0, "end": 0.0, "text": "=수식 시작", "line": 1, "speaker": None, "corrected_text": None, "words": None},
+                {"id": "s0002", "start": 0.0, "end": 0.0, "text": "일반 메모", "line": 3, "speaker": None, "corrected_text": None, "words": None},
+            ],
+        }
+        v1_summary = {
+            "schema_version": 1,
+            "meeting_id": mid,
+            "provider": "upstage",
+            "model": "solar-pro4",
+            "generated_at": "2026-10-02T14:30:00+09:00",
+            "title": "주간회의 요약",
+            "summary": "예산과 일정을 검토했다.",
+            "topics": [{"title": "예산 검토", "segment_ids": ["s0002", "m0001"]}],
+            "decisions": [{"text": "예산 동결", "segment_ids": ["s0002"]}],
+            "action_items": [{"task": "견적 받기", "owner": "김민수", "due": "금요일", "segment_ids": ["s0001", "m0002"]}],
+        }
+        v2_brief = {
+            "schema_version": 2,
+            "meeting_id": mid,
+            "template": "brief",
+            "template_name": "핵심 요약",
+            "provider": "upstage",
+            "model": "solar-pro4",
+            "generated_at": "2026-10-02T14:35:00+09:00",
+            "title": "핵심 요약 제목",
+            "overview": "짧은 개요",
+            "sections": [
+                {
+                    "heading": "체크리스트",
+                    "style": "checklist",
+                    "items": [{"text": "확인하기", "segment_ids": ["s0001"], "owner": "김민수", "due": "내일"}],
+                },
+                {
+                    "heading": "순서",
+                    "style": "numbered",
+                    "items": [{"text": "1단계 진행", "segment_ids": ["m0001"], "owner": None, "due": None}],
+                },
+            ],
+        }
+        v2_minutes_inner = {
+            "agenda": "예산 및 채용 검토",
+            "summary": [{"text": "예산을 검토했다.", "segment_ids": ["s0001"]}],
+            "topics": [
+                {
+                    "title": "예산",
+                    "open": False,
+                    "background": [{"text": "지난달 지출이 늘었다.", "segment_ids": ["s0001"]}],
+                    "discussed": [{"text": "비용을 줄이자고 했다 | 참고", "segment_ids": ["s0002"]}],
+                    "agreed": [{"text": "예산 동결", "segment_ids": ["s0002"]}],
+                    "points": [
+                        {
+                            "label": "현황",
+                            "details": [
+                                {
+                                    "text": "분기별 점검",
+                                    "segment_ids": ["s0002"],
+                                    "children": [{"text": "세부 항목", "segment_ids": ["s0002"]}],
+                                }
+                            ],
+                        }
+                    ],
+                    "approach": [{"text": "분기 단위 관리", "segment_ids": ["s0002"]}],
+                },
+                {
+                    "title": "채용",
+                    "open": True,
+                    "background": [],
+                    "discussed": [{"text": "두 명 충원 논의", "segment_ids": ["s0003"]}],
+                    "agreed": [],
+                    "points": [],
+                    "approach": [],
+                },
+            ],
+            "actions": [
+                {
+                    "text": "견적 | 받기",
+                    "segment_ids": ["s0001"],
+                    "team": "재무팀",
+                    "owner": "김민수",
+                    "due": "금요일",
+                    "note": "필수",
+                },
+                {
+                    "text": "담당 없는 일",
+                    "segment_ids": ["s0002"],
+                    "team": None,
+                    "owner": None,
+                    "due": None,
+                    "note": None,
+                },
+            ],
+            "next_meeting": [{"text": "다음 주 월요일", "segment_ids": ["s0003"]}],
+        }
+        v2_minutes = {
+            "schema_version": 2,
+            "meeting_id": mid,
+            "template": "minutes",
+            "template_name": "회의록",
+            "kind": "minutes",
+            "provider": "upstage",
+            "model": "solar-pro4",
+            "generated_at": "2026-10-02T14:40:00+09:00",
+            "title": "주간회의",
+            "overview": v2_minutes_inner["agenda"],
+            "attendees": ["김민수", "이영희"],
+            "edited_at": None,
+            "minutes": v2_minutes_inner,
+            "sections": minutes.to_sections(v2_minutes_inner),
+        }
+        v2_enhanced = {
+            "schema_version": 2,
+            "meeting_id": mid,
+            "template": "enhanced",
+            "template_name": "노트 완성",
+            "kind": "enhanced",
+            "provider": "upstage",
+            "model": "solar-pro4",
+            "generated_at": "2026-10-02T14:45:00+09:00",
+            "title": "완성된 제목",
+            "overview": "",
+            "sections": [
+                {
+                    "heading": "첫 메모",
+                    "style": "bullets",
+                    "part": "memo",
+                    "source": "m0001",
+                    "items": [{"text": "메모 세부", "segment_ids": ["s0001"], "owner": None, "due": None}],
+                },
+                {
+                    "heading": "북마크 1:10",
+                    "style": "bullets",
+                    "part": "memo",
+                    "source": "r0001",
+                    "at": 70.0,
+                    "items": [],
+                },
+            ],
+        }
+        memos = [
+            {"t": 1.0, "kind": "memo", "text": "메모"},
+            {"t": 70.0, "kind": "bookmark", "text": None},
+        ]
+        event_data = {
+            "title": "주간 캘린더 일정",
+            "start": "2026-10-02T14:00:00+09:00",
+            "end": "2026-10-02T15:00:00+09:00",
+            "calendar": "업무",
+            "attendees": ["김민수", "박지영"],
+            "id": "ev-01",
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            mdir_name = f"2026-10-02_주간회의_{mid}"
+            d = home / "meetings" / mdir_name
+            d.mkdir(parents=True)
+            (home / "folders.json").write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "folders": [
+                            {"id": "01FTOP", "name": "프로젝트", "parent": None, "order": 1, "created_at": "2026-10-01T09:00:00+09:00"},
+                            {"id": "01FSUB", "name": "Atlas: 1차", "parent": "01FTOP", "order": 1, "created_at": "2026-10-01T09:01:00+09:00"},
+                        ],
+                    },
+                    ensure_ascii=False,
+                    indent=1,
+                ),
+                encoding="utf-8",
+            )
+            base_note_with_folder = {**base_note, "folder": "01FSUB", "tags": ["Q4", "예산"], "favorite": True}
+            store.save_transcript(d, base_note_with_folder)
+            (d / "memos.json").write_text(json.dumps(memos, ensure_ascii=False, indent=1), encoding="utf-8")
+            (d / "audio.ogg").write_bytes(b"OggS fake audio")
+            save_event(d, event_data)
+            (d / "summary.json").write_text(json.dumps(v1_summary, ensure_ascii=False, indent=1), encoding="utf-8")
+            (d / "summary.md").write_text(
+                summarize.render_summary_md(
+                    summarize.MeetingSummary.model_validate({k: v1_summary[k] for k in summarize.MeetingSummary.model_fields}),
+                    base_note_with_folder,
+                    v1_summary["provider"],
+                    v1_summary["model"],
+                    v1_summary["generated_at"],
+                ),
+                encoding="utf-8",
+            )
+            (d / "summaries").mkdir()
+            for key, sdoc in [("brief", v2_brief), ("minutes", v2_minutes), ("enhanced", v2_enhanced)]:
+                (d / "summaries" / f"{key}.json").write_text(json.dumps(sdoc, ensure_ascii=False, indent=1), encoding="utf-8")
+                (d / "summaries" / f"{key}.md").write_text(summaries.render_md(sdoc, base_note_with_folder), encoding="utf-8")
+
+            md_legacy = exp.render_export(d, "md").decode("utf-8")
+            md_select = exp.render_export(
+                d, "md", keys=["enhanced", "brief", "minutes"], parts={"transcript", "memo", "marks"}
+            ).decode("utf-8")
+            docx_bytes = exp.render_export(
+                d, "docx", keys=["enhanced", "brief", "minutes"], parts={"transcript", "memo", "marks"}
+            )
+            docx_doc = docx.Document(io.BytesIO(docx_bytes))
+            docx_paras = [
+                {
+                    "style": p.style.name,
+                    "text": p.text,
+                    "runs": [{"text": r.text, "bold": bool(r.bold)} for r in p.runs],
+                }
+                for p in docx_doc.paragraphs
+            ]
+            docx_fonts = {
+                name: docx_doc.styles[name].element.rPr.rFonts.get(qn("w:eastAsia"))
+                for name in ("Normal", "Title", "Heading 1")
+            }
+            bundle_bytes = exp.render_export(d, "bundle")
+            with zipfile.ZipFile(io.BytesIO(bundle_bytes)) as zf:
+                bundle_entries = {name: zf.read(name).decode("utf-8") for name in sorted(zf.namelist())}
+
+            memo_dir = home / "meetings" / f"2026-10-03_예산_메모_{memo_note['meeting_id']}"
+            memo_dir.mkdir()
+            store.save_transcript(memo_dir, memo_note)
+
+            export_fx = {
+                "meeting_dir_name": mdir_name,
+                "note": base_note_with_folder,
+                "memo_note": memo_note,
+                "memos": memos,
+                "event": event_data,
+                "v1_summary": v1_summary,
+                "v2_brief": v2_brief,
+                "v2_minutes": v2_minutes,
+                "v2_enhanced": v2_enhanced,
+                "txt": exp.render_export(d, "txt").decode("utf-8"),
+                "md_legacy": md_legacy,
+                "md_select": md_select,
+                "srt": exp.render_export(d, "srt").decode("utf-8"),
+                "vtt": exp.render_export(d, "vtt").decode("utf-8"),
+                "csv_hex": exp.render_export(d, "csv").hex(),
+                "memo_txt": exp.render_export(memo_dir, "txt").decode("utf-8"),
+                "memo_csv_hex": exp.render_export(memo_dir, "csv").hex(),
+                "memo_md": exp.render_export(memo_dir, "md").decode("utf-8"),
+                "docx_paras": docx_paras,
+                "docx_fonts": docx_fonts,
+                "bundle_entries": bundle_entries,
+            }
+
+            # ── Obsidian ────────────────────────────────────────────
+            vault = root / "vault"
+            (vault / ".obsidian").mkdir(parents=True)
+            obs_render_rec = obsidian.render(d, base_note_with_folder, home, summary="enhanced", audio=f"{mid}.ogg")
+            obs_render_memo = obsidian.render(memo_dir, memo_note, home)
+            r1 = obsidian.send(d, base_note_with_folder, home, vault, summary="enhanced", with_audio=True)
+            r2 = obsidian.send(d, base_note_with_folder, home, vault, summary="enhanced", with_audio=True)
+            vroot = vault.resolve() / "Tractus"
+            p1 = Path(r1["path"])
+            p1.write_text(p1.read_text(encoding="utf-8") + "\n수정됨\n", encoding="utf-8")
+            r3 = obsidian.send(d, base_note_with_folder, home, vault, summary="enhanced", with_audio=True)
+            r4 = obsidian.send(d, base_note_with_folder, home, vault, summary="enhanced", with_audio=True, force=True)
+            renamed = {**base_note_with_folder, "title": "새 제목: Atlas"}
+            r5 = obsidian.send(d, renamed, home, vault, summary="enhanced", with_audio=True)
+            obs_manifest = json.loads((vroot / ".tractus.json").read_text(encoding="utf-8"))
+
+            obsidian_fx = {
+                "safe_names": [
+                    {"in": s, "limit": lim, "expected": obsidian.safe_name(s, lim)}
+                    for s, lim in [
+                        ("Atlas: 1차/2차?", 40),
+                        ("..숨김  이름\t테스트", 80),
+                        ("   ", 80),
+                        ("가" * 50, 20),
+                    ]
+                ],
+                "render_rec": obs_render_rec,
+                "render_memo": obs_render_memo,
+                "steps": [
+                    {
+                        "status": r["status"],
+                        "rel": Path(r["path"]).relative_to(vroot).as_posix(),
+                        "audio_rel": Path(r["audio"]).relative_to(vroot).as_posix() if r["audio"] else None,
+                    }
+                    for r in (r1, r2, r3, r4, r5)
+                ],
+                "manifest": obs_manifest,
+            }
+
+            # ── Organize ────────────────────────────────────────────
+            org_tags = [
+                {"in": " #회의  록\u200b ", "expected": organize.clean_tag(" #회의  록\u200b ")},
+                {"in": "\u3000#Q4\ufe0e ", "expected": organize.clean_tag("\u3000#Q4\ufe0e ")},
+            ]
+            org_lists = organize.clean_tags([" #Beta ", "alpha", "ALPHA", "", "Beta"])
+            org_meta_in = {"meeting_id": "01X", "title": "t", "favorite": True, "tags": ["Old"]}
+            org_meta_patched, org_meta_out = organize.apply_meta(
+                org_meta_in, {"favorite": False, "tags": [" #New ", "new"], "folder": "01FSUB"}, {"01FTOP", "01FSUB"}
+            )
+            org_fx = {
+                "folds": [{"in": s, "expected": organize.fold(s)} for s in ["Hello", "Straße", "İstanbul", "프로젝트\u0041\u030a"]],
+                "clean_tags_one": org_tags,
+                "clean_tags_list": org_lists,
+                "clean_folder_name": organize.clean_folder_name("  내\u200b 폴더  "),
+                "apply_meta_patched": org_meta_patched,
+                "apply_meta_out": org_meta_out,
+                "folders_parsed": organize.load_folders(home),
+                "folder_parts": obsidian.folder_parts(home, base_note_with_folder),
+                "list_notes_desc": organize.list_notes(home, sort="created", order="desc"),
+                "list_notes_fav_folder": organize.list_notes(home, favorite=True, tags=["q4"], folder="프로젝트", sort="title", order="asc"),
+            }
+
+            # ── Attach ──────────────────────────────────────────────
+            attach_old = {
+                **memo_note,
+                "body": "예산 동결\n\n견적 김철수",
+                "segments": [
+                    {"id": "s0001", "start": 0.0, "end": 0.0, "text": "예산 동결", "line": 1},
+                    {"id": "s0002", "start": 0.0, "end": 0.0, "text": "견적 김철수", "line": 3},
+                ],
+                "tags": ["중요"],
+                "favorite": True,
+            }
+            attach_built = {
+                "schema_version": 2,
+                "meeting_id": memo_note["meeting_id"],
+                "title": memo_note["title"],
+                "created_at": memo_note["created_at"],
+                "audio": {"file": "audio.ogg", "duration_sec": 8.0, "source": "x.wav", "sha256": "abc"},
+                "asr": {"model": "m", "track": "lite", "engine": "qwen3", "runtime": "mlx-audio", "language": "ko", "hotwords": []},
+                "speakers": {"S1": {"name": None}},
+                "diarization": None,
+                "segments": [{"id": "s0001", "start": 0.0, "end": 2.0, "text": "대화", "lang": "ko", "speaker": "S1", "corrected_text": None, "words": None}],
+            }
+            att_dir = root / "attach_dir"
+            att_dir.mkdir()
+            conv_note, conv_idmap = attach.convert(attach_old, attach_built)
+            conv_note["updated_at"] = "2026-10-03T10:00:00+09:00"
+            (att_dir / "summary.json").write_text(json.dumps({**v1_summary, "meeting_id": memo_note["meeting_id"], "topics": [{"title": "t", "segment_ids": ["s0001", "s0099"]}], "decisions": [{"text": "d", "segment_ids": ["s0001"]}], "action_items": [{"task": "a", "owner": None, "due": None, "segment_ids": ["s0002"]}]}, ensure_ascii=False), encoding="utf-8")
+            (att_dir / "summaries").mkdir()
+            (att_dir / "summaries" / "brief.json").write_text(json.dumps({**v2_brief, "meeting_id": memo_note["meeting_id"], "sections": [{"heading": "h", "style": "bullets", "items": [{"text": "i", "segment_ids": ["s0001", "s0099"], "owner": None, "due": None}]}]}, ensure_ascii=False), encoding="utf-8")
+            (att_dir / "chat.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "meeting_id": memo_note["meeting_id"],
+                        "turns": [
+                            {
+                                "question": "q1",
+                                "answer": f"답 [s0002] 그리고 다른 노트 [01OTHERMEETING000000000000#s0001] 및 자기 [{memo_note['meeting_id']}#s0001]",
+                                "citations": [
+                                    {"meeting_id": memo_note["meeting_id"], "segment_id": "s0002", "start": 0.0, "line": 3},
+                                    {"meeting_id": "01OTHERMEETING000000000000", "segment_id": "s0001", "start": 1.0, "line": 1},
+                                ],
+                                "no_evidence": False,
+                            },
+                            {
+                                "question": "q2",
+                                "answer": "없어진 근거 [s0099]",
+                                "citations": [{"meeting_id": memo_note["meeting_id"], "segment_id": "s0099", "start": 0.0, "line": 9}],
+                                "no_evidence": False,
+                            },
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            attach.remap_summary(att_dir, conv_idmap, conv_note)
+            attach.remap_generic(att_dir, conv_idmap, conv_note)
+            attach.remap_chat(att_dir, conv_idmap, memo_note["meeting_id"])
+            attach_fx = {
+                "old": attach_old,
+                "built": attach_built,
+                "idmap": conv_idmap,
+                "converted": conv_note,
+                "remapped_summary_json": json.loads((att_dir / "summary.json").read_text(encoding="utf-8")),
+                "remapped_summary_md": (att_dir / "summary.md").read_text(encoding="utf-8"),
+                "remapped_brief_json": json.loads((att_dir / "summaries" / "brief.json").read_text(encoding="utf-8")),
+                "remapped_brief_md": (att_dir / "summaries" / "brief.md").read_text(encoding="utf-8"),
+                "remapped_chat_json": json.loads((att_dir / "chat.json").read_text(encoding="utf-8")),
+            }
+
+            # ── Sample note & enhance hash ──────────────────────────
+            ko_data = json.loads((Path(sample_note.__file__).with_name("sample_note.json")).read_text(encoding="utf-8"))
+            en_data = json.loads((Path(sample_note.__file__).with_name("sample_note_en.json")).read_text(encoding="utf-8"))
+            ko_t = sample_note.build(ko_data, "01SAMPLEKO0000000000000000", "2026-12-04T10:00:00+09:00")
+            en_t = sample_note.build(en_data, "01SAMPLEEN0000000000000000", "2026-12-04T10:00:00+09:00")
+            enh_ko_hash = hashlib.sha256(enhance.system_prompt().encode()).hexdigest()[:12]
+            os.environ["TRACTUS_LANG"] = "en"
+            enh_en_hash = hashlib.sha256(enhance.system_prompt().encode()).hexdigest()[:12]
+            os.environ["TRACTUS_LANG"] = "ko"
+            (root / "sample_marks").mkdir()
+            (root / "sample_marks" / "memos.json").write_text(json.dumps(ko_data["marks"], ensure_ascii=False), encoding="utf-8")
+            ko_srcs = enhance.sources(ko_t, root / "sample_marks")
+            enh_model = enhance.EnhancedNote.model_validate(ko_data["enhanced"])
+            enh_sections = enhance.to_sections(enh_model, ko_t, ko_srcs)
+            sample_fx = {
+                "ko_built": ko_t,
+                "en_built": en_t,
+                "enhance_prompt_hash_ko": enh_ko_hash,
+                "enhance_prompt_hash_en": enh_en_hash,
+                "ko_enhance_sections": enh_sections,
+            }
+
+            # ── Deferred ────────────────────────────────────────────
+            rt = deferred.recorded_transcript("01REC0", "녹음 14:00", "2026-10-02T14:00:00+09:00", 8.0, "01RECDIR", "a" * 64)
+            def_fx = {"recorded_transcript": rt}
+
+            return {
+                "export": export_fx,
+                "obsidian": obsidian_fx,
+                "organize": org_fx,
+                "attach": attach_fx,
+                "sample_note": sample_fx,
+                "deferred": def_fx,
+            }
+    finally:
+        if prev_lang is not None:
+            os.environ["TRACTUS_LANG"] = prev_lang
+        else:
+            os.environ.pop("TRACTUS_LANG", None)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     _write("glossary.json", build_glossary_fixture())
@@ -616,6 +1144,7 @@ def main() -> None:
     _write("mel.json", build_mel_fixture(), compact=True)
     _write("store_notes.json", build_store_notes_fixture())
     _write("index_text.json", build_index_text_fixture())
+    _write("phase1b.json", build_phase1b_fixture())
 
 
 if __name__ == "__main__":

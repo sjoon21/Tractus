@@ -1,0 +1,1790 @@
+{
+ "export": {
+  "meeting_dir_name": "2026-10-02_주간회의_01K6X3TESTMEETING000000000",
+  "note": {
+   "schema_version": 2,
+   "meeting_id": "01K6X3TESTMEETING000000000",
+   "title": "주간회의: 1차",
+   "created_at": "2026-10-02T14:00:00+09:00",
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 3702.0,
+    "source": "주간회의.m4a",
+    "sha256": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+   },
+   "asr": {
+    "model": "mlx-community/Qwen3-ASR-1.7B-8bit",
+    "track": "standard",
+    "runtime": "mlx-audio",
+    "language": "auto",
+    "hotwords": []
+   },
+   "speakers": {
+    "S1": {
+     "name": "김민수"
+    },
+    "S2": {
+     "name": null,
+     "suggested": {
+      "person_id": "P1",
+      "name": "홍길동",
+      "score": 0.85
+     }
+    }
+   },
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 2.5,
+     "text": "안녕하세요",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": "안녕하십니까",
+     "words": null
+    },
+    {
+     "id": "s0002",
+     "start": 3.0,
+     "end": 65.123,
+     "text": "예산, 보겠습니다",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": "=1+2",
+     "words": null
+    },
+    {
+     "id": "s0003",
+     "start": 3700.5,
+     "end": 3702.0,
+     "text": "a --> b\n\n줄  바꿈",
+     "lang": "ko",
+     "speaker": null,
+     "corrected_text": null,
+     "words": null
+    }
+   ],
+   "memo": {
+    "body": "첫 메모\n\n둘째 메모",
+    "lines": [
+     {
+      "id": "m0001",
+      "line": 1,
+      "text": "첫 메모"
+     },
+     {
+      "id": "m0002",
+      "line": 3,
+      "text": "둘째 메모"
+     }
+    ],
+    "seq": 2
+   },
+   "folder": "01FSUB",
+   "tags": [
+    "Q4",
+    "예산"
+   ],
+   "favorite": true
+  },
+  "memo_note": {
+   "schema_version": 2,
+   "kind": "memo",
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "title": "예산 메모",
+   "created_at": "2026-10-03T09:00:00+09:00",
+   "audio": {
+    "file": null,
+    "duration_sec": 0,
+    "source": "memo",
+    "sha256": null
+   },
+   "body": "=수식 시작\n\n일반 메모",
+   "seg_seq": 2,
+   "speakers": {},
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "=수식 시작",
+     "line": 1,
+     "speaker": null,
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0002",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "일반 메모",
+     "line": 3,
+     "speaker": null,
+     "corrected_text": null,
+     "words": null
+    }
+   ]
+  },
+  "memos": [
+   {
+    "t": 1.0,
+    "kind": "memo",
+    "text": "메모"
+   },
+   {
+    "t": 70.0,
+    "kind": "bookmark",
+    "text": null
+   }
+  ],
+  "event": {
+   "title": "주간 캘린더 일정",
+   "start": "2026-10-02T14:00:00+09:00",
+   "end": "2026-10-02T15:00:00+09:00",
+   "calendar": "업무",
+   "attendees": [
+    "김민수",
+    "박지영"
+   ],
+   "id": "ev-01"
+  },
+  "v1_summary": {
+   "schema_version": 1,
+   "meeting_id": "01K6X3TESTMEETING000000000",
+   "provider": "upstage",
+   "model": "solar-pro4",
+   "generated_at": "2026-10-02T14:30:00+09:00",
+   "title": "주간회의 요약",
+   "summary": "예산과 일정을 검토했다.",
+   "topics": [
+    {
+     "title": "예산 검토",
+     "segment_ids": [
+      "s0002",
+      "m0001"
+     ]
+    }
+   ],
+   "decisions": [
+    {
+     "text": "예산 동결",
+     "segment_ids": [
+      "s0002"
+     ]
+    }
+   ],
+   "action_items": [
+    {
+     "task": "견적 받기",
+     "owner": "김민수",
+     "due": "금요일",
+     "segment_ids": [
+      "s0001",
+      "m0002"
+     ]
+    }
+   ]
+  },
+  "v2_brief": {
+   "schema_version": 2,
+   "meeting_id": "01K6X3TESTMEETING000000000",
+   "template": "brief",
+   "template_name": "핵심 요약",
+   "provider": "upstage",
+   "model": "solar-pro4",
+   "generated_at": "2026-10-02T14:35:00+09:00",
+   "title": "핵심 요약 제목",
+   "overview": "짧은 개요",
+   "sections": [
+    {
+     "heading": "체크리스트",
+     "style": "checklist",
+     "items": [
+      {
+       "text": "확인하기",
+       "segment_ids": [
+        "s0001"
+       ],
+       "owner": "김민수",
+       "due": "내일"
+      }
+     ]
+    },
+    {
+     "heading": "순서",
+     "style": "numbered",
+     "items": [
+      {
+       "text": "1단계 진행",
+       "segment_ids": [
+        "m0001"
+       ],
+       "owner": null,
+       "due": null
+      }
+     ]
+    }
+   ]
+  },
+  "v2_minutes": {
+   "schema_version": 2,
+   "meeting_id": "01K6X3TESTMEETING000000000",
+   "template": "minutes",
+   "template_name": "회의록",
+   "kind": "minutes",
+   "provider": "upstage",
+   "model": "solar-pro4",
+   "generated_at": "2026-10-02T14:40:00+09:00",
+   "title": "주간회의",
+   "overview": "예산 및 채용 검토",
+   "attendees": [
+    "김민수",
+    "이영희"
+   ],
+   "edited_at": null,
+   "minutes": {
+    "agenda": "예산 및 채용 검토",
+    "summary": [
+     {
+      "text": "예산을 검토했다.",
+      "segment_ids": [
+       "s0001"
+      ]
+     }
+    ],
+    "topics": [
+     {
+      "title": "예산",
+      "open": false,
+      "background": [
+       {
+        "text": "지난달 지출이 늘었다.",
+        "segment_ids": [
+         "s0001"
+        ]
+       }
+      ],
+      "discussed": [
+       {
+        "text": "비용을 줄이자고 했다 | 참고",
+        "segment_ids": [
+         "s0002"
+        ]
+       }
+      ],
+      "agreed": [
+       {
+        "text": "예산 동결",
+        "segment_ids": [
+         "s0002"
+        ]
+       }
+      ],
+      "points": [
+       {
+        "label": "현황",
+        "details": [
+         {
+          "text": "분기별 점검",
+          "segment_ids": [
+           "s0002"
+          ],
+          "children": [
+           {
+            "text": "세부 항목",
+            "segment_ids": [
+             "s0002"
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "approach": [
+       {
+        "text": "분기 단위 관리",
+        "segment_ids": [
+         "s0002"
+        ]
+       }
+      ]
+     },
+     {
+      "title": "채용",
+      "open": true,
+      "background": [],
+      "discussed": [
+       {
+        "text": "두 명 충원 논의",
+        "segment_ids": [
+         "s0003"
+        ]
+       }
+      ],
+      "agreed": [],
+      "points": [],
+      "approach": []
+     }
+    ],
+    "actions": [
+     {
+      "text": "견적 | 받기",
+      "segment_ids": [
+       "s0001"
+      ],
+      "team": "재무팀",
+      "owner": "김민수",
+      "due": "금요일",
+      "note": "필수"
+     },
+     {
+      "text": "담당 없는 일",
+      "segment_ids": [
+       "s0002"
+      ],
+      "team": null,
+      "owner": null,
+      "due": null,
+      "note": null
+     }
+    ],
+    "next_meeting": [
+     {
+      "text": "다음 주 월요일",
+      "segment_ids": [
+       "s0003"
+      ]
+     }
+    ]
+   },
+   "sections": [
+    {
+     "heading": "예산",
+     "style": "bullets",
+     "items": [
+      {
+       "text": "예산 동결",
+       "segment_ids": [
+        "s0002"
+       ],
+       "owner": null,
+       "due": null
+      },
+      {
+       "text": "비용을 줄이자고 했다 | 참고",
+       "segment_ids": [
+        "s0002"
+       ],
+       "owner": null,
+       "due": null
+      }
+     ]
+    },
+    {
+     "heading": "[추가 논의 필요] 채용",
+     "style": "bullets",
+     "items": [
+      {
+       "text": "두 명 충원 논의",
+       "segment_ids": [
+        "s0003"
+       ],
+       "owner": null,
+       "due": null
+      }
+     ]
+    },
+    {
+     "heading": "할 일",
+     "style": "checklist",
+     "items": [
+      {
+       "text": "견적 | 받기",
+       "segment_ids": [
+        "s0001"
+       ],
+       "owner": "김민수",
+       "due": "금요일"
+      },
+      {
+       "text": "담당 없는 일",
+       "segment_ids": [
+        "s0002"
+       ],
+       "owner": null,
+       "due": null
+      }
+     ]
+    }
+   ]
+  },
+  "v2_enhanced": {
+   "schema_version": 2,
+   "meeting_id": "01K6X3TESTMEETING000000000",
+   "template": "enhanced",
+   "template_name": "노트 완성",
+   "kind": "enhanced",
+   "provider": "upstage",
+   "model": "solar-pro4",
+   "generated_at": "2026-10-02T14:45:00+09:00",
+   "title": "완성된 제목",
+   "overview": "",
+   "sections": [
+    {
+     "heading": "첫 메모",
+     "style": "bullets",
+     "part": "memo",
+     "source": "m0001",
+     "items": [
+      {
+       "text": "메모 세부",
+       "segment_ids": [
+        "s0001"
+       ],
+       "owner": null,
+       "due": null
+      }
+     ]
+    },
+    {
+     "heading": "북마크 1:10",
+     "style": "bullets",
+     "part": "memo",
+     "source": "r0001",
+     "at": 70.0,
+     "items": []
+    }
+   ]
+  },
+  "txt": "주간회의: 1차\n2026-10-02 14:00 · 01:01:42\n\n[00:00:00] 김민수: 안녕하십니까\n[00:00:03] 참석자 2: =1+2\n[01:01:40] a --> b 줄 바꿈\n\n메모\n\n첫 메모\n둘째 메모\n",
+  "md_legacy": "---\nmeeting_id: 01K6X3TESTMEETING000000000\ntitle: \"주간회의: 1차\"\ncreated_at: 2026-10-02T14:00:00+09:00\nduration: 01:01:42\nasr_model: mlx-community/Qwen3-ASR-1.7B-8bit\ntags: [Q4, 예산]\nfavorite: true\n---\n\n# 주간회의: 1차\n\n[00:00:00] **김민수**: 안녕하십니까\n[00:00:01] (메모) 메모\n[00:00:03] **참석자 2**: =1+2\n[00:01:10] (북마크)\n[01:01:40] a --> b\n\n줄  바꿈\n\n## 메모\n\n첫 메모\n\n둘째 메모\n\n---\n\n# 주간회의 요약\n\n예산과 일정을 검토했다.\n\n## 주제\n\n### 예산 검토 [00:00:03–00:01:05, 메모 1번째 줄]\n\n## 결정 사항\n\n- 예산 동결 [00:00:03]\n\n## 할 일\n\n- [ ] 견적 받기 — 김민수, 금요일 [00:00:00, 메모 3번째 줄]\n",
+  "md_select": "---\nmeeting_id: 01K6X3TESTMEETING000000000\ntitle: \"주간회의: 1차\"\ncreated_at: 2026-10-02T14:00:00+09:00\nduration: 01:01:42\nasr_model: mlx-community/Qwen3-ASR-1.7B-8bit\ntags: [Q4, 예산]\nfavorite: true\n---\n\n# 주간회의: 1차\n\n---\n\n# 완성된 제목\n\n## 첫 메모\n\n- 메모 세부 [00:00:00]\n\n## 북마크 1:10\n\n- 대화에서 관련 내용을 찾지 못했습니다\n\n---\n\n# 핵심 요약 제목\n\n짧은 개요\n\n## 체크리스트\n\n- [ ] 확인하기 — 김민수, 내일 [00:00:00]\n\n## 순서\n\n1. 1단계 진행 [메모 1번째 줄]\n\n---\n\n# [26.10.02] 주간회의\n\n일시: 2026-10-02 14:00 · 62분  \n참석: 김민수, 이영희\n\n**주요 안건:** 예산 및 채용 검토\n\n## 회의 개요\n\n예산을 검토했다.\n\n## 논의 사항 요약\n\n| 구분 | 논의 내용 | 조율 사항 |\n| --- | --- | --- |\n| **예산** | • 비용을 줄이자고 했다 \\| 참고 | • 예산 동결 |\n| **[추가 논의 필요] 채용** | • 두 명 충원 논의 | • 추가 논의 필요 |\n\n## 회의 내용\n\n### 1) 예산\n\n지난달 지출이 늘었다.\n\n- **현황**\n    - 분기별 점검\n        - 세부 항목\n\n**접근 방식 정리**: 분기 단위 관리\n\n### 2) [추가 논의 필요] 채용\n\n- 두 명 충원 논의\n\n## 향후 예정 작업\n\n| 할 일 | 담당 | 비고 |\n| --- | --- | --- |\n| 견적 \\| 받기 | 재무팀 · 김민수 | 기한 금요일 · 필수 |\n| 담당 없는 일 | 담당 미정 |  |\n\n**다음에 볼 날:** 다음 주 월요일\n\n---\n\n## 대화 내용\n\n[00:00:00] **김민수**: 안녕하십니까\n[00:00:03] **참석자 2**: =1+2\n[01:01:40] a --> b\n\n줄  바꿈\n\n---\n\n## 메모\n\n첫 메모\n\n둘째 메모\n\n---\n\n## 녹음 중 메모\n\n[00:00:01] (메모) 메모\n[00:01:10] (북마크)\n",
+  "srt": "1\n00:00:00,000 --> 00:00:02,500\n김민수: 안녕하십니까\n\n2\n00:00:03,000 --> 00:01:05,123\n참석자 2: =1+2\n\n3\n01:01:40,500 --> 01:01:42,000\na → b 줄 바꿈\n",
+  "vtt": "WEBVTT\n\ns0001\n00:00:00.000 --> 00:00:02.500\n<v 김민수>안녕하십니까\n\ns0002\n00:00:03.000 --> 00:01:05.123\n<v 참석자 2>=1+2\n\ns0003\n01:01:40.500 --> 01:01:42.000\na → b\n\n줄  바꿈\n",
+  "csv_hex": "efbbbfec8b9cec9e912ceb819d2cecb0b8ec849dec9e902ceb82b4ec9aa90d0a30303a30303a30302c30303a30303a30322ceab980ebafbcec88982cec9588eb8595ed9598ec8badeb8b88eab98c0d0a30303a30303a30332c30303a30313a30352cecb0b8ec849dec9e9020322c273d312b320d0a30313a30313a34302c30313a30313a34322c2c61202d2d3e206220eca48420ebb094eabf880d0aeba994ebaaa82031ebb288eca7b820eca4842c2c2cecb2ab20eba994ebaaa80d0aeba994ebaaa82033ebb288eca7b820eca4842c2c2ceb9198eca7b820eba994ebaaa80d0a",
+  "memo_txt": "예산 메모\n2026-10-03 09:00\n\n=수식 시작\n\n일반 메모\n",
+  "memo_csv_hex": "efbbbfeca4842ceb82b4ec9aa90d0a312c273dec8898ec8b9d20ec8b9cec9e910d0a332cec9dbcebb09820eba994ebaaa80d0a",
+  "memo_md": "---\nmeeting_id: 01K6X3MEMONOTE000000000000\ntitle: 예산 메모\ncreated_at: 2026-10-03T09:00:00+09:00\nkind: memo\n---\n\n# 예산 메모\n\n=수식 시작\n\n일반 메모\n",
+  "docx_paras": [
+   {
+    "style": "Title",
+    "text": "주간회의: 1차",
+    "runs": [
+     {
+      "text": "주간회의: 1차",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "일시 2026-10-02 14:00 · 길이 01:01:42",
+    "runs": [
+     {
+      "text": "일시 2026-10-02 14:00 · 길이 01:01:42",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "참석자 2명 (김민수, 참석자 2)",
+    "runs": [
+     {
+      "text": "참석자 2명 (김민수, 참석자 2)",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "요약 · 노트 완성",
+    "runs": [
+     {
+      "text": "요약 · 노트 완성",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "첫 메모",
+    "runs": [
+     {
+      "text": "첫 메모",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "메모 세부",
+    "runs": [
+     {
+      "text": "메모 세부",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "북마크 1:10",
+    "runs": [
+     {
+      "text": "북마크 1:10",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "대화에서 관련 내용을 찾지 못했습니다",
+    "runs": [
+     {
+      "text": "대화에서 관련 내용을 찾지 못했습니다",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "요약 · 핵심 요약",
+    "runs": [
+     {
+      "text": "요약 · 핵심 요약",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "짧은 개요",
+    "runs": [
+     {
+      "text": "짧은 개요",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "체크리스트",
+    "runs": [
+     {
+      "text": "체크리스트",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "☐ 확인하기 — 김민수, 내일",
+    "runs": [
+     {
+      "text": "☐ 확인하기 — 김민수, 내일",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "순서",
+    "runs": [
+     {
+      "text": "순서",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Number",
+    "text": "1단계 진행",
+    "runs": [
+     {
+      "text": "1단계 진행",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "요약 · 회의록",
+    "runs": [
+     {
+      "text": "요약 · 회의록",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "참석: 김민수, 이영희",
+    "runs": [
+     {
+      "text": "참석: 김민수, 이영희",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "주요 안건: 예산 및 채용 검토",
+    "runs": [
+     {
+      "text": "주요 안건: 예산 및 채용 검토",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "1) 예산",
+    "runs": [
+     {
+      "text": "1) 예산",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "현황",
+    "runs": [
+     {
+      "text": "현황",
+      "bold": true
+     }
+    ]
+   },
+   {
+    "style": "List Bullet 2",
+    "text": "분기별 점검",
+    "runs": [
+     {
+      "text": "분기별 점검",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet 3",
+    "text": "세부 항목",
+    "runs": [
+     {
+      "text": "세부 항목",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "접근 방식 정리: 분기 단위 관리",
+    "runs": [
+     {
+      "text": "접근 방식 정리: 분기 단위 관리",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "2) [추가 논의 필요] 채용",
+    "runs": [
+     {
+      "text": "2) [추가 논의 필요] 채용",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "두 명 충원 논의",
+    "runs": [
+     {
+      "text": "두 명 충원 논의",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "향후 예정 작업",
+    "runs": [
+     {
+      "text": "향후 예정 작업",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "☐ 견적 | 받기 — 재무팀 · 김민수 · 기한 금요일 · 필수",
+    "runs": [
+     {
+      "text": "☐ 견적 | 받기 — 재무팀 · 김민수 · 기한 금요일 · 필수",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "List Bullet",
+    "text": "☐ 담당 없는 일 — 담당 미정",
+    "runs": [
+     {
+      "text": "☐ 담당 없는 일 — 담당 미정",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "다음에 볼 날: 다음 주 월요일",
+    "runs": [
+     {
+      "text": "다음에 볼 날: 다음 주 월요일",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "대화 내용",
+    "runs": [
+     {
+      "text": "대화 내용",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "00:00:00  김민수  안녕하십니까",
+    "runs": [
+     {
+      "text": "00:00:00  ",
+      "bold": false
+     },
+     {
+      "text": "김민수",
+      "bold": true
+     },
+     {
+      "text": "  ",
+      "bold": false
+     },
+     {
+      "text": "안녕하십니까",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "00:00:03  참석자 2  =1+2",
+    "runs": [
+     {
+      "text": "00:00:03  ",
+      "bold": false
+     },
+     {
+      "text": "참석자 2",
+      "bold": true
+     },
+     {
+      "text": "  ",
+      "bold": false
+     },
+     {
+      "text": "=1+2",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "01:01:40  a --> b 줄 바꿈",
+    "runs": [
+     {
+      "text": "01:01:40  ",
+      "bold": false
+     },
+     {
+      "text": "a --> b 줄 바꿈",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "메모",
+    "runs": [
+     {
+      "text": "메모",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "첫 메모",
+    "runs": [
+     {
+      "text": "첫 메모",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "둘째 메모",
+    "runs": [
+     {
+      "text": "둘째 메모",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Heading 1",
+    "text": "녹음 중 메모",
+    "runs": [
+     {
+      "text": "녹음 중 메모",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "00:00:01  (메모) 메모",
+    "runs": [
+     {
+      "text": "00:00:01  ",
+      "bold": false
+     },
+     {
+      "text": "(메모) 메모",
+      "bold": false
+     }
+    ]
+   },
+   {
+    "style": "Normal",
+    "text": "00:01:10  (북마크)",
+    "runs": [
+     {
+      "text": "00:01:10  ",
+      "bold": false
+     },
+     {
+      "text": "(북마크)",
+      "bold": false
+     }
+    ]
+   }
+  ],
+  "docx_fonts": {
+   "Normal": "Apple SD Gothic Neo",
+   "Title": "Apple SD Gothic Neo",
+   "Heading 1": "Apple SD Gothic Neo"
+  },
+  "bundle_entries": {
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/audio.ogg": "OggS fake audio",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/event.json": "{\n \"title\": \"주간 캘린더 일정\",\n \"start\": \"2026-10-02T14:00:00+09:00\",\n \"end\": \"2026-10-02T15:00:00+09:00\",\n \"calendar\": \"업무\",\n \"attendees\": [\n  \"김민수\",\n  \"박지영\"\n ],\n \"id\": \"ev-01\"\n}",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/memos.json": "[\n {\n  \"t\": 1.0,\n  \"kind\": \"memo\",\n  \"text\": \"메모\"\n },\n {\n  \"t\": 70.0,\n  \"kind\": \"bookmark\",\n  \"text\": null\n }\n]",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summaries/brief.json": "{\n \"schema_version\": 2,\n \"meeting_id\": \"01K6X3TESTMEETING000000000\",\n \"template\": \"brief\",\n \"template_name\": \"핵심 요약\",\n \"provider\": \"upstage\",\n \"model\": \"solar-pro4\",\n \"generated_at\": \"2026-10-02T14:35:00+09:00\",\n \"title\": \"핵심 요약 제목\",\n \"overview\": \"짧은 개요\",\n \"sections\": [\n  {\n   \"heading\": \"체크리스트\",\n   \"style\": \"checklist\",\n   \"items\": [\n    {\n     \"text\": \"확인하기\",\n     \"segment_ids\": [\n      \"s0001\"\n     ],\n     \"owner\": \"김민수\",\n     \"due\": \"내일\"\n    }\n   ]\n  },\n  {\n   \"heading\": \"순서\",\n   \"style\": \"numbered\",\n   \"items\": [\n    {\n     \"text\": \"1단계 진행\",\n     \"segment_ids\": [\n      \"m0001\"\n     ],\n     \"owner\": null,\n     \"due\": null\n    }\n   ]\n  }\n ]\n}",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summaries/brief.md": "---\nmeeting_id: 01K6X3TESTMEETING000000000\ntemplate: brief\nprovider: upstage\nmodel: solar-pro4\ngenerated_at: 2026-10-02T14:35:00+09:00\n---\n\n# 핵심 요약 제목\n\n짧은 개요\n\n## 체크리스트\n\n- [ ] 확인하기 — 김민수, 내일 [00:00:00]\n\n## 순서\n\n1. 1단계 진행 [메모 1번째 줄]\n",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summaries/enhanced.json": "{\n \"schema_version\": 2,\n \"meeting_id\": \"01K6X3TESTMEETING000000000\",\n \"template\": \"enhanced\",\n \"template_name\": \"노트 완성\",\n \"kind\": \"enhanced\",\n \"provider\": \"upstage\",\n \"model\": \"solar-pro4\",\n \"generated_at\": \"2026-10-02T14:45:00+09:00\",\n \"title\": \"완성된 제목\",\n \"overview\": \"\",\n \"sections\": [\n  {\n   \"heading\": \"첫 메모\",\n   \"style\": \"bullets\",\n   \"part\": \"memo\",\n   \"source\": \"m0001\",\n   \"items\": [\n    {\n     \"text\": \"메모 세부\",\n     \"segment_ids\": [\n      \"s0001\"\n     ],\n     \"owner\": null,\n     \"due\": null\n    }\n   ]\n  },\n  {\n   \"heading\": \"북마크 1:10\",\n   \"style\": \"bullets\",\n   \"part\": \"memo\",\n   \"source\": \"r0001\",\n   \"at\": 70.0,\n   \"items\": []\n  }\n ]\n}",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summaries/enhanced.md": "---\nmeeting_id: 01K6X3TESTMEETING000000000\ntemplate: enhanced\nprovider: upstage\nmodel: solar-pro4\ngenerated_at: 2026-10-02T14:45:00+09:00\n---\n\n# 완성된 제목\n\n## 첫 메모\n\n- 메모 세부 [00:00:00]\n\n## 북마크 1:10\n\n- 대화에서 관련 내용을 찾지 못했습니다\n",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summaries/minutes.json": "{\n \"schema_version\": 2,\n \"meeting_id\": \"01K6X3TESTMEETING000000000\",\n \"template\": \"minutes\",\n \"template_name\": \"회의록\",\n \"kind\": \"minutes\",\n \"provider\": \"upstage\",\n \"model\": \"solar-pro4\",\n \"generated_at\": \"2026-10-02T14:40:00+09:00\",\n \"title\": \"주간회의\",\n \"overview\": \"예산 및 채용 검토\",\n \"attendees\": [\n  \"김민수\",\n  \"이영희\"\n ],\n \"edited_at\": null,\n \"minutes\": {\n  \"agenda\": \"예산 및 채용 검토\",\n  \"summary\": [\n   {\n    \"text\": \"예산을 검토했다.\",\n    \"segment_ids\": [\n     \"s0001\"\n    ]\n   }\n  ],\n  \"topics\": [\n   {\n    \"title\": \"예산\",\n    \"open\": false,\n    \"background\": [\n     {\n      \"text\": \"지난달 지출이 늘었다.\",\n      \"segment_ids\": [\n       \"s0001\"\n      ]\n     }\n    ],\n    \"discussed\": [\n     {\n      \"text\": \"비용을 줄이자고 했다 | 참고\",\n      \"segment_ids\": [\n       \"s0002\"\n      ]\n     }\n    ],\n    \"agreed\": [\n     {\n      \"text\": \"예산 동결\",\n      \"segment_ids\": [\n       \"s0002\"\n      ]\n     }\n    ],\n    \"points\": [\n     {\n      \"label\": \"현황\",\n      \"details\": [\n       {\n        \"text\": \"분기별 점검\",\n        \"segment_ids\": [\n         \"s0002\"\n        ],\n        \"children\": [\n         {\n          \"text\": \"세부 항목\",\n          \"segment_ids\": [\n           \"s0002\"\n          ]\n         }\n        ]\n       }\n      ]\n     }\n    ],\n    \"approach\": [\n     {\n      \"text\": \"분기 단위 관리\",\n      \"segment_ids\": [\n       \"s0002\"\n      ]\n     }\n    ]\n   },\n   {\n    \"title\": \"채용\",\n    \"open\": true,\n    \"background\": [],\n    \"discussed\": [\n     {\n      \"text\": \"두 명 충원 논의\",\n      \"segment_ids\": [\n       \"s0003\"\n      ]\n     }\n    ],\n    \"agreed\": [],\n    \"points\": [],\n    \"approach\": []\n   }\n  ],\n  \"actions\": [\n   {\n    \"text\": \"견적 | 받기\",\n    \"segment_ids\": [\n     \"s0001\"\n    ],\n    \"team\": \"재무팀\",\n    \"owner\": \"김민수\",\n    \"due\": \"금요일\",\n    \"note\": \"필수\"\n   },\n   {\n    \"text\": \"담당 없는 일\",\n    \"segment_ids\": [\n     \"s0002\"\n    ],\n    \"team\": null,\n    \"owner\": null,\n    \"due\": null,\n    \"note\": null\n   }\n  ],\n  \"next_meeting\": [\n   {\n    \"text\": \"다음 주 월요일\",\n    \"segment_ids\": [\n     \"s0003\"\n    ]\n   }\n  ]\n },\n \"sections\": [\n  {\n   \"heading\": \"예산\",\n   \"style\": \"bullets\",\n   \"items\": [\n    {\n     \"text\": \"예산 동결\",\n     \"segment_ids\": [\n      \"s0002\"\n     ],\n     \"owner\": null,\n     \"due\": null\n    },\n    {\n     \"text\": \"비용을 줄이자고 했다 | 참고\",\n     \"segment_ids\": [\n      \"s0002\"\n     ],\n     \"owner\": null,\n     \"due\": null\n    }\n   ]\n  },\n  {\n   \"heading\": \"[추가 논의 필요] 채용\",\n   \"style\": \"bullets\",\n   \"items\": [\n    {\n     \"text\": \"두 명 충원 논의\",\n     \"segment_ids\": [\n      \"s0003\"\n     ],\n     \"owner\": null,\n     \"due\": null\n    }\n   ]\n  },\n  {\n   \"heading\": \"할 일\",\n   \"style\": \"checklist\",\n   \"items\": [\n    {\n     \"text\": \"견적 | 받기\",\n     \"segment_ids\": [\n      \"s0001\"\n     ],\n     \"owner\": \"김민수\",\n     \"due\": \"금요일\"\n    },\n    {\n     \"text\": \"담당 없는 일\",\n     \"segment_ids\": [\n      \"s0002\"\n     ],\n     \"owner\": null,\n     \"due\": null\n    }\n   ]\n  }\n ]\n}",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summaries/minutes.md": "---\nmeeting_id: 01K6X3TESTMEETING000000000\ntemplate: minutes\nprovider: upstage\nmodel: solar-pro4\ngenerated_at: 2026-10-02T14:40:00+09:00\n---\n# [26.10.02] 주간회의\n\n일시: 2026-10-02 14:00 · 62분  \n참석: 김민수, 이영희\n\n**주요 안건:** 예산 및 채용 검토\n\n## 회의 개요\n\n예산을 검토했다.\n\n## 논의 사항 요약\n\n| 구분 | 논의 내용 | 조율 사항 |\n| --- | --- | --- |\n| **예산** | • 비용을 줄이자고 했다 \\| 참고 | • 예산 동결 |\n| **[추가 논의 필요] 채용** | • 두 명 충원 논의 | • 추가 논의 필요 |\n\n## 회의 내용\n\n### 1) 예산\n\n지난달 지출이 늘었다.\n\n- **현황**\n    - 분기별 점검\n        - 세부 항목\n\n**접근 방식 정리**: 분기 단위 관리\n\n### 2) [추가 논의 필요] 채용\n\n- 두 명 충원 논의\n\n## 향후 예정 작업\n\n| 할 일 | 담당 | 비고 |\n| --- | --- | --- |\n| 견적 \\| 받기 | 재무팀 · 김민수 | 기한 금요일 · 필수 |\n| 담당 없는 일 | 담당 미정 |  |\n\n**다음에 볼 날:** 다음 주 월요일\n",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summary.json": "{\n \"schema_version\": 1,\n \"meeting_id\": \"01K6X3TESTMEETING000000000\",\n \"provider\": \"upstage\",\n \"model\": \"solar-pro4\",\n \"generated_at\": \"2026-10-02T14:30:00+09:00\",\n \"title\": \"주간회의 요약\",\n \"summary\": \"예산과 일정을 검토했다.\",\n \"topics\": [\n  {\n   \"title\": \"예산 검토\",\n   \"segment_ids\": [\n    \"s0002\",\n    \"m0001\"\n   ]\n  }\n ],\n \"decisions\": [\n  {\n   \"text\": \"예산 동결\",\n   \"segment_ids\": [\n    \"s0002\"\n   ]\n  }\n ],\n \"action_items\": [\n  {\n   \"task\": \"견적 받기\",\n   \"owner\": \"김민수\",\n   \"due\": \"금요일\",\n   \"segment_ids\": [\n    \"s0001\",\n    \"m0002\"\n   ]\n  }\n ]\n}",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/summary.md": "---\nmeeting_id: 01K6X3TESTMEETING000000000\nprovider: upstage\nmodel: solar-pro4\ngenerated_at: 2026-10-02T14:30:00+09:00\n---\n\n# 주간회의 요약\n\n예산과 일정을 검토했다.\n\n## 주제\n\n### 예산 검토 [00:00:03–00:01:05, 메모 1번째 줄]\n\n## 결정 사항\n\n- 예산 동결 [00:00:03]\n\n## 할 일\n\n- [ ] 견적 받기 — 김민수, 금요일 [00:00:00, 메모 3번째 줄]\n",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/transcript.json": "{\n \"schema_version\": 2,\n \"meeting_id\": \"01K6X3TESTMEETING000000000\",\n \"title\": \"주간회의: 1차\",\n \"created_at\": \"2026-10-02T14:00:00+09:00\",\n \"audio\": {\n  \"file\": \"audio.ogg\",\n  \"duration_sec\": 3702.0,\n  \"source\": \"주간회의.m4a\",\n  \"sha256\": \"deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef\"\n },\n \"asr\": {\n  \"model\": \"mlx-community/Qwen3-ASR-1.7B-8bit\",\n  \"track\": \"standard\",\n  \"runtime\": \"mlx-audio\",\n  \"language\": \"auto\",\n  \"hotwords\": []\n },\n \"speakers\": {\n  \"S1\": {\n   \"name\": \"김민수\"\n  },\n  \"S2\": {\n   \"name\": null\n  }\n },\n \"diarization\": null,\n \"segments\": [\n  {\n   \"id\": \"s0001\",\n   \"start\": 0.0,\n   \"end\": 2.5,\n   \"text\": \"안녕하세요\",\n   \"lang\": \"ko\",\n   \"speaker\": \"S1\",\n   \"corrected_text\": \"안녕하십니까\",\n   \"words\": null\n  },\n  {\n   \"id\": \"s0002\",\n   \"start\": 3.0,\n   \"end\": 65.123,\n   \"text\": \"예산, 보겠습니다\",\n   \"lang\": \"ko\",\n   \"speaker\": \"S2\",\n   \"corrected_text\": \"=1+2\",\n   \"words\": null\n  },\n  {\n   \"id\": \"s0003\",\n   \"start\": 3700.5,\n   \"end\": 3702.0,\n   \"text\": \"a --> b\\n\\n줄  바꿈\",\n   \"lang\": \"ko\",\n   \"speaker\": null,\n   \"corrected_text\": null,\n   \"words\": null\n  }\n ],\n \"memo\": {\n  \"body\": \"첫 메모\\n\\n둘째 메모\",\n  \"lines\": [\n   {\n    \"id\": \"m0001\",\n    \"line\": 1,\n    \"text\": \"첫 메모\"\n   },\n   {\n    \"id\": \"m0002\",\n    \"line\": 3,\n    \"text\": \"둘째 메모\"\n   }\n  ],\n  \"seq\": 2\n },\n \"folder\": \"01FSUB\",\n \"tags\": [\n  \"Q4\",\n  \"예산\"\n ],\n \"favorite\": true\n}",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/transcript.md": "---\nmeeting_id: 01K6X3TESTMEETING000000000\ntitle: \"주간회의: 1차\"\ncreated_at: 2026-10-02T14:00:00+09:00\nduration: 01:01:42\nasr_model: mlx-community/Qwen3-ASR-1.7B-8bit\ntags: [Q4, 예산]\nfavorite: true\nfolder: \"Atlas: 1차\"\n---\n\n# 주간회의: 1차\n\n[00:00:00] **김민수**: 안녕하십니까\n[00:00:03] **참석자 2**: =1+2\n[01:01:40] a --> b\n\n줄  바꿈\n\n## 메모\n\n첫 메모\n\n둘째 메모\n",
+   "2026-10-02_주간회의_01K6X3TESTMEETING000000000/transcript.vtt": "WEBVTT\n\ns0001\n00:00:00.000 --> 00:00:02.500\n<v 김민수>안녕하십니까\n\ns0002\n00:00:03.000 --> 00:01:05.123\n<v 참석자 2>=1+2\n\ns0003\n01:01:40.500 --> 01:01:42.000\na → b\n\n줄  바꿈\n"
+  }
+ },
+ "obsidian": {
+  "safe_names": [
+   {
+    "in": "Atlas: 1차/2차?",
+    "limit": 40,
+    "expected": "Atlas 1차 2차"
+   },
+   {
+    "in": "..숨김  이름\t테스트",
+    "limit": 80,
+    "expected": "숨김 이름 테스트"
+   },
+   {
+    "in": "   ",
+    "limit": 80,
+    "expected": "제목 없음"
+   },
+   {
+    "in": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+    "limit": 20,
+    "expected": "가가가가가가가가가가가가가가가가가가가가"
+   }
+  ],
+  "render_rec": "---\ntractus_id: 01K6X3TESTMEETING000000000\ntitle: \"주간회의: 1차\"\ncreated: 2026-10-02T14:00:00+09:00\nduration: 01:01:42\nparticipants: [김민수]\nattendees: [김민수, 박지영]\ntags: [Q4, 예산]\nfavorite: true\nfolder: \"Atlas: 1차\"\n---\n\n# 주간회의: 1차\n\n![[01K6X3TESTMEETING000000000.ogg]]\n\n## 완성된 노트\n\n### 첫 메모\n\n- 메모 세부 [00:00:00]\n\n### 북마크 1:10\n\n- 대화에서 관련 내용을 찾지 못했습니다\n\n## 요약 · 회의록\n\n예산과 일정을 검토했다.\n\n### 주제\n\n#### 예산 검토 [00:00:03–00:01:05, 메모 1번째 줄]\n\n### 결정 사항\n\n- 예산 동결 [00:00:03]\n\n### 할 일\n\n- [ ] 견적 받기 — 김민수, 금요일 [00:00:00, 메모 3번째 줄]\n\n> [!note]- 대화 내용\n> [00:00:00] **김민수**: 안녕하십니까\n> [00:00:03] **참석자 2**: =1+2\n> [01:01:40] a --> b 줄 바꿈\n",
+  "render_memo": "---\ntractus_id: 01K6X3MEMONOTE000000000000\ntitle: 예산 메모\ncreated: 2026-10-03T09:00:00+09:00\n---\n\n# 예산 메모\n\n=수식 시작\n\n일반 메모\n",
+  "steps": [
+   {
+    "status": "created",
+    "rel": "프로젝트/Atlas 1차/2026-10-02 주간회의 1차.md",
+    "audio_rel": "attachments/01K6X3TESTMEETING000000000.ogg"
+   },
+   {
+    "status": "unchanged",
+    "rel": "프로젝트/Atlas 1차/2026-10-02 주간회의 1차.md",
+    "audio_rel": "attachments/01K6X3TESTMEETING000000000.ogg"
+   },
+   {
+    "status": "edited",
+    "rel": "프로젝트/Atlas 1차/2026-10-02 주간회의 1차.md",
+    "audio_rel": null
+   },
+   {
+    "status": "updated",
+    "rel": "프로젝트/Atlas 1차/2026-10-02 주간회의 1차.md",
+    "audio_rel": "attachments/01K6X3TESTMEETING000000000.ogg"
+   },
+   {
+    "status": "updated",
+    "rel": "프로젝트/Atlas 1차/2026-10-02 새 제목 Atlas.md",
+    "audio_rel": "attachments/01K6X3TESTMEETING000000000.ogg"
+   }
+  ],
+  "manifest": {
+   "notes": {
+    "01K6X3TESTMEETING000000000": {
+     "path": "프로젝트/Atlas 1차/2026-10-02 새 제목 Atlas.md",
+     "sha256": "8f99215779387887fc008c4f8ff7b4afdcb78b8f27d339c0fee8fd4efb6d1aef"
+    }
+   }
+  }
+ },
+ "organize": {
+  "folds": [
+   {
+    "in": "Hello",
+    "expected": "hello"
+   },
+   {
+    "in": "Straße",
+    "expected": "strasse"
+   },
+   {
+    "in": "İstanbul",
+    "expected": "i̇stanbul"
+   },
+   {
+    "in": "프로젝트Å",
+    "expected": "프로젝트å"
+   }
+  ],
+  "clean_tags_one": [
+   {
+    "in": " #회의  록​ ",
+    "expected": "회의 록"
+   },
+   {
+    "in": "　#Q4︎ ",
+    "expected": "Q4︎"
+   }
+  ],
+  "clean_tags_list": [
+   "Beta",
+   "alpha"
+  ],
+  "clean_folder_name": "내 폴더",
+  "apply_meta_patched": {
+   "meeting_id": "01X",
+   "title": "t",
+   "tags": [
+    "New"
+   ],
+   "folder": "01FSUB"
+  },
+  "apply_meta_out": {
+   "favorite": false,
+   "tags": [
+    "New"
+   ],
+   "folder": "01FSUB"
+  },
+  "folders_parsed": [
+   {
+    "id": "01FTOP",
+    "name": "프로젝트",
+    "parent": null,
+    "order": 1,
+    "created_at": "2026-10-01T09:00:00+09:00"
+   },
+   {
+    "id": "01FSUB",
+    "name": "Atlas: 1차",
+    "parent": "01FTOP",
+    "order": 1,
+    "created_at": "2026-10-01T09:01:00+09:00"
+   }
+  ],
+  "folder_parts": [
+   "프로젝트",
+   "Atlas: 1차"
+  ],
+  "list_notes_desc": [
+   {
+    "meeting_id": "01K6X3MEMONOTE000000000000",
+    "title": "예산 메모",
+    "kind": "memo",
+    "state": null,
+    "created_at": "2026-10-03T09:00:00+09:00",
+    "updated_at": "2026-10-03T09:00:00+09:00",
+    "duration_sec": 0.0,
+    "favorite": false,
+    "tags": [],
+    "folder": null
+   },
+   {
+    "meeting_id": "01K6X3TESTMEETING000000000",
+    "title": "주간회의: 1차",
+    "kind": "recording",
+    "state": null,
+    "created_at": "2026-10-02T14:00:00+09:00",
+    "updated_at": "2026-10-02T14:00:00+09:00",
+    "duration_sec": 3702.0,
+    "favorite": true,
+    "tags": [
+     "Q4",
+     "예산"
+    ],
+    "folder": "01FSUB"
+   }
+  ],
+  "list_notes_fav_folder": [
+   {
+    "meeting_id": "01K6X3TESTMEETING000000000",
+    "title": "주간회의: 1차",
+    "kind": "recording",
+    "state": null,
+    "created_at": "2026-10-02T14:00:00+09:00",
+    "updated_at": "2026-10-02T14:00:00+09:00",
+    "duration_sec": 3702.0,
+    "favorite": true,
+    "tags": [
+     "Q4",
+     "예산"
+    ],
+    "folder": "01FSUB"
+   }
+  ]
+ },
+ "attach": {
+  "old": {
+   "schema_version": 2,
+   "kind": "memo",
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "title": "예산 메모",
+   "created_at": "2026-10-03T09:00:00+09:00",
+   "audio": {
+    "file": null,
+    "duration_sec": 0,
+    "source": "memo",
+    "sha256": null
+   },
+   "body": "예산 동결\n\n견적 김철수",
+   "seg_seq": 2,
+   "speakers": {},
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "예산 동결",
+     "line": 1
+    },
+    {
+     "id": "s0002",
+     "start": 0.0,
+     "end": 0.0,
+     "text": "견적 김철수",
+     "line": 3
+    }
+   ],
+   "tags": [
+    "중요"
+   ],
+   "favorite": true
+  },
+  "built": {
+   "schema_version": 2,
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "title": "예산 메모",
+   "created_at": "2026-10-03T09:00:00+09:00",
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 8.0,
+    "source": "x.wav",
+    "sha256": "abc"
+   },
+   "asr": {
+    "model": "m",
+    "track": "lite",
+    "engine": "qwen3",
+    "runtime": "mlx-audio",
+    "language": "ko",
+    "hotwords": []
+   },
+   "speakers": {
+    "S1": {
+     "name": null
+    }
+   },
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 2.0,
+     "text": "대화",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    }
+   ]
+  },
+  "idmap": {
+   "s0001": "m0001",
+   "s0002": "m0002"
+  },
+  "converted": {
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "title": "예산 메모",
+   "created_at": "2026-10-03T09:00:00+09:00",
+   "tags": [
+    "중요"
+   ],
+   "favorite": true,
+   "schema_version": 2,
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 8.0,
+    "source": "x.wav",
+    "sha256": "abc"
+   },
+   "asr": {
+    "model": "m",
+    "track": "lite",
+    "engine": "qwen3",
+    "runtime": "mlx-audio",
+    "language": "ko",
+    "hotwords": []
+   },
+   "speakers": {
+    "S1": {
+     "name": null
+    }
+   },
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 2.0,
+     "text": "대화",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    }
+   ],
+   "updated_at": "2026-10-03T10:00:00+09:00",
+   "memo": {
+    "body": "예산 동결\n\n견적 김철수",
+    "lines": [
+     {
+      "id": "m0001",
+      "line": 1,
+      "text": "예산 동결"
+     },
+     {
+      "id": "m0002",
+      "line": 3,
+      "text": "견적 김철수"
+     }
+    ],
+    "seq": 2
+   }
+  },
+  "remapped_summary_json": {
+   "schema_version": 1,
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "provider": "upstage",
+   "model": "solar-pro4",
+   "generated_at": "2026-10-02T14:30:00+09:00",
+   "title": "주간회의 요약",
+   "summary": "예산과 일정을 검토했다.",
+   "topics": [
+    {
+     "title": "t",
+     "segment_ids": [
+      "m0001"
+     ]
+    }
+   ],
+   "decisions": [
+    {
+     "text": "d",
+     "segment_ids": [
+      "m0001"
+     ]
+    }
+   ],
+   "action_items": [
+    {
+     "task": "a",
+     "owner": null,
+     "due": null,
+     "segment_ids": [
+      "m0002"
+     ]
+    }
+   ]
+  },
+  "remapped_summary_md": "---\nmeeting_id: 01K6X3MEMONOTE000000000000\nprovider: upstage\nmodel: solar-pro4\ngenerated_at: 2026-10-02T14:30:00+09:00\n---\n\n# 주간회의 요약\n\n예산과 일정을 검토했다.\n\n## 주제\n\n### t [메모 1번째 줄]\n\n## 결정 사항\n\n- d [메모 1번째 줄]\n\n## 할 일\n\n- [ ] a [메모 3번째 줄]\n",
+  "remapped_brief_json": {
+   "schema_version": 2,
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "template": "brief",
+   "template_name": "핵심 요약",
+   "provider": "upstage",
+   "model": "solar-pro4",
+   "generated_at": "2026-10-02T14:35:00+09:00",
+   "title": "핵심 요약 제목",
+   "overview": "짧은 개요",
+   "sections": [
+    {
+     "heading": "h",
+     "style": "bullets",
+     "items": [
+      {
+       "text": "i",
+       "segment_ids": [
+        "m0001"
+       ],
+       "owner": null,
+       "due": null
+      }
+     ]
+    }
+   ]
+  },
+  "remapped_brief_md": "---\nmeeting_id: 01K6X3MEMONOTE000000000000\ntemplate: brief\nprovider: upstage\nmodel: solar-pro4\ngenerated_at: 2026-10-02T14:35:00+09:00\n---\n\n# 핵심 요약 제목\n\n짧은 개요\n\n## h\n\n- i [메모 1번째 줄]\n",
+  "remapped_chat_json": {
+   "schema_version": 1,
+   "meeting_id": "01K6X3MEMONOTE000000000000",
+   "turns": [
+    {
+     "question": "q1",
+     "answer": "답 [m0002] 그리고 다른 노트 [01OTHERMEETING000000000000#s0001] 및 자기 [01K6X3MEMONOTE000000000000#m0001]",
+     "citations": [
+      {
+       "meeting_id": "01K6X3MEMONOTE000000000000",
+       "segment_id": "m0002",
+       "start": 0.0,
+       "line": 3,
+       "source": "memo"
+      },
+      {
+       "meeting_id": "01OTHERMEETING000000000000",
+       "segment_id": "s0001",
+       "start": 1.0,
+       "line": 1
+      }
+     ],
+     "no_evidence": false
+    },
+    {
+     "question": "q2",
+     "answer": "없어진 근거",
+     "citations": [],
+     "no_evidence": true
+    }
+   ]
+  }
+ },
+ "sample_note": {
+  "ko_built": {
+   "schema_version": 2,
+   "meeting_id": "01SAMPLEKO0000000000000000",
+   "title": "예시: 주간 개발 회의",
+   "created_at": "2026-12-04T10:00:00+09:00",
+   "sample": true,
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 300.0,
+    "source": "sample",
+    "sha256": "sample"
+   },
+   "asr": {
+    "model": "sample",
+    "track": "standard",
+    "runtime": "none",
+    "language": "auto",
+    "hotwords": []
+   },
+   "speakers": {
+    "S1": {
+     "name": "이지은"
+    },
+    "S2": {
+     "name": "정하늘"
+    },
+    "S3": {
+     "name": "김민수"
+    }
+   },
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 24.5,
+     "text": "네 그럼 주간 개발 회의 시작하겠습니다. 오늘 안건은 세 가지예요. 결제 API latency 문제, 다음 릴리스 일정, 그리고 온보딩 문서입니다.",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0002",
+     "start": 25.0,
+     "end": 52.0,
+     "text": "결제 API 쪽은 지난주부터 p95 latency가 800 밀리초까지 올라갔어요. 원인은 DB connection pool이 꽉 차는 것 같습니다.",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0003",
+     "start": 53.0,
+     "end": 80.0,
+     "text": "pool size를 20에서 50으로 늘리고 slow query 로그를 먼저 보는 게 좋겠어요. 그건 김민수 님이 이번 주 수요일까지 확인해 주실 수 있나요?",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0004",
+     "start": 81.0,
+     "end": 95.0,
+     "text": "네 제가 수요일까지 slow query 분석해서 공유드리겠습니다.",
+     "lang": "ko",
+     "speaker": "S3",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0005",
+     "start": 96.0,
+     "end": 130.0,
+     "text": "다음은 릴리스 일정인데요. 원래 10월 15일이었는데 결제 이슈 때문에 일주일 미루는 게 어떨까요? QA 기간도 부족했고요.",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0006",
+     "start": 131.0,
+     "end": 160.0,
+     "text": "동의합니다. 그럼 릴리스는 10월 22일로 확정하죠. 마케팅 팀에는 제가 오늘 중으로 알리겠습니다.",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0007",
+     "start": 161.0,
+     "end": 200.0,
+     "text": "QA는 박지영 님이 regression test 범위를 다시 잡아 주시면 좋겠어요. 다음 주 월요일까지요.",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0008",
+     "start": 201.0,
+     "end": 240.0,
+     "text": "마지막으로 온보딩 문서는 지금 Notion이랑 Confluence에 흩어져 있어서 신규 입사자가 헷갈려 해요. 한 곳으로 모으면 좋겠습니다.",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0009",
+     "start": 241.0,
+     "end": 280.0,
+     "text": "어디로 모을지는 아직 의견이 갈리니까 다음 회의에서 다시 논의하죠. 각자 장단점만 정리해 오면 될 것 같아요.",
+     "lang": "ko",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0010",
+     "start": 281.0,
+     "end": 300.0,
+     "text": "네 좋습니다. 오늘 회의는 여기까지 하겠습니다. 수고하셨습니다.",
+     "lang": "ko",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    }
+   ],
+   "memo": {
+    "body": "결제 API 느림 - 원인?\n\n릴리스 날짜\n\n온보딩 문서 어디로",
+    "lines": [
+     {
+      "id": "m0001",
+      "line": 1,
+      "text": "결제 API 느림 - 원인?"
+     },
+     {
+      "id": "m0002",
+      "line": 3,
+      "text": "릴리스 날짜"
+     },
+     {
+      "id": "m0003",
+      "line": 5,
+      "text": "온보딩 문서 어디로"
+     }
+    ],
+    "seq": 3
+   }
+  },
+  "en_built": {
+   "schema_version": 2,
+   "meeting_id": "01SAMPLEEN0000000000000000",
+   "title": "Sample: Weekly dev sync",
+   "created_at": "2026-12-04T10:00:00+09:00",
+   "sample": true,
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 300.0,
+    "source": "sample",
+    "sha256": "sample"
+   },
+   "asr": {
+    "model": "sample",
+    "track": "standard",
+    "runtime": "none",
+    "language": "auto",
+    "hotwords": []
+   },
+   "speakers": {
+    "S1": {
+     "name": "Maya Chen"
+    },
+    "S2": {
+     "name": "Jordan Park"
+    },
+    "S3": {
+     "name": "Sam Rivera"
+    }
+   },
+   "diarization": null,
+   "segments": [
+    {
+     "id": "s0001",
+     "start": 0.0,
+     "end": 24.5,
+     "text": "Okay, let's start the weekly dev sync. Three things today: the payment API latency issue, the next release date, and the onboarding docs.",
+     "lang": "en",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0002",
+     "start": 25.0,
+     "end": 52.0,
+     "text": "Since last week the payment API's p95 latency has climbed to 800 milliseconds. It looks like the DB connection pool is maxing out.",
+     "lang": "en",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0003",
+     "start": 53.0,
+     "end": 80.0,
+     "text": "I'd raise the pool size from 20 to 50 and look at the slow query log first. Sam, could you check that by Wednesday?",
+     "lang": "en",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0004",
+     "start": 81.0,
+     "end": 95.0,
+     "text": "Sure, I'll analyze the slow queries and share the results by Wednesday.",
+     "lang": "en",
+     "speaker": "S3",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0005",
+     "start": 96.0,
+     "end": 130.0,
+     "text": "Next, the release. It was planned for October 15, but with the payment issue, how about pushing it a week? QA didn't have enough time either.",
+     "lang": "en",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0006",
+     "start": 131.0,
+     "end": 160.0,
+     "text": "Agreed. Let's lock the release for October 22. I'll let the marketing team know today.",
+     "lang": "en",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0007",
+     "start": 161.0,
+     "end": 200.0,
+     "text": "For QA, it'd be great if Alex could re-scope the regression tests. By next Monday.",
+     "lang": "en",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0008",
+     "start": 201.0,
+     "end": 240.0,
+     "text": "Last, the onboarding docs are split between Notion and Confluence, and new hires get confused. We should keep them in one place.",
+     "lang": "en",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0009",
+     "start": 241.0,
+     "end": 280.0,
+     "text": "We still disagree on where, so let's pick it up next meeting. Everyone bring the pros and cons.",
+     "lang": "en",
+     "speaker": "S2",
+     "corrected_text": null,
+     "words": null
+    },
+    {
+     "id": "s0010",
+     "start": 281.0,
+     "end": 300.0,
+     "text": "Sounds good. That's it for today. Thanks, everyone.",
+     "lang": "en",
+     "speaker": "S1",
+     "corrected_text": null,
+     "words": null
+    }
+   ],
+   "memo": {
+    "body": "Payment API slow - why?\n\nRelease date\n\nWhere do onboarding docs live",
+    "lines": [
+     {
+      "id": "m0001",
+      "line": 1,
+      "text": "Payment API slow - why?"
+     },
+     {
+      "id": "m0002",
+      "line": 3,
+      "text": "Release date"
+     },
+     {
+      "id": "m0003",
+      "line": 5,
+      "text": "Where do onboarding docs live"
+     }
+    ],
+    "seq": 3
+   }
+  },
+  "enhance_prompt_hash_ko": "993c62d1149a",
+  "enhance_prompt_hash_en": "3154470c4977",
+  "ko_enhance_sections": [
+   {
+    "heading": "결제 API 느림 - 원인?",
+    "style": "bullets",
+    "items": [
+     {
+      "text": "지난주부터 p95 latency가 800ms까지 올랐다",
+      "segment_ids": [
+       "s0002"
+      ],
+      "owner": null,
+      "due": null
+     },
+     {
+      "text": "원인은 DB connection pool이 꽉 차는 것으로 보인다",
+      "segment_ids": [
+       "s0002"
+      ],
+      "owner": null,
+      "due": null
+     }
+    ],
+    "part": "memo",
+    "source": "m0001"
+   },
+   {
+    "heading": "릴리스 날짜",
+    "style": "bullets",
+    "items": [
+     {
+      "text": "원래 10월 15일에서 일주일 미뤄 10월 22일로 확정했다",
+      "segment_ids": [
+       "s0005",
+       "s0006"
+      ],
+      "owner": null,
+      "due": null
+     },
+     {
+      "text": "결제 이슈와 부족한 QA 기간이 이유다",
+      "segment_ids": [
+       "s0005"
+      ],
+      "owner": null,
+      "due": null
+     }
+    ],
+    "part": "memo",
+    "source": "m0002"
+   },
+   {
+    "heading": "온보딩 문서 어디로",
+    "style": "bullets",
+    "items": [
+     {
+      "text": "지금은 Notion과 Confluence에 흩어져 신규 입사자가 헷갈려 한다",
+      "segment_ids": [
+       "s0008"
+      ],
+      "owner": null,
+      "due": null
+     },
+     {
+      "text": "어디로 모을지는 다음 회의에서 다시 논의한다",
+      "segment_ids": [
+       "s0009"
+      ],
+      "owner": null,
+      "due": null
+     }
+    ],
+    "part": "memo",
+    "source": "m0003"
+   },
+   {
+    "heading": "pool 50",
+    "style": "bullets",
+    "items": [
+     {
+      "text": "pool size를 20에서 50으로 늘리고 slow query 로그를 먼저 본다",
+      "segment_ids": [
+       "s0003"
+      ],
+      "owner": null,
+      "due": null
+     }
+    ],
+    "part": "memo",
+    "source": "r0001",
+    "at": 70.0
+   },
+   {
+    "heading": "북마크 2:20",
+    "style": "bullets",
+    "items": [
+     {
+      "text": "릴리스 일정 변경을 마케팅 팀에 오늘 알리기로 했다",
+      "segment_ids": [
+       "s0006"
+      ],
+      "owner": null,
+      "due": null
+     }
+    ],
+    "part": "memo",
+    "source": "r0002",
+    "at": 140.0
+   },
+   {
+    "heading": "할 일",
+    "style": "checklist",
+    "items": [
+     {
+      "text": "slow query 분석 공유",
+      "segment_ids": [
+       "s0003",
+       "s0004"
+      ],
+      "owner": "김민수",
+      "due": "수요일"
+     },
+     {
+      "text": "regression test 범위 다시 잡기",
+      "segment_ids": [
+       "s0007"
+      ],
+      "owner": "박지영",
+      "due": "다음 주 월요일"
+     }
+    ],
+    "part": "todos",
+    "source": null
+   }
+  ]
+ },
+ "deferred": {
+  "recorded_transcript": {
+   "schema_version": 2,
+   "state": "recorded",
+   "meeting_id": "01REC0",
+   "title": "녹음 14:00",
+   "created_at": "2026-10-02T14:00:00+09:00",
+   "audio": {
+    "file": "audio.ogg",
+    "duration_sec": 8.0,
+    "source": "01RECDIR",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "speakers": {},
+   "diarization": null,
+   "segments": []
+  }
+ }
+}
