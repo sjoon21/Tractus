@@ -178,6 +178,14 @@ pub fn embed_words() -> tractus_llm::embed::EmbedWords {
     }
 }
 
+pub fn model_words() -> tractus_core::models_registry::ModelWords {
+    if lang() == "en" {
+        tractus_core::models_registry::ModelWords::english()
+    } else {
+        tractus_core::models_registry::ModelWords::korean()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

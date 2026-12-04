@@ -125,45 +125,12 @@ impl Settings {
     /// `paths.py::models_dir`와 동일한 모델 폴더 해석:
     /// `settings.models_dir` -> `$TRACTUS_MODELS_DIR` -> 기존 모델이 있는 `$TRACTUS_HOME/models` -> OS 기본 앱 모델 폴더.
     pub(crate) fn models_dir_resolved(&self) -> PathBuf {
-        if !self.models_dir.is_empty() {
-            return expand(&self.models_dir);
-        }
-        if let Ok(env_dir) = std::env::var("TRACTUS_MODELS_DIR") {
-            if !env_dir.is_empty() {
-                return expand(&env_dir);
-            }
-        }
-        const KNOWN_DIRS: &[&str] = &[
-            "silero-vad-v6",
-            "silero-vad-v6-onnx",
-            "qwen3-asr-1.7b-8bit",
-            "qwen3-asr-1.7b-onnx-int8",
-            "qwen3-asr-0.6b-8bit",
-            "buzzasr-korean-mlx-8bit",
-            "qwen3-asr-1.7b-ko-8bit",
-            "nemotron-3-diarization",
-            "qwen3-forcedaligner-0.6b-8bit",
-            "qwen3-embedding-0.6b-8bit",
-            "3dspeaker-campplus-zh-en",
-            "fluidaudio-diarizer",
-        ];
-        let legacy = self.home().join("models");
-        if KNOWN_DIRS.iter().any(|d| legacy.join(d).is_dir()) {
-            return legacy;
-        }
-        #[cfg(windows)]
-        {
-            let local = std::env::var("LOCALAPPDATA")
-                .ok()
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| expand("~/AppData/Local"));
-            return local.join("dev.tractus.app").join("models");
-        }
-        #[cfg(not(windows))]
-        {
-            expand("~/Library/Application Support/dev.tractus.app/models")
-        }
+        tractus_core::models_registry::resolve_models_dir(
+            (!self.models_dir.is_empty()).then_some(self.models_dir.as_str()),
+            std::env::var("TRACTUS_MODELS_DIR").ok().as_deref(),
+            &self.home(),
+            tractus_core::models_registry::Platform::current(),
+        )
     }
 
     pub(crate) fn has_local_embedding_model(&self) -> bool {
