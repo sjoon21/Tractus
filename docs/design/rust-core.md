@@ -69,7 +69,8 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **2-A (Windows 선제)** | `tractus-core`(`itn`·`vad`·`asr`) + `tractus-onnx` (`Silero VAD` · `Qwen3-ASR ONNX`) | 완료 | `ort 2.0.0-rc.15`(`load-dynamic`), 실모델 VAD 경계 오차 0 · ASR 0.6B/1.7B 유사도 1.0 확인 (`app` 연결은 별도 단계) |
 | **1-A2** | `store` · `notes` · `align` · `polish` · `calendar_event` · `crates/tractus-index` · 앱 `edits.rs` 7종 직접 호출 | 완료 | `store_notes.json`·`index_text.json` 동등성 및 Python↔Rust `index.sqlite` FTS5·`chunks_vec` 상호운용 통과 |
 | **1-B** | `export` · `obsidian` · `organize` · `sample_note` · `deferred` · `attach` · 경량 OOXML `docx` · 앱 4모듈 직접 호출 | 완료 | `phase1b.json` 파리티 · `python-docx`/실제 `ffmpeg` 인터롭 통과 · `edits`/`obsidian`/`organize` `run_tractus` 0건 |
-| **1-C ~ 1-E** | `llm` · `summarize` · `minutes` · `enhance` · `polish` → `ask` · `index` → `mcp` · `models` · `doctor` | 예정 | `1-C` 다음 단계 |
+| **1-C** | `prompts` · `summary_templates` · `summary_io` · `minutes` · `polish` · `crates/tractus-llm` · 앱 LLM·요약·회의록·노트완성·교정 직접 호출 | 완료 | `reqwest 0.13` + `rustls`(`ring`), `mock_http`·`phase1c.json`·`parity_llm` 통과 (`feat/rust-core-1c`) |
+| **1-D ~ 1-E** | `ask` · `index` 검색 → `mcp` · `models` · `doctor` | 예정 | `1-D` 다음 단계 |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
@@ -110,3 +111,18 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 223 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 17 + 파리티 8, `tractus-index` 2 passed, `tractus-onnx` 12 passed).
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (패키지 `633개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
   - `.venv/bin/pytest -q tests/test_parity_phase1b.py tests/test_edit_export.py tests/test_obsidian.py tests/test_organize.py tests/test_deferred.py tests/test_attach.py tests/test_sample_note.py` (`154 passed, 2 deselected`, `@pytest.mark.slow` 2건 제외) 및 `verify_1b_interop.py`(`python-docx` 텍스트·스타일·단락 동등성 + 실제 `ffmpeg` `recording_finish` 생성) 통과.
+
+## 10. 1-C 단계 구현 (crates/tractus-llm + 요약·회의록·노트완성·스마트교정)
+
+- **핵심 도메인 확장 (`crates/tractus-core`):**
+  - `prompts`(공통/요약/다중요약/회의록/노트완성/스마트교정/질문 프롬프트 7종 내장·블록 파싱·해시), `summary_templates`(기본 유형 6종 내장·사용자 유형 CRUD·검증), `summary_io`(기본 요약·유형별 요약·노트 완성 프롬프트/JSON 스키마/근거 세그먼트 ID 검증·쓰기·삭제), `minutes`(회의록 스키마·화자/날짜/미검증 숫자 검사·칸 편집 저장·위키/짧은 판 생성), `polish`(5,000자 창 분할·문맥 창·편집 필터링/검증·저장), `pytext` Unicode `P*`/`Nd` 테이블을 순수 Rust로 구현했다.
+- **OpenAI 호환 LLM 클라이언트 크레이트 (`crates/tractus-llm`):**
+  - `Cargo.lock`에 이미 잠겨 있던 `reqwest 0.13`(`json`, `stream`, `rustls-no-provider`, `system-proxy`) + `rustls 0.23`(`ring`) + `tokio 1` + `futures-util`만 사용해 외부 크레이트 추가 없이(`Cargo.lock` 외부 의존성 변경 `0개`) 구현했다.
+  - 공급자 레지스트리 5종(`upstage` · `openai` · `claude` · `gemini` · `custom`) 및 `.env.local`/환경변수 해석(`resolve_env_layers`, `resolve_provider`), 루프백(`.no_proxy()`)과 원격(`system-proxy`) HTTP 클라이언트 분리, 리다이렉트 차단(`Policy::none()`), 키 비노출 오류 마스킹(`safe_hint`), 총 제한 시간(`tokio::time::timeout`)·일시 오류 백오프 재시도·스키마/검증 실패 1회 재시도, SSE `stream_chat`, `PARALLEL=4` 병렬 `polish_suggest`를 포함한다.
+- **앱 직접 호출 (`app/src-tauri/src/`):**
+  - `llm_key.rs`(`resolve_llm`, `run_test_for`, `llm_test`, `run_models_for`, `llm_models`), `summaries.rs`(`templates_list`, `templates_save`, `templates_delete`, `summaries_delete`, `minutes_show`, `minutes_save`, `summary_start`, `polish_start` 및 기본 요약 후 `tractus_index::Index::sync_keywords` 갱신), `jobs.rs`(`job_start` `"summarize"` 분기)를 `tractus-core` + `tractus-llm` 직접 호출로 전환했다.
+  - `summaries.rs`와 `llm_key.rs` 내 `run_tractus` · `spawn_streaming` 호출은 `0건`이다.
+- **검증 결과:**
+  - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 223 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 17 + 파리티 11, `tractus-index` 2 passed, `tractus-llm` `mock_http` 6 + `parity_llm` 1, `tractus-onnx` 12 passed).
+  - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (패키지 `634개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
+  - `.venv/bin/pytest -q tests/test_parity_phase1c.py tests/test_llm_providers.py tests/test_summarize.py tests/test_templates.py tests/test_prompts.py tests/test_llm.py tests/test_enhance.py tests/test_minutes.py tests/test_polish.py` (`202 passed`) 통과.
