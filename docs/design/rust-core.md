@@ -70,7 +70,8 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-A2** | `store` · `notes` · `align` · `polish` · `calendar_event` · `crates/tractus-index` · 앱 `edits.rs` 7종 직접 호출 | 완료 | `store_notes.json`·`index_text.json` 동등성 및 Python↔Rust `index.sqlite` FTS5·`chunks_vec` 상호운용 통과 |
 | **1-B** | `export` · `obsidian` · `organize` · `sample_note` · `deferred` · `attach` · 경량 OOXML `docx` · 앱 4모듈 직접 호출 | 완료 | `phase1b.json` 파리티 · `python-docx`/실제 `ffmpeg` 인터롭 통과 · `edits`/`obsidian`/`organize` `run_tractus` 0건 |
 | **1-C** | `prompts` · `summary_templates` · `summary_io` · `minutes` · `polish` · `crates/tractus-llm` · 앱 LLM·요약·회의록·노트완성·교정 직접 호출 | 완료 | `reqwest 0.13` + `rustls`(`ring`), `mock_http`·`phase1c.json`·`parity_llm` 통과 (`feat/rust-core-1c`) |
-| **1-D ~ 1-E** | `ask` · `index` 검색 → `mcp` · `models` · `doctor` | 예정 | `1-D` 다음 단계 |
+| **1-D** | `ask` · `index` 검색 · Upstage 임베딩 · 색인 갱신 | 완료 | `tractus-core::ask` · `tractus-llm::embed`(`CancelToken`) · `tractus-index::ask_search` 구현 및 앱 프로세스 내 직결 (로컬 MLX 임베딩 설치 시 공존) |
+| **1-E** | `mcp` · `models` · `doctor` | 예정 | `1-E` 다음 단계 |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
@@ -126,3 +127,20 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 223 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 17 + 파리티 11, `tractus-index` 2 passed, `tractus-llm` `mock_http` 6 + `parity_llm` 1, `tractus-onnx` 12 passed).
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (패키지 `634개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
   - `.venv/bin/pytest -q tests/test_parity_phase1c.py tests/test_llm_providers.py tests/test_summarize.py tests/test_templates.py tests/test_prompts.py tests/test_llm.py tests/test_enhance.py tests/test_minutes.py tests/test_polish.py` (`202 passed`) 통과.
+
+## 11. 1-D 단계 구현 (검색 · Upstage 임베딩 · 스트리밍 AI 질문 · 색인 갱신)
+
+- **질의 규칙 이식 (`crates/tractus-core`):**
+  - `store::stamp`와 `ask.rs`(`AskWords`·`AskError`·`ChatTurn`·`parse_request`·`trim_history`·`transcript_sources`·`memo_sources`·`with_neighbours`·`too_long`·`is_recap`·`summary_items`·`evidence`·`build_messages`·`finalize`·`turn_no_evidence`·`done_event`·`save_chat`·`cite_label`)를 순수 Rust로 구현했다(`Cargo.lock` 내 `regex 1`만 추가해 외부 의존성 변화 없음).
+- **취소 가능 스트리밍 및 Upstage 임베딩 (`crates/tractus-llm`):**
+  - `CancelToken`(`AtomicBool` + `tokio::sync::Notify`)과 `stream_chat_cancellable`(`futures_util::future::select` 사용, `tokio` 기능 확장 없음)을 추가했다.
+  - `embed.rs`(`UPSTAGE_MODEL_ID`·`UPSTAGE_QUERY`·`UPSTAGE_PASSAGE`·`UPSTAGE_BATCH=100`·`UPSTAGE_MAX_CHARS=3500`·`UPSTAGE_DIM=1024`·`embed_mode`·`resolve_upstage_embedder`·`UpstageEmbedder`)를 구현했고, 임베딩 호출은 `TRACTUS_LLM_BASE_URL`을 무시하며 오류 본문과 키를 마스킹한다.
+- **검색·색인 갱신 및 파리티 (`crates/tractus-index`):**
+  - 60초 벡터 검색 쿨다운(`vector_off_until`), `Index::sync_cancellable`, `Index::search_with_embedder`, `ask_search.rs`(`search_hits`·`sources_from_hits`·`search_sources`·`recap_sources`·`global_sources`)를 구현하고, `tests/fixtures/parity/phase1d.json` · `crates/tractus-index/tests/parity_phase1d.rs` · `tests/test_parity_phase1d.py`로 Python 동등성을 고정했다.
+- **앱 프로세스 내 직결 및 로컬 MLX 공존 (`app/src-tauri/src/`):**
+  - `lib.rs`·`search.rs`·`jobs.rs`·`ask.rs`·`settings.rs`·`deferred.rs`·`i18n.rs`·`en.json`을 연결했다. Upstage 임베딩 모드이거나 로컬 MLX 임베딩 모델(`qwen3-embedding-0.6b-8bit/model.safetensors`)이 설치되지 않은 환경에서는 `mcp_call`(`status`/`search_meetings`)·`ask_start`/`ask_cancel`·`index_refresh`·`delete_meeting` 색인 동기화를 100% 프로세스 내 Rust로 처리하며 Python `tractus mcp` 프로세스를 기동하지 않는다.
+  - `"local"` 모드에서 로컬 MLX 임베딩 모델이 설치된 경우(Mac 2-C 전환 전)에는 기존 상주 `tractus mcp`·`tractus index`와 공존하며, `ask_start`의 비회고(non-recap) 질의만 상주 `state.mcp`를 재사용하고 그 외 스트리밍·저장은 Rust에서 직접 처리한다.
+- **검증 결과 (Step 4 완료 시점):**
+  - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 226 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 22 + 파리티 11, `tractus-index` 단위 3 + 파리티 1, `tractus-llm` `mock_http` 8 + `parity_llm` 1, `tractus-onnx` 12 passed).
+  - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (`634개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
+  - `.venv/bin/pytest -q tests/test_parity_phase1d.py tests/test_ask.py tests/test_ask_recap.py tests/test_index.py tests/test_embed_upstage.py tests/test_mcp.py` (`133 passed`) 통과.
