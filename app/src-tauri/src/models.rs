@@ -1029,81 +1029,96 @@ mod tests {
         let words = crate::i18n::model_words();
         let mut dl_cfg = build_download_config(&s, resolve_diar_bin());
         dl_cfg.hf_endpoint = Some(ep.clone());
-        let added = ModelDownloader::new()
-            .unwrap()
-            .add_custom("owner/app-m", &models_dir, None, &dl_cfg, &words)
-            .unwrap();
-        assert_eq!(added.id, "custom-owner-app-m");
 
-        // Write .env in home with HF_ENDPOINT so start_download_job picks it up automatically
-        std::fs::write(home.join(".env"), format!("HF_ENDPOINT={ep}\n")).unwrap();
-
-        let list_raw = core_models_list(&build_doctor_env(&s), &words);
-        assert!(list_raw.models.iter().any(|m| m.id == added.id));
-
-        let slot = Slot::default();
-        let (tx, rx) = channel();
-        start_download_job(
-            &slot,
-            s.clone(),
-            "J1",
-            vec![added.id.clone()],
-            None,
-            move |v| tx.send(v).unwrap(),
-        )
-        .unwrap();
-        // Concurrent second job rejected immediately
-        let (tx2, _) = channel::<Value>();
-        assert_eq!(
-            start_download_job(&slot, s.clone(), "J2", vec![added.id.clone()], None, move |v| {
-                tx2.send(v).unwrap()
-            })
-            .unwrap_err(),
-            busy()
-        );
-
-        let mut events = Vec::new();
-        loop {
-            let ev = rx.recv_timeout(Duration::from_secs(10)).unwrap();
-            let done = ev["event"] == "exit";
-            events.push(ev);
-            if done {
-                break;
-            }
+        #[cfg(target_os = "windows")]
+        {
+            let err = ModelDownloader::new()
+                .unwrap()
+                .add_custom("owner/app-m", &models_dir, None, &dl_cfg, &words)
+                .unwrap_err();
+            assert_eq!(err.code, "unsupported_platform");
+            let list_raw = core_models_list(&build_doctor_env(&s), &words);
+            assert!(!list_raw.models.is_empty());
         }
-        assert!(slot.lock().unwrap().is_none());
-        assert_eq!(events.last().unwrap()["code"], 0);
-        assert!(events.iter().any(|e| e["event"] == "done"));
 
-        // Cancel test
-        remove(&added.id, &models_dir, Platform::current(), &words).unwrap();
-        let added2 = ModelDownloader::new()
-            .unwrap()
-            .add_custom("owner/app-m", &models_dir, None, &dl_cfg, &words)
+        #[cfg(not(target_os = "windows"))]
+        {
+            let added = ModelDownloader::new()
+                .unwrap()
+                .add_custom("owner/app-m", &models_dir, None, &dl_cfg, &words)
+                .unwrap();
+            assert_eq!(added.id, "custom-owner-app-m");
+
+            // Write .env in home with HF_ENDPOINT so start_download_job picks it up automatically
+            std::fs::write(home.join(".env"), format!("HF_ENDPOINT={ep}\n")).unwrap();
+
+            let list_raw = core_models_list(&build_doctor_env(&s), &words);
+            assert!(list_raw.models.iter().any(|m| m.id == added.id));
+
+            let slot = Slot::default();
+            let (tx, rx) = channel();
+            start_download_job(
+                &slot,
+                s.clone(),
+                "J1",
+                vec![added.id.clone()],
+                None,
+                move |v| tx.send(v).unwrap(),
+            )
             .unwrap();
-        let (tx3, rx3) = channel();
-        start_download_job(
-            &slot,
-            s.clone(),
-            "J3",
-            vec![added2.id.clone()],
-            None,
-            move |v| tx3.send(v).unwrap(),
-        )
-        .unwrap();
-        std::thread::sleep(Duration::from_millis(80));
-        assert!(stop(&slot));
-        let mut cev = Vec::new();
-        loop {
-            let ev = rx3.recv_timeout(Duration::from_secs(10)).unwrap();
-            let done = ev["event"] == "exit";
-            cev.push(ev);
-            if done {
-                break;
+            // Concurrent second job rejected immediately
+            let (tx2, _) = channel::<Value>();
+            assert_eq!(
+                start_download_job(&slot, s.clone(), "J2", vec![added.id.clone()], None, move |v| {
+                    tx2.send(v).unwrap()
+                })
+                .unwrap_err(),
+                busy()
+            );
+
+            let mut events = Vec::new();
+            loop {
+                let ev = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+                let done = ev["event"] == "exit";
+                events.push(ev);
+                if done {
+                    break;
+                }
             }
+            assert!(slot.lock().unwrap().is_none());
+            assert_eq!(events.last().unwrap()["code"], 0);
+            assert!(events.iter().any(|e| e["event"] == "done"));
+
+            // Cancel test
+            remove(&added.id, &models_dir, Platform::current(), &words).unwrap();
+            let added2 = ModelDownloader::new()
+                .unwrap()
+                .add_custom("owner/app-m", &models_dir, None, &dl_cfg, &words)
+                .unwrap();
+            let (tx3, rx3) = channel();
+            start_download_job(
+                &slot,
+                s.clone(),
+                "J3",
+                vec![added2.id.clone()],
+                None,
+                move |v| tx3.send(v).unwrap(),
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(80));
+            assert!(stop(&slot));
+            let mut cev = Vec::new();
+            loop {
+                let ev = rx3.recv_timeout(Duration::from_secs(10)).unwrap();
+                let done = ev["event"] == "exit";
+                cev.push(ev);
+                if done {
+                    break;
+                }
+            }
+            assert!(slot.lock().unwrap().is_none());
+            assert_eq!(cev.last().unwrap()["code"], 130);
         }
-        assert!(slot.lock().unwrap().is_none());
-        assert_eq!(cev.last().unwrap()["code"], 130);
 
         shut.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = std::net::TcpStream::connect(addr);

@@ -179,9 +179,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rec_ff"
           cp "$RUNNER_TEMP/samples/s-pcm.wav" "$RUNNER_TEMP/rec_ff/mic.wav"
           cp "$RUNNER_TEMP/samples/s-aac.m4a" "$RUNNER_TEMP/rec_ff/system.m4a"
-          cat > "$RUNNER_TEMP/rec_ff/recording.json" <<'JSON'
-{"schema_version":1,"started_at":"2026-10-07T10:00:00+09:00","duration":3.0,"tracks":{"mic":"mic.wav","system":"system.m4a"},"marks":[]}
-JSON
+          printf '%s\n' '{"schema_version":1,"started_at":"2026-10-07T10:00:00+09:00","duration":3.0,"tracks":{"mic":"mic.wav","system":"system.m4a"},"marks":[]}' > "$RUNNER_TEMP/rec_ff/recording.json"
           core recording finish "$RUNNER_TEMP/rec_ff" --progress-json | tee rec_ff.jsonl
           echo "ok: 9 형식 + amix + Opus .ogg (tractus.exe recording finish)"
 

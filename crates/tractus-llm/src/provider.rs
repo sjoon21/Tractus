@@ -23,7 +23,7 @@ pub struct LlmWords {
     pub url_userinfo: String,
     pub base_url_required: String,
     pub local_only_denied: String,
-    pub api_key_missing: String,
+    pub missing_env_var: String,
     pub model_required: String,
     pub timeout: String,
     pub connect_failed: String,
@@ -40,7 +40,7 @@ impl LlmWords {
             url_userinfo: "공급자 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요".to_string(),
             base_url_required: "공급자 주소가 필요합니다 (AI 공급자: {name}). TRACTUS_LLM_BASE_URL로 지정하세요".to_string(),
             local_only_denied: "로컬 전용 모드(TRACTUS_LOCAL_ONLY)에서는 외부 AI 공급자({name})를 쓸 수 없습니다".to_string(),
-            api_key_missing: "{var}가 없습니다. .env.local에 넣거나 환경변수로 지정하세요".to_string(),
+            missing_env_var: "{var}가 없습니다. .env.local에 넣거나 환경변수로 지정하세요".to_string(),
             model_required: "기본 AI 모델이 없습니다 (AI 공급자: {name}). --model 또는 TRACTUS_LLM_MODEL로 AI 모델 ID를 지정하세요".to_string(),
             timeout: "{host}에 시간이 너무 오래 걸렸습니다".to_string(),
             connect_failed: "{host}에 연결하지 못했습니다".to_string(),
@@ -57,7 +57,7 @@ impl LlmWords {
             url_userinfo: "The provider URL can’t include a user name or password. Enter the API key separately".to_string(),
             base_url_required: "A provider URL is required (AI provider: {name}). Set it with TRACTUS_LLM_BASE_URL".to_string(),
             local_only_denied: "Local-only mode (TRACTUS_LOCAL_ONLY) doesn’t allow external AI providers ({name})".to_string(),
-            api_key_missing: "{var} is missing. Add it to .env.local or set it as an environment variable".to_string(),
+            missing_env_var: "{var} is missing. Add it to .env.local or set it as an environment variable".to_string(),
             model_required: "No default AI model (AI provider: {name}). Set an AI model ID with --model or TRACTUS_LLM_MODEL".to_string(),
             timeout: "{host} took too long to respond".to_string(),
             connect_failed: "Couldn’t connect to {host}".to_string(),
@@ -485,7 +485,7 @@ pub fn resolve_provider(
             if val.is_empty() && !(chosen_name == "custom" && loopback) {
                 return Err(LlmError::new(
                     "llm_config",
-                    words.api_key_missing.replace("{var}", var),
+                    words.missing_env_var.replace("{var}", var),
                 ));
             }
             val
@@ -534,11 +534,29 @@ fn is_model_id_token(token: &str) -> bool {
     MODEL_ID_RE.is_match(token) && token.split(['-', '.', '_']).all(|p| p.len() <= 16)
 }
 
-pub fn safe_hint(text: &str, key: &str) -> String {
-    let mut s = py_collapse_ws(text);
-    if !key.is_empty() {
-        s = s.replace(key, "***");
+fn mask_literal(haystack: &str, needle: &str) -> String {
+    if needle.is_empty() {
+        return haystack.to_string();
     }
+    let mut out = String::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < haystack.len() {
+        if haystack[i..].starts_with(needle) {
+            out.push_str("***");
+            i += needle.len();
+        } else if let Some(ch) = haystack[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+pub fn safe_hint(text: &str, key: &str) -> String {
+    let collapsed = py_collapse_ws(text);
+    let s = mask_literal(&collapsed, key);
     let masked = LONG_TOKEN_RE.replace_all(&s, |caps: &regex::Captures| {
         let tok = &caps[0];
         if is_model_id_token(tok) {

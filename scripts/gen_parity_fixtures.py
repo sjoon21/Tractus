@@ -898,13 +898,14 @@ def build_phase1b_fixture() -> dict[str, Any]:
                     indent=1,
                 ),
                 encoding="utf-8",
+                newline="\n",
             )
             base_note_with_folder = {**base_note, "folder": "01FSUB", "tags": ["Q4", "예산"], "favorite": True}
             store.save_transcript(d, base_note_with_folder)
-            (d / "memos.json").write_text(json.dumps(memos, ensure_ascii=False, indent=1), encoding="utf-8")
+            (d / "memos.json").write_text(json.dumps(memos, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
             (d / "audio.ogg").write_bytes(b"OggS fake audio")
             save_event(d, event_data)
-            (d / "summary.json").write_text(json.dumps(v1_summary, ensure_ascii=False, indent=1), encoding="utf-8")
+            (d / "summary.json").write_text(json.dumps(v1_summary, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
             (d / "summary.md").write_text(
                 summarize.render_summary_md(
                     summarize.MeetingSummary.model_validate({k: v1_summary[k] for k in summarize.MeetingSummary.model_fields}),
@@ -914,11 +915,12 @@ def build_phase1b_fixture() -> dict[str, Any]:
                     v1_summary["generated_at"],
                 ),
                 encoding="utf-8",
+                newline="\n",
             )
             (d / "summaries").mkdir()
             for key, sdoc in [("brief", v2_brief), ("minutes", v2_minutes), ("enhanced", v2_enhanced)]:
-                (d / "summaries" / f"{key}.json").write_text(json.dumps(sdoc, ensure_ascii=False, indent=1), encoding="utf-8")
-                (d / "summaries" / f"{key}.md").write_text(summaries.render_md(sdoc, base_note_with_folder), encoding="utf-8")
+                (d / "summaries" / f"{key}.json").write_text(json.dumps(sdoc, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+                (d / "summaries" / f"{key}.md").write_text(summaries.render_md(sdoc, base_note_with_folder), encoding="utf-8", newline="\n")
 
             md_legacy = exp.render_export(d, "md").decode("utf-8")
             md_select = exp.render_export(
@@ -942,7 +944,10 @@ def build_phase1b_fixture() -> dict[str, Any]:
             }
             bundle_bytes = exp.render_export(d, "bundle")
             with zipfile.ZipFile(io.BytesIO(bundle_bytes)) as zf:
-                bundle_entries = {name: zf.read(name).decode("utf-8") for name in sorted(zf.namelist())}
+                bundle_entries = {
+                    name: zf.read(name).decode("utf-8").replace("\r\n", "\n")
+                    for name in sorted(zf.namelist())
+                }
 
             memo_dir = home / "meetings" / f"2026-10-03_예산_메모_{memo_note['meeting_id']}"
             memo_dir.mkdir()
