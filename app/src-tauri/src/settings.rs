@@ -264,11 +264,23 @@ impl Settings {
         if reg.contains(&chosen) { chosen } else { reg.first().copied().unwrap_or(chosen) }
     }
 
-    /// tractus CLI는 현재 폴더의 .env/.env.local(API 키)을 읽는다. 저장소 .venv의 실행 파일이면 저장소 루트에서 실행한다.
+    /// tractus CLI는 현재 폴더의 .env/.env.local(API 키)을 읽는다. 저장소 내 실행 파일(.venv 또는 target/{release,debug})이면 저장소 루트에서 실행한다.
     pub(crate) fn tractus_cwd(&self) -> PathBuf {
         let bin = self.tractus_path();
-        // Windows venv는 실행 파일을 Scripts/에 둔다
-        match bin.parent().filter(|p| p.ends_with(".venv/bin") || p.ends_with(".venv/Scripts")).and_then(Path::parent).and_then(Path::parent) {
+        let venv_repo = bin
+            .parent()
+            .filter(|p| p.ends_with(".venv/bin") || p.ends_with(".venv/Scripts"))
+            .and_then(Path::parent)
+            .and_then(Path::parent);
+        let cargo_repo = bin
+            .parent()
+            .filter(|p| p.ends_with("app/src-tauri/target/release") || p.ends_with("app/src-tauri/target/debug"))
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .filter(|p| p.join("Cargo.toml").is_file());
+        match venv_repo.or(cargo_repo) {
             Some(repo) => repo.to_path_buf(),
             None => {
                 // 깨끗한 Mac에는 데이터 폴더가 아직 없다: 없는 폴더에서는 실행이 ENOENT로 실패하므로 먼저 만든다 (만들지 못하면 그대로 두고 실행이 오류를 말한다)
@@ -464,7 +476,11 @@ mod tests {
     fn settings_defaults_and_env() {
         let s = Settings { home: "~/Tractus".into(), models_dir: String::new(), ..Default::default() };
         assert!(s.tractus_bin.is_empty() && s.rec_bin.is_empty()); // 자동: 경로를 저장하지 않는다
-        assert!(s.tractus_resolved().path.ends_with(if cfg!(windows) { ".venv/Scripts/tractus.exe" } else { "/.venv/bin/tractus" }));
+        assert!(s.tractus_resolved().path.ends_with(if cfg!(windows) {
+            "app/src-tauri/target/release/tractus.exe"
+        } else {
+            "app/src-tauri/target/release/tractus"
+        }));
         let env = s.child_env();
         assert!(env.iter().any(|(k, v)| k == "TRACTUS_HOME" && !v.starts_with('~')));
         assert!(!env.iter().any(|(k, _)| k == "TRACTUS_MODELS_DIR"));

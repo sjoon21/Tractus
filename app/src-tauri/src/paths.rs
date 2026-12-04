@@ -23,12 +23,12 @@ pub struct Bin {
 }
 
 #[cfg(not(windows))]
-pub const TRACTUS: Bin = Bin { env: "TRACTUS_BIN", bundle: "runtime/bin/tractus", repo: ".venv/bin/tractus", known: &["~/.local/bin/tractus", "/opt/homebrew/bin/tractus"] };
+pub const TRACTUS: Bin = Bin { env: "TRACTUS_BIN", bundle: "runtime/bin/tractus", repo: "app/src-tauri/target/release/tractus", known: &["~/.local/bin/tractus", "/opt/homebrew/bin/tractus"] };
 #[cfg(not(windows))]
 pub const REC: Bin = Bin { env: "TRACTUS_REC_BIN", bundle: "bin/tractus-rec", repo: "recorder/.build/release/tractus-rec", known: &[] };
-// Windows: 설치본(scripts/build_windows_bundle.sh)은 코어를 `runtime/python.exe -m tractus.cli`로 띄운다(core_args). 저장소 배치는 venv의 Scripts/, 녹음 프로그램은 recorder/win/(Rust)
+// Windows: 순수 Rust CLI(runtime/tractus.exe)를 직접 실행한다. 레거시 python.exe 지정 시에만 core_args가 `-m tractus.cli`를 붙인다. 녹음 프로그램은 recorder/win/(Rust)
 #[cfg(windows)]
-pub const TRACTUS: Bin = Bin { env: "TRACTUS_BIN", bundle: "runtime/python.exe", repo: ".venv/Scripts/tractus.exe", known: &["~/.local/bin/tractus.exe"] };
+pub const TRACTUS: Bin = Bin { env: "TRACTUS_BIN", bundle: "runtime/tractus.exe", repo: "app/src-tauri/target/release/tractus.exe", known: &["~/.local/bin/tractus.exe"] };
 #[cfg(windows)]
 pub const REC: Bin = Bin { env: "TRACTUS_REC_BIN", bundle: "bin/tractus-rec.exe", repo: "recorder/win/target/release/tractus-rec.exe", known: &[] };
 

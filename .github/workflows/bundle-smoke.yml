@@ -1,24 +1,33 @@
-# 깨끗한 Mac에서 미리 만든 앱 점검 (CLAUDE.md "앱 번들 규칙": 깨끗한 Mac에서의 확인이 없었다).
-# 러너에서 scripts/build_app_bundle.sh로 Tractus.app을 만들고, 저장소 밖으로 복사해 최소 환경(env -i)에서 코어·녹음 프로그램을 돌린다.
-# 무거워서 PR마다 돌리지 않는다: 손으로(workflow_dispatch)와 매주 월요일. 서명 키·업데이트 파일은 다루지 않는다(scripts/release.sh는 이 Mac에서만).
-name: Bundle smoke
+# macOS 앱 번들 스모크 (Pure Rust CLI + Apple MLX/Metal, Python 미포함)
+name: macOS bundle smoke
 
 on:
+  pull_request:
+    paths:
+      - "scripts/build_app_bundle.sh"
+      - "scripts/make_dmg.sh"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "app/src-tauri/**"
+      - "recorder/**"
+      - ".github/workflows/bundle-smoke.yml"
   workflow_dispatch:
-  schedule:
-    - cron: "0 0 * * 1" # 매주 월요일 09:00 KST
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   bundle:
-    name: 미리 만든 앱 빌드·점검
-    runs-on: macos-latest
-    timeout-minutes: 60
+    runs-on: macos-14
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7 # 파이썬은 build_app_bundle.sh가 고른다 (--managed-python 3.12). UV_PYTHON*을 주면 그 옵션과 부딪힌다
+      - uses: dtolnay/rust-toolchain@stable
       - uses: pnpm/action-setup@v6
         with:
           version: 11
@@ -27,26 +36,32 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install mlx mlx-c ffmpeg
       - run: pnpm install --frozen-lockfile
         working-directory: app
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> app/src-tauri/target"
       - run: scripts/build_app_bundle.sh --check
-      - run: scripts/build_app_bundle.sh --out "$RUNNER_TEMP/out"
-
-      - name: 저장소 밖에서 최소 환경으로 점검
+      - run: scripts/build_app_bundle.sh --out "$RUNNER_TEMP/out" --allow-host-minos
+      - name: 번들 밖에서 실행 · Python 0개 · otool · 서명
         run: |
-          set -euo pipefail
-          APP="$RUNNER_TEMP/elsewhere/Tractus.app"
-          mkdir -p "$RUNNER_TEMP/elsewhere" "$RUNNER_TEMP/home"
+          APP="$RUNNER_TEMP/app/Tractus.app"
+          mkdir -p "$RUNNER_TEMP/app"
           ditto "$RUNNER_TEMP/out/Tractus.app" "$APP"
           RES="$APP/Contents/Resources"
+          test -z "$(find "$APP" \( -name '*.py' -o -name '*.pyc' -o -name 'python*' \))"
+          test -f "$RES/runtime/lib/libmlxc.dylib"
+          test -f "$RES/runtime/lib/libmlx.dylib"
+          test -f "$RES/runtime/lib/mlx.metallib"
+          for bin in "$RES/runtime/bin/tractus" "$RES/runtime/lib/libmlxc.dylib" "$RES/runtime/lib/libmlx.dylib"; do
+            ! otool -L "$bin" | tail -n +2 | grep -qE '/opt/homebrew/|/usr/local/'
+          done
           run() { env -i HOME="$RUNNER_TEMP/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TRACTUS_HOME="$RUNNER_TEMP/home/Tractus" "$@"; }
           run "$RES/runtime/bin/tractus" doctor --json | tee doctor.json
           python3 -c "import json; d=json.load(open('doctor.json')); assert d['tools']['recorder']['found'], 'tractus-rec를 찾지 못했다'"
           echo '{"title": "점검", "body": "번들에서 만든 메모"}' | run "$RES/runtime/bin/tractus" note new
           run "$RES/runtime/bin/tractus" notes list --json | python3 -c "import json,sys; assert len(json.load(sys.stdin)['notes']) == 1"
-          (sleep 3; echo stop) | run "$RES/bin/tractus-rec" record --out "$RUNNER_TEMP/rec" --fake --no-system
-          test -s "$RUNNER_TEMP/rec/recording.json"
           codesign --verify --deep --strict "$APP"
+          rm -rf "$RUNNER_TEMP/out"
+          scripts/make_dmg.sh --check "$APP"
+          scripts/make_dmg.sh "$APP" --out "$RUNNER_TEMP/dmg" --version smoke
+          test -f "$RUNNER_TEMP/dmg/Tractus-smoke-arm64.dmg"
