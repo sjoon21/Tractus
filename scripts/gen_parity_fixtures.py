@@ -1818,6 +1818,235 @@ def build_phase1d_fixture() -> dict[str, Any]:
     }
 
 
+def build_phase1e_fixture() -> dict[str, Any]:
+    from tractus import mcp_server, models_install as inst, models_registry as reg, paths, platform_compat
+
+    prev_lang = os.environ.get("TRACTUS_LANG")
+    prev_win = platform_compat.WINDOWS
+    prev_models = reg.MODELS
+    prev_caps = reg.CAPABILITIES
+    prev_by_id = reg._BY_ID
+    prev_custom_sup = reg.CUSTOM_SUPPORTED
+    prev_platform_locked = reg.PLATFORM_LOCKED
+    prev_phys = reg.physical_memory
+    prev_home = paths.home_dir
+
+    os.environ["TRACTUS_LANG"] = "ko"
+
+    def serialize_model(m: reg.Model) -> dict[str, Any]:
+        return {
+            "id": m.id,
+            "name": m.name,
+            "purpose": m.purpose,
+            "level": m.level,
+            "group": m.group,
+            "kind": m.kind,
+            "local_dir": m.local_dir,
+            "size_bytes": m.size_bytes,
+            "repo": m.repo,
+            "revision": m.revision,
+            "files": dict(sorted(m.files.items())),
+            "url": m.url,
+            "sha256": m.sha256,
+            "model_name": m.model_name,
+            "publisher": m.publisher,
+            "license": m.license,
+            "converted_by": m.converted_by,
+            "languages": m.languages,
+            "params": m.params,
+            "level_note": m.level_note,
+            "engine": m.engine,
+            "source": m.source,
+        }
+
+    def set_platform(win: bool) -> None:
+        platform_compat.WINDOWS = win
+        reg.MODELS = reg._windows_models() if win else reg._mac_models()
+        reg.CAPABILITIES = reg._capabilities(reg.MODELS)
+        reg._BY_ID = {m.id: m for m in reg.MODELS}
+        reg.CUSTOM_SUPPORTED = not win
+        reg.PLATFORM_LOCKED = reg.t("Windows 미리보기에서는 아직 쓸 수 없는 기능입니다.")
+
+    try:
+        set_platform(False)
+        mac_catalog = [serialize_model(m) for m in reg.MODELS]
+        set_platform(True)
+        win_catalog = [serialize_model(m) for m in reg.MODELS]
+
+        # Preset matrix
+        presets_out = []
+        for is_win in (False, True):
+            set_platform(is_win)
+            for mem in (8 * 1024**3, 16 * 1024**3):
+                for helper in (False, True):
+                    for preset in reg.PRESETS:
+                        entry: dict[str, Any] = {
+                            "platform": "windows" if is_win else "mac",
+                            "memory": mem,
+                            "helper": helper,
+                            "preset": preset,
+                        }
+                        try:
+                            entry["ids"] = reg.preset_ids(preset, memory=mem, helper=helper)
+                        except ValueError as e:
+                            entry["error"] = str(e)
+                        presets_out.append(entry)
+
+        # Custom IDs & missing files
+        taken = {"custom-owner-repo", "custom-owner-repo-2"}
+        custom_ids = [
+            {"repo": "Owner/Repo", "taken": sorted(taken), "expected": inst._custom_id("Owner/Repo", set(taken))},
+            {
+                "repo": "Org-Name/Very.Long_Model_Name_That_Exceeds_Limit_12345",
+                "taken": [],
+                "expected": inst._custom_id("Org-Name/Very.Long_Model_Name_That_Exceeds_Limit_12345", set()),
+            },
+            {"repo": "voyagar/BuzzASR-korean-mlx-8bit", "taken": [], "expected": inst._custom_id("voyagar/BuzzASR-korean-mlx-8bit", set())},
+        ]
+        missing_files_cases = [
+            {"engine": "qwen3", "files": {"config.json": 10}, "expected": inst._missing_files("qwen3", {"config.json": 10})},
+            {"engine": "qwen3", "files": {"vocab.json": 1, "preprocessor_config.json": 2}, "expected": inst._missing_files("qwen3", {"vocab.json": 1, "preprocessor_config.json": 2})},
+            {"engine": "whisper", "files": {"tokenizer.json": 1}, "expected": inst._missing_files("whisper", {"tokenizer.json": 1})},
+            {"engine": "whisper", "files": {"tokenizer.json": 1, "preprocessor_config.json": 2}, "expected": inst._missing_files("whisper", {"tokenizer.json": 1, "preprocessor_config.json": 2})},
+        ]
+
+        # Inspect / usable / unregistered / pick_asr scenarios in temp dir
+        with tempfile.TemporaryDirectory(prefix="tractus-p1e-") as tmp:
+            root = Path(tmp) / "models"
+            home = Path(tmp) / "home"
+            root.mkdir()
+            home.mkdir()
+            paths.home_dir = lambda: home
+
+            # Unregistered safety on empty root -> []
+            unreg_empty = inst.unregistered(root)
+
+            # Mac vad installed cleanly with marker
+            set_platform(False)
+            vad = reg.get("vad")
+            vad_dir = root / vad.local_dir
+            vad_dir.mkdir()
+            (vad_dir / "config.json").write_bytes(b"a" * vad.files["config.json"])
+            (vad_dir / "model.safetensors").write_bytes(b"b" * vad.files["model.safetensors"])
+            inst._write_marker(vad, vad_dir)
+            vad_installed = reg.inspect("vad", root)
+
+            # Stale marker -> partial
+            (vad_dir / reg.MARKER).write_text(json.dumps({"revision": "old-rev"}), encoding="utf-8")
+            vad_stale = reg.inspect("vad", root)
+            inst._write_marker(vad, vad_dir)
+
+            # Hand-installed asr-std config-only -> usable=True while state=missing
+            asr_std = reg.get("asr-std")
+            (root / asr_std.local_dir).mkdir()
+            (root / asr_std.local_dir / "config.json").write_text("{}", encoding="utf-8")
+            std_status = reg.inspect("asr-std", root)
+            std_usable = reg.usable("asr-std", root)
+
+            # Partial with .part file
+            asr_lite = reg.get("asr-lite")
+            (root / asr_lite.local_dir).mkdir()
+            (root / asr_lite.local_dir / "model.safetensors.part").write_bytes(b"12345")
+            lite_status = reg.inspect("asr-lite", root)
+            lite_usable = reg.usable("asr-lite", root)
+
+            # Corrupt size mismatch on voices
+            voices_m = reg.get("voices")
+            (root / voices_m.local_dir).mkdir()
+            (root / voices_m.local_dir / next(iter(voices_m.files))).write_bytes(b"bad")
+            voices_corrupt = reg.inspect("voices", root)
+
+            # Unregistered dirs alongside vad_dir
+            (root / "old-v1-model").mkdir()
+            (root / "old-v1-model" / "config.json").write_text("{}", encoding="utf-8")
+            (root / "photos").mkdir()
+            (root / ".hidden-dir").mkdir()
+            (root / "old-v1-model" / "weights.bin").write_bytes(b"1234567")
+            unreg_populated = inst.unregistered(root)
+
+            # Unregistered when home/meetings exists inside root
+            home_like = Path(tmp) / "home-like"
+            (home_like / vad.local_dir).mkdir(parents=True)
+            (home_like / "old-v2").mkdir()
+            (home_like / "old-v2" / "config.json").write_text("{}", encoding="utf-8")
+            (home_like / "meetings").mkdir()
+            unreg_notes_home = inst.unregistered(home_like)
+
+            # pick_asr with both usable vs memory 8GB/16GB
+            pick_16 = reg.pick_asr(root, memory=16 * 1024**3)
+            # Clear .part in asr-lite and add config.json so both std and lite are usable
+            (root / asr_lite.local_dir / "model.safetensors.part").unlink()
+            (root / asr_lite.local_dir / "config.json").write_text("{}", encoding="utf-8")
+            pick_8 = reg.pick_asr(root, memory=8 * 1024**3)
+            pick_16_both = reg.pick_asr(root, memory=16 * 1024**3)
+
+            # Windows USABLE on config.json-only ONNX must be False
+            win_only_root = Path(tmp) / "win-models"
+            set_platform(True)
+            win_asr = reg.get("asr-std")
+            (win_only_root / win_asr.local_dir).mkdir(parents=True)
+            (win_only_root / win_asr.local_dir / "config.json").write_text("{}", encoding="utf-8")
+            win_usable_cfg_only = reg.usable("asr-std", win_only_root)
+
+            # capability_status Mac vs Windows
+            set_platform(False)
+            reg.physical_memory = lambda: 8 * 1024**3
+            caps_mac_8g = reg.capability_status({"vad": "installed", "custom-test": "installed"}, {"ffmpeg": True, "recorder": True}, memory=8 * 1024**3)
+            set_platform(True)
+            reg.physical_memory = lambda: 16 * 1024**3
+            caps_win_16g = reg.capability_status({"vad": "installed", "asr-std": "installed"}, {"ffmpeg": False, "recorder": True}, memory=16 * 1024**3)
+
+        cite_cases = [
+            {"title": "팀 [주간]  회의\n", "where": "00:05:31", "expected": mcp_server._cite("팀 [주간]  회의\n", "00:05:31")},
+            {"title": "", "where": "1번째 줄", "expected": mcp_server._cite("", "1번째 줄")},
+        ]
+
+        return {
+            "mac_models": mac_catalog,
+            "windows_models": win_catalog,
+            "onnx_repos": sorted(reg.ONNX_REPOS),
+            "presets": presets_out,
+            "custom_ids": custom_ids,
+            "missing_files": missing_files_cases,
+            "inspect": {
+                "vad_installed": {"state": vad_installed.state, "installed_bytes": vad_installed.installed_bytes, "has_incomplete": vad_installed.has_incomplete},
+                "vad_stale": {"state": vad_stale.state, "installed_bytes": vad_stale.installed_bytes, "has_incomplete": vad_stale.has_incomplete},
+                "std_cfg_only": {"state": std_status.state, "usable": std_usable},
+                "lite_part": {"state": lite_status.state, "installed_bytes": lite_status.installed_bytes, "has_incomplete": lite_status.has_incomplete, "usable": lite_usable},
+                "voices_corrupt": {"state": voices_corrupt.state, "installed_bytes": voices_corrupt.installed_bytes},
+                "win_cfg_only_usable": win_usable_cfg_only,
+            },
+            "pick_asr": {
+                "16g_only_std": pick_16,
+                "8g_both": pick_8,
+                "16g_both": pick_16_both,
+            },
+            "unregistered": {
+                "empty": unreg_empty,
+                "populated": unreg_populated,
+                "notes_home": unreg_notes_home,
+            },
+            "capabilities": {
+                "mac_8g": caps_mac_8g,
+                "win_16g": caps_win_16g,
+            },
+            "mcp_cite": cite_cases,
+        }
+    finally:
+        platform_compat.WINDOWS = prev_win
+        reg.MODELS = prev_models
+        reg.CAPABILITIES = prev_caps
+        reg._BY_ID = prev_by_id
+        reg.CUSTOM_SUPPORTED = prev_custom_sup
+        reg.PLATFORM_LOCKED = prev_platform_locked
+        reg.physical_memory = prev_phys
+        paths.home_dir = prev_home
+        if prev_lang is None:
+            os.environ.pop("TRACTUS_LANG", None)
+        else:
+            os.environ["TRACTUS_LANG"] = prev_lang
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     _write("glossary.json", build_glossary_fixture())
@@ -1829,6 +2058,7 @@ def main() -> None:
     _write("phase1b.json", build_phase1b_fixture())
     _write("phase1c.json", build_phase1c_fixture())
     _write("phase1d.json", build_phase1d_fixture())
+    _write("phase1e.json", build_phase1e_fixture())
 
 
 if __name__ == "__main__":
