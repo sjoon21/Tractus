@@ -5,12 +5,14 @@
 Tractus는 이미 껍데기(`app/src-tauri`, 약 1.1만 줄)와 녹음기(`tractus-rec` Swift, `recorder/win` Rust)가 네이티브다. 그럼에도 일상 편집·검색이 한 박자 느리고 배포 번들이 무거운 이유는 두 가지다.
 
 1. 매 동작마다 `tractus` Python CLI 하위 프로세스를 새로 띄워 부팅·`import` 지연을 지불한다.
-2. 로컬 음성 추론을 위해 Python 인터프리터와 `site-packages`(약 400MB+)를 앱에 통째로 번들한다.
+2. 로컬 음성 추론을 위해 Python 인터프리터와 `site-packages`(현재 Mac 앱 469MB 중 Python 런타임 443MB)를 앱에 통째로 번들한다.
 
 이 전환은 **1·2단계**에 집중한다. React/TypeScript/WebGL2 GUI(Tauri v2)는 그대로 유지한다.
 
 - **1단계(비-ML 코어 흡수):** `src/tractus/`의 저장·편집·내보내기·LLM·검색·MCP·모델 설치 로직을 공용 Rust 크레이트 `crates/tractus-core`로 옮겨 Tauri 앱이 프로세스 내(In-process)에서 직접 호출하게 만든다.
-- **2단계(로컬 ML 추론 전환):** 앞단(FFmpeg·Mel-fbank·HF `tokenizers`·안전장치·ITN)을 단일 Rust 코드로 공유하고, 텐서 백엔드는 Windows `ort`(ONNX Runtime)와 macOS `mlx-rs`(`mlx-c` → `libmlx`)로 이원화해 Python 번들을 완전히 걷어낸다.
+- **2단계(로컬 ML 추론 전환):** 앞단(FFmpeg·Mel-fbank·HF `tokenizers`·안전장치·ITN)을 단일 Rust 코드로 공유하고, 텐서 백엔드는 Windows `ort`(ONNX Runtime)와 macOS Apple Silicon 백엔드로 이원화해 Python 번들을 완전히 걷어낸다.
+  - **macOS 백엔드 선택:** Apple(`ml-explore`) 공식 C API **`mlx-c`** 직접 FFI 또는 커뮤니티 Rust 래퍼 **`mlx-rs`** 중 미니 PoC로 결정한다.
+  - **현실적 배포 크기 목표:** Windows ONNX 경로는 Python 번들을 모두 걷어내면 설치본을 **30~45MB대**로 줄일 수 있다. 반면 macOS는 Python을 걷어내도 Apple GPU 커널(`mlx.metallib` 182MB + `libmlx.dylib` 20MB ≈ 202MB)은 그대로 실어야 하므로, 2단계 완료 후 **Mac `.app`은 약 220~240MB(현재 469MB의 절반 수준), DMG는 약 65~75MB(현재 166MB의 절반 이하)**가 현실적 목표다.
 
 ## 2. 확정된 구조 결정 (2026-12-04)
 
@@ -55,20 +57,20 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 
 옮긴 영역의 규칙을 바꿀 때는 Python과 Rust를 함께 고치고 `uv run python scripts/gen_parity_fixtures.py`로 픽스처를 다시 생성한다.
 
-## 5. 단계별 로드맵
+## 5. 단계별 로드맵 (Risk-First 순서)
 
-| 단계 | 범위 | 상태 | 비고 |
+1단계 나머지를 먼저 옮기면 공존 기간 동안 Python과 Rust 양쪽을 이중 관리하는 비용이 커진다. 따라서 기술 불확실성이 큰 로컬 ML 전환 가능성과 실제 앱 병목을 먼저 검증한 뒤 1단계 나머지를 이어간다.
+
+| 순서 · 단계 | 범위 | 상태 | 비고 |
 | --- | --- | --- | --- |
 | **1-A1** | 루트 워크스페이스 · `fs_compat` · `pytext` · `glossary` · 앱 `glossary.rs` 직접 호출 | 완료 | 색인 의존성 없음, 골든 픽스처 24건 |
-| **1-A2** | `store` · `notes` · `itn` · `remap_words` · `edits.rs` 직접 호출 | 다음 | 노트 편집 후 `sync_index_quietly` 동기화 전략 결정 필요 |
-| **1-B** | `export`(경량 OOXML `docx`) · `obsidian` · `deferred` · `attach` | 예정 | 비-ML 파일/문서 출력 |
-| **1-C** | `reqwest` SSE LLM(`rustls-platform-verifier`) · `summarize` · `minutes` · `polish` · `enhance` | 예정 | 회사망 인증서 신뢰 승계 |
-| **1-D** | `rusqlite` FTS5 Bigram + `sqlite-vec` RRF 검색 & `ask` | 예정 | `⌘K` 검색 즉답 |
-| **1-E** | `tractus mcp` · HF 모델 설치기 · `doctor` | 예정 | 1단계 완료 게이트 |
-| **2-A** | Windows `ort` (`Silero VAD` + `Qwen3-ASR 1.7B int8 ONNX`) | 예정 | Windows Python 번들 선제 제거 |
+| **PoC (Mac MLX)** | `Qwen3-Embedding-0.6B-8bit` on 공식 `mlx-c` 직접 FFI (vs `mlx-rs`) | 다음 | Python 대비 정확도(코사인 ≥ 0.9999)·속도·메모리 해제 검증 |
+| **병목 실측** | 실제 앱에서 사용자가 체감하는 지연 동작 프로파일링 | 예정 | PoC 통과 후 상주 RPC vs Rust 이전 비용 재확인 |
+| **2-A (Windows 선제)** | Windows `ort` (`Silero VAD` + `Qwen3-ASR 1.7B int8 ONNX`) | 예정 | Windows Python 번들 선제 제거 (~30~45MB대 목표) |
+| **1-A2 ~ 1-E** | `store` · `notes` · `edits.rs` → `export` · `obsidian` · `deferred` · `attach` → `llm` · `index` · `mcp` · `doctor` | 예정 | 1-A2는 색인 동기화 전략 결정 필요 |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
-| **2-C** | macOS `mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
-| **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | 2단계 완료 게이트 |
+| **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
+| **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
 ## 6. `crates/tractus-core` 설계 원칙
 
