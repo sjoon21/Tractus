@@ -17,6 +17,8 @@ pub mod fs_compat;
 pub mod glossary;
 pub mod index_text;
 pub mod itn;
+pub mod live;
+pub mod mel;
 pub mod minutes;
 pub mod models_ops;
 pub mod models_registry;
