@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: dist/ffmpeg-windows
           key: ffmpeg-windows-${{ hashFiles('scripts/build_ffmpeg_windows.sh') }}  # 판·sha256·configure 가 모두 이 스크립트에 있다
@@ -110,11 +110,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: app
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: ffmpeg-windows
           path: dist/ffmpeg-windows
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: ffmpeg-samples
           path: ${{ runner.temp }}/samples
