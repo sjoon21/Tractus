@@ -289,28 +289,67 @@ pub fn is_local_only(env_val: Option<&str>) -> bool {
     !matches!(val.as_str(), "" | "0" | "false" | "no" | "off")
 }
 
+fn valid_env_key(k: &str) -> bool {
+    let mut b = k.bytes();
+    let Some(first) = b.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == b'_')
+        && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
+fn parse_dotenv_line(line: &str) -> Option<(&str, String)> {
+    let line = line.trim_start();
+    let line = line.strip_prefix("export ").map(str::trim_start).unwrap_or(line);
+    let (k, v) = line.split_once('=')?;
+    let key = k.trim_end();
+    if !valid_env_key(key) {
+        return None;
+    }
+    let v = v.trim();
+    let q = v.chars().next().filter(|c| matches!(c, '"' | '\''));
+    let v = match q {
+        Some(c) if v.len() >= 2 && v.ends_with(c) => &v[1..v.len() - 1],
+        _ if v.starts_with('#') => "",
+        _ => v
+            .split_once(" #")
+            .or_else(|| v.split_once("\t#"))
+            .map_or(v, |(a, _)| a)
+            .trim_end(),
+    };
+    Some((key, v.to_string()))
+}
+
 /// `.env` 한 줄 규칙 (`env._parse` / `app/ask.rs` 동일).
 pub fn dotenv_value(text: &str, key: &str) -> Option<String> {
     text.lines().rev().find_map(|line| {
-        let line = line.trim_start();
-        let line = line.strip_prefix("export ").map(str::trim_start).unwrap_or(line);
-        let (k, v) = line.split_once('=')?;
-        if k.trim_end() != key {
-            return None;
-        }
-        let v = v.trim();
-        let q = v.chars().next().filter(|c| matches!(c, '"' | '\''));
-        let v = match q {
-            Some(c) if v.len() >= 2 && v.ends_with(c) => &v[1..v.len() - 1],
-            _ if v.starts_with('#') => "",
-            _ => v
-                .split_once(" #")
-                .or_else(|| v.split_once("\t#"))
-                .map_or(v, |(a, _)| a)
-                .trim_end(),
-        };
-        Some(v.to_string())
+        let (k, val) = parse_dotenv_line(line)?;
+        (k == key).then_some(val)
     })
+}
+
+/// `.env` 파일의 모든 비어 있지 않은 키-값 쌍을 파싱한다.
+pub fn resolve_all_env(dirs: &[&Path]) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    for dir in dirs.iter().rev() {
+        for fname in [".env", ".env.local"] {
+            if let Ok(content) = std::fs::read_to_string(dir.join(fname)) {
+                for line in content.lines() {
+                    if let Some((k, v)) = parse_dotenv_line(line) {
+                        if !v.is_empty() {
+                            map.insert(k.to_string(), v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (k, v) in std::env::vars() {
+        if !v.is_empty() {
+            map.insert(k, v);
+        }
+    }
+    map
 }
 
 const TRACKED_ENV_KEYS: [&str; 17] = [

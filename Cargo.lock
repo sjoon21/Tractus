@@ -4979,6 +4979,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tractus-cli"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tractus-core",
+ "tractus-index",
+ "tractus-llm",
+]
+
+[[package]]
 name = "tractus-core"
 version = "0.1.0"
 dependencies = [
