@@ -1,5 +1,6 @@
 //! `tractus` 네이티브 CLI 및 stdio JSON-RPC MCP 서버 엔트리포인트.
 
+mod cli_ai;
 mod cli_edit;
 mod cli_index;
 mod cli_models;
@@ -288,7 +289,7 @@ fn detect_repo_root(exe: Option<&Path>, cwd: &Path) -> Option<PathBuf> {
 
 fn print_help() {
     println!(
-        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title|meta>\n  tractus folders <list|create|rename|move|delete>\n  tractus marks <노트> save\n  tractus glossary <list|add|remove|rename>\n  tractus speakers <노트> <list|rename|set|merge|dismiss>\n  tractus render [<노트> | --all]\n  tractus segments <노트> edit\n  tractus export <노트> --format <형식> --out <경로> [옵션]\n  tractus obsidian <노트> --vault <폴더> [옵션]\n  tractus engines [--json]\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
+        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title|meta>\n  tractus folders <list|create|rename|move|delete>\n  tractus marks <노트> save\n  tractus glossary <list|add|remove|rename>\n  tractus speakers <노트> <list|rename|set|merge|dismiss>\n  tractus render [<노트> | --all]\n  tractus segments <노트> edit\n  tractus export <노트> --format <형식> --out <경로> [옵션]\n  tractus obsidian <노트> --vault <폴더> [옵션]\n  tractus search <검색어> [옵션]\n  tractus llm <test|models> [옵션]\n  tractus templates <list|save|delete>\n  tractus summaries <노트> <list|delete>\n  tractus minutes <노트> <show|save>\n  tractus summarize <노트> [옵션]\n  tractus ask [질문] [옵션]\n  tractus polish <노트> <run|show|accept|reject>\n  tractus engines [--json]\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -320,6 +321,14 @@ fn main() -> ExitCode {
         "segments" => cli_edit::run_segments(&env, &args[1..]),
         "export" => cli_edit::run_export(&env, &args[1..]),
         "obsidian" => cli_edit::run_obsidian(&env, &args[1..]),
+        "search" => cli_ai::run_search(&env, &args[1..]),
+        "llm" => cli_ai::run_llm(&env, &args[1..]),
+        "templates" => cli_ai::run_templates(&env, &args[1..]),
+        "summaries" => cli_ai::run_summaries(&env, &args[1..]),
+        "minutes" => cli_ai::run_minutes(&env, &args[1..]),
+        "summarize" => cli_ai::run_summarize(&env, &args[1..]),
+        "ask" => cli_ai::run_ask(&env, &args[1..]),
+        "polish" => cli_ai::run_polish(&env, &args[1..]),
         "mcp" => mcp::run_stdio(env.home, env.cwd, env.models_dir),
         "index" => cli_index::run_index(&env, &args[1..]),
         "doctor" => cli_models::run_doctor(&env, &args[1..]),

@@ -265,6 +265,7 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
         while !shut_c.load(std::sync::atomic::Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut s, _)) => {
+                    let _ = s.set_nonblocking(false);
                     std::thread::spawn(move || {
                         let mut r = BufReader::new(s.try_clone().unwrap());
                         let mut line = String::new();
@@ -749,6 +750,7 @@ fn run_cli_with_stdin(
     let mut cmd = Command::new(bin());
     cmd.args(args)
         .env("TRACTUS_HOME", home)
+        .env("TRACTUS_MODELS_DIR", home.join("models"))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if stdin_body.is_some() {
@@ -1096,5 +1098,355 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(parse_stdout_json(&out)["status"], "unchanged");
 
+    let _ = fs::remove_dir_all(&d);
+}
+
+fn spawn_mock_openai_server() -> (String, Arc<std::sync::atomic::AtomicBool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let addr = listener.local_addr().unwrap();
+    let shut = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let shut_c = Arc::clone(&shut);
+    std::thread::spawn(move || {
+        listener.set_nonblocking(true).ok();
+        while !shut_c.load(std::sync::atomic::Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut s, _)) => {
+                    let _ = s.set_nonblocking(false);
+                    std::thread::spawn(move || {
+                        let mut reader = BufReader::new(s.try_clone().unwrap());
+                        let mut req_line = String::new();
+                        if reader.read_line(&mut req_line).is_err() {
+                            return;
+                        }
+                        let mut content_len = 0usize;
+                        loop {
+                            let mut hdr = String::new();
+                            match reader.read_line(&mut hdr) {
+                                Ok(0) | Err(_) => break,
+                                Ok(_) => {
+                                    let trimmed = hdr.trim();
+                                    if trimmed.is_empty() {
+                                        break;
+                                    }
+                                    if let Some((k, v)) = trimmed.split_once(':') {
+                                        if k.eq_ignore_ascii_case("content-length") {
+                                            content_len = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        let mut body_bytes = vec![0u8; content_len];
+                        if content_len > 0 {
+                            let _ = std::io::Read::read_exact(&mut reader, &mut body_bytes);
+                        }
+                        let req_json: Value =
+                            serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+                        let path = req_line.split_whitespace().nth(1).unwrap_or("");
+                        if path.ends_with("/models") {
+                            let body = serde_json::to_vec(&json!({
+                                "data": [{"id": "models/gpt-test"}, {"id": "gpt-alpha"}]
+                            }))
+                            .unwrap();
+                            let head = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            );
+                            let _ = s.write_all(head.as_bytes());
+                            let _ = s.write_all(&body);
+                            return;
+                        }
+                        if req_json.get("stream").and_then(Value::as_bool) == Some(true) {
+                            let c1 = json!({"choices": [{"delta": {"content": "일정은 [s0001]에서 "}}]});
+                            let c2 = json!({"choices": [{"delta": {"content": "확인했습니다."}}]});
+                            let sse = format!("data: {c1}\n\ndata: {c2}\n\ndata: [DONE]\n\n");
+                            let head = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                sse.len()
+                            );
+                            let _ = s.write_all(head.as_bytes());
+                            let _ = s.write_all(sse.as_bytes());
+                            return;
+                        }
+                        let schema_name = req_json
+                            .pointer("/response_format/json_schema/name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        let sys_text = req_json["messages"][0]["content"].as_str().unwrap_or("");
+                        let usr_text = req_json["messages"][1]["content"].as_str().unwrap_or("");
+                        let content = if schema_name == "MeetingSummary"
+                            || sys_text.contains("\"MeetingSummary\"")
+                        {
+                            serde_json::to_string(&json!({
+                                "title": "일정 논의",
+                                "summary": "핵심 일정을 논의했습니다.",
+                                "topics": [{"title": "주제", "segment_ids": ["s0001"]}],
+                                "decisions": [],
+                                "action_items": [],
+                            }))
+                            .unwrap()
+                        } else if schema_name == "GenericSummary"
+                            || sys_text.contains("\"GenericSummary\"")
+                        {
+                            serde_json::to_string(&json!({
+                                "title": "간단 요약",
+                                "overview": "간단한 요약입니다.",
+                                "sections": [{
+                                    "heading": "요점",
+                                    "style": "bullets",
+                                    "items": [{"text": "핵심 논의", "segment_ids": ["s0001"], "owner": null, "due": null}]
+                                }]
+                            }))
+                            .unwrap()
+                        } else if schema_name == "Minutes" || sys_text.contains("\"Minutes\"") {
+                            serde_json::to_string(&json!({
+                                "agenda": "주간 회의",
+                                "summary": [{"text": "일정을 정리했습니다.", "segment_ids": ["s0001"]}],
+                                "topics": [{
+                                    "title": "주제",
+                                    "open": false,
+                                    "background": [],
+                                    "discussed": [{"text": "테스트 논의", "segment_ids": ["s0001"]}],
+                                    "agreed": [],
+                                    "points": [],
+                                    "approach": []
+                                }],
+                                "actions": [],
+                                "next_meeting": []
+                            }))
+                            .unwrap()
+                        } else if schema_name == "Polish"
+                            || usr_text.contains("고칠 수 있는 문장")
+                        {
+                            serde_json::to_string(&json!({
+                                "edits": [{"id": "s0001", "text": "안녕하세요 일정 확인합시다", "kind": "style"}]
+                            }))
+                            .unwrap()
+                        } else {
+                            "OK".to_string()
+                        };
+                        let resp =
+                            serde_json::to_vec(&json!({"choices": [{"message": {"content": content}}]}))
+                                .unwrap();
+                        let head = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            resp.len()
+                        );
+                        let _ = s.write_all(head.as_bytes());
+                        let _ = s.write_all(&resp);
+                    });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    (format!("http://{addr}/v1"), shut)
+}
+
+#[test]
+fn search_templates_summaries_and_minutes_offline_subcommands_work() {
+    let d = tmp("cli_step3_offline");
+    let home = setup_fake_home(&d);
+
+    let out = run_cli_with_stdin(
+        &home,
+        &["note", "new", "--title", "검색 대상 회의", "--body", "xyzzy987unique 확인"],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let created = parse_stdout_json(&out);
+    let mid = created["meeting_id"].as_str().unwrap().to_string();
+
+    let out = run_cli_with_stdin(&home, &["search", "xyzzy987unique", "--json"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let sres = parse_stdout_json(&out);
+    assert_eq!(sres["hits"].as_array().unwrap().len(), 1);
+    assert_eq!(sres["hits"][0]["meeting_id"], mid);
+
+    let out = run_cli_with_stdin(&home, &["search", "xyzzy987unique"], None);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("검색 대상 회의"));
+
+    let out = run_cli_with_stdin(&home, &["search", "xyzzy987unique", "--favorite", "--json"], None);
+    assert!(out.status.success());
+    assert_eq!(parse_stdout_json(&out)["hits"].as_array().unwrap().len(), 0);
+
+    let out = run_cli_with_stdin(&home, &["search", "키워드", "--from", "bad-date"], None);
+    assert_eq!(out.status.code(), Some(2));
+
+    // Templates lifecycle
+    let out = run_cli_with_stdin(&home, &["templates", "list", "--json"], None);
+    assert!(out.status.success());
+    let base_len = parse_stdout_json(&out)["templates"].as_array().unwrap().len();
+    assert!(base_len >= 5);
+
+    let out = run_cli_with_stdin(
+        &home,
+        &["templates", "save", "--name", "내 요약 방식", "--description", "짧은 설명"],
+        Some(r#"{"prompt":"핵심만 두 줄로 적어 주세요"}"#),
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let saved_tpl = parse_stdout_json(&out);
+    let tid = saved_tpl["id"].as_str().unwrap().to_string();
+
+    let out = run_cli_with_stdin(
+        &home,
+        &["templates", "save", "--id", &tid, "--name", "바뀐 이름"],
+        Some(r#"{"prompt":"세 줄 요약"}"#),
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["name"], "바뀐 이름");
+
+    let out = run_cli_with_stdin(&home, &["templates", "delete", &tid], None);
+    assert!(out.status.success());
+    assert_eq!(parse_stdout_json(&out)["deleted"], tid);
+
+    // Builtin template delete rejected
+    let out = run_cli_with_stdin(&home, &["templates", "delete", "brief"], None);
+    assert_eq!(out.status.code(), Some(2));
+
+    // Summaries & minutes when empty
+    let out = run_cli_with_stdin(&home, &["summaries", &mid, "list", "--json"], None);
+    assert!(out.status.success());
+    assert!(parse_stdout_json(&out)["summaries"].as_array().unwrap().is_empty());
+
+    let out = run_cli_with_stdin(&home, &["summaries", &mid, "delete", "brief"], None);
+    assert_eq!(out.status.code(), Some(2));
+
+    let out = run_cli_with_stdin(&home, &["minutes", &mid, "show"], None);
+    assert!(out.status.success());
+    assert!(parse_stdout_json(&out)["minutes"].is_null());
+
+    let out = run_cli_with_stdin(
+        &home,
+        &["minutes", &mid, "save"],
+        Some(r#"{"minutes":{"agenda":"a"}}"#),
+    );
+    assert_eq!(out.status.code(), Some(2));
+
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn llm_summarize_ask_and_polish_work_with_mock_http() {
+    let d = tmp("cli_step3_llm");
+    let home = setup_fake_home(&d);
+    let mid = "01TEST30000000000000000000";
+    let ndir = home
+        .join("meetings")
+        .join(format!("2026-12-04_모의_회의_{mid}"));
+    fs::create_dir_all(&ndir).unwrap();
+    let tr = json!({
+        "schema_version": 2,
+        "meeting_id": mid,
+        "title": "모의 회의",
+        "created_at": "2026-12-04T10:00:00+09:00",
+        "updated_at": "2026-12-04T10:00:00+09:00",
+        "audio": {"file": "audio.ogg", "duration_sec": 8.0, "source": "recorded", "sha256": null},
+        "asr": {"model": "qwen3-asr-0.6b", "track": "fast", "engine": "qwen3", "runtime": "mlx", "language": "ko", "hotwords": []},
+        "diarization": null,
+        "speakers": {"S1": {"name": null}},
+        "segments": [
+            {"id": "s0001", "start": 0.0, "end": 8.0, "text": "안녕 하세요 일정 확인합시다", "lang": "ko", "speaker": "S1", "corrected_text": null, "words": null}
+        ]
+    });
+    fs::write(ndir.join("transcript.json"), serde_json::to_string_pretty(&tr).unwrap()).unwrap();
+
+    let (base_url, shut) = spawn_mock_openai_server();
+    let run_llm_cli = |args: &[&str], stdin_body: Option<&str>| -> std::process::Output {
+        let mut cmd = Command::new(bin());
+        cmd.args(args)
+            .env("TRACTUS_HOME", &home)
+            .env("TRACTUS_MODELS_DIR", home.join("models"))
+            .env("TRACTUS_LLM_PROVIDER", "custom")
+            .env("TRACTUS_LLM_BASE_URL", &base_url)
+            .env("TRACTUS_LLM_MODEL", "gpt-test")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if stdin_body.is_some() {
+            cmd.stdin(Stdio::piped());
+        } else {
+            cmd.stdin(Stdio::null());
+        }
+        let mut child = cmd.spawn().unwrap();
+        if let Some(body) = stdin_body {
+            child.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
+        }
+        child.wait_with_output().unwrap()
+    };
+
+    // llm test & llm models
+    let out = run_llm_cli(&["llm", "test"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let test_res = parse_stdout_json(&out);
+    assert_eq!(test_res["ok"], true);
+    assert_eq!(test_res["model"], "gpt-test");
+
+    let out = run_llm_cli(&["llm", "models"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(parse_stdout_json(&out)["models"], json!(["gpt-alpha", "gpt-test"]));
+
+    // summarize default + --template brief + --template minutes
+    let out = run_llm_cli(&["summarize", mid, "--progress-json"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(ndir.join("summary.json").is_file());
+
+    let out = run_llm_cli(&["summarize", mid, "--template", "brief", "--progress-json"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(ndir.join("summaries").join("brief.json").is_file());
+
+    let out = run_llm_cli(&["summarize", mid, "--template", "minutes", "--progress-json"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(ndir.join("summaries").join("minutes.json").is_file());
+
+    // summaries list / delete & minutes show
+    let out = run_llm_cli(&["summaries", mid, "list", "--json"], None);
+    assert!(out.status.success());
+    assert_eq!(parse_stdout_json(&out)["summaries"].as_array().unwrap().len(), 3);
+
+    let out = run_llm_cli(&["summaries", mid, "delete", "brief"], None);
+    assert!(out.status.success());
+    assert!(!ndir.join("summaries").join("brief.json").exists());
+
+    let out = run_llm_cli(&["minutes", mid, "show"], None);
+    assert!(out.status.success());
+    let min_show = parse_stdout_json(&out);
+    assert_eq!(min_show["minutes"]["agenda"], "주간 회의");
+
+    // ask --meeting --save --progress-json
+    let out = run_llm_cli(
+        &["ask", "일정이 언제인가요?", "--meeting", mid, "--save", "--progress-json"],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let ask_events: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let done = ask_events.iter().find(|v| v["event"] == "done").unwrap();
+    assert_eq!(done["no_evidence"], false);
+    assert_eq!(done["citations"].as_array().unwrap().len(), 1);
+    assert!(ndir.join("chat.json").is_file());
+
+    // polish run / show / accept
+    let out = run_llm_cli(&["polish", mid, "run", "--progress-json"], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(ndir.join("polish.json").is_file());
+
+    let out = run_llm_cli(&["polish", mid, "show"], None);
+    assert!(out.status.success());
+    let suggs = parse_stdout_json(&out);
+    assert_eq!(suggs["suggestions"].as_array().unwrap().len(), 1);
+
+    let out = run_llm_cli(&["polish", mid, "accept"], Some(r#"{"ids":["s0001"]}"#));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let accepted = parse_stdout_json(&out);
+    assert_eq!(accepted["changed"], 1);
+    assert_eq!(accepted["remaining"], 0);
+
+    shut.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = fs::remove_dir_all(&d);
 }
