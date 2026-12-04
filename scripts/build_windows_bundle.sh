@@ -17,7 +17,7 @@ usage() {
   cat <<'USAGE'
 사용법: scripts/build_windows_bundle.sh [옵션]   (Windows, Git Bash)
 
-  --out <폴더>      설치본(.exe)을 둘 폴더 (기본: dist/windows-bundle.noindex)
+  --out <폴더>      설치본(.exe)을 둘 폴더 (기본: dist/windows)
   --ffmpeg <폴더>   scripts/build_ffmpeg_windows.sh 결과 폴더: ffmpeg.exe 를 bin\, licenses\ 를 licenses\ffmpeg\ 에 넣습니다
   --check           필요한 도구와 ffmpeg 폴더만 확인합니다 (아무것도 만들지 않음)
   -h, --help        도움말 출력
@@ -68,7 +68,9 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd -P)"
 CACHE="$OUT/.cache"
 mkdir -p "$CACHE"
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/tractus-win-bundle.XXXXXX")"
+# Tauri Windows 리소스 경로는 CARGO_MANIFEST_DIR(D:)과 같은 드라이브에 있어야 한다(/tmp는 C:라 실패).
+STAGE="$OUT/.stage"
+rm -rf "$STAGE"
 trap 'rm -rf "$STAGE"' EXIT
 
 RT="$STAGE/runtime"
