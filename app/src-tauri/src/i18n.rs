@@ -121,6 +121,39 @@ pub fn merge_ui_lang(raw: Option<&str>, pref: &str) -> Result<String, String> {
     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
 }
 
+pub fn doc_words() -> tractus_core::store::DocWords {
+    tractus_core::store::DocWords {
+        not_converted: t("아직 텍스트로 변환하지 않았습니다."),
+        memo: t("메모"),
+        bookmark: t("북마크"),
+        speaker: t("참석자 {n}"),
+    }
+}
+
+pub fn summary_words() -> tractus_core::summary_io::SummaryWords {
+    if lang() == "en" {
+        tractus_core::summary_io::SummaryWords::english()
+    } else {
+        tractus_core::summary_io::SummaryWords::korean()
+    }
+}
+
+pub fn export_words() -> tractus_core::export::ExportWords {
+    if lang() == "en" {
+        tractus_core::export::ExportWords::english()
+    } else {
+        tractus_core::export::ExportWords::korean()
+    }
+}
+
+pub fn obsidian_words() -> tractus_core::obsidian::ObsidianWords {
+    if lang() == "en" {
+        tractus_core::obsidian::ObsidianWords::english()
+    } else {
+        tractus_core::obsidian::ObsidianWords::korean()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

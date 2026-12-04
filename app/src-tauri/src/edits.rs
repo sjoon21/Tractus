@@ -1,32 +1,27 @@
-//! 노트를 고치는 짧은 명령: 메모·제목·대화 내용·참석자·AI 다듬기 제안·녹음 중 메모, 그리고 내보내기.
-//! 편집 명령 7종은 `tractus-core` + `tractus-index`를 프로세스 안에서 직접 호출하고, `note_sample`·`export_meeting`은 코어 CLI를 유지한다(`BusyGuard`).
+//! 노트를 고치는 짧은 명령: 메모·제목·대화 내용·참석자·AI 다듬기 제안·녹음 중 메모·예시 노트·내보내기.
+//! 9종 모두 `tractus-core` + `tractus-index`를 프로세스 안에서 직접 호출한다(`BusyGuard`).
 
 use crate::applog::log_eprintln;
-use crate::i18n::{t, tv};
-use super::{blocking, is_meeting_id, is_tagged, meetings, run_tractus, stdout_json, summaries, AppState, BusyGuard};
+use crate::i18n::{doc_words, export_words, lang, summary_words, t, tv};
+use super::{blocking, is_meeting_id, is_tagged, meetings, summaries, AppState, BusyGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::fs;
 use std::path::Path;
 use tauri::State;
 use tractus_core::calendar_event::clean_event as clean_core_event;
+use tractus_core::export::{render_export, write_bytes_atomic, ExportError};
 use tractus_core::notes;
 use tractus_core::polish;
+use tractus_core::sample_note;
 use tractus_core::store::{
     apply_speaker_edit, apply_text_edits, edit_transcript, find_meeting_dir, is_memo, is_recorded,
-    memo_lines, note_lock, read_transcript, save_memos, DocWords, SpeakerEdit as CoreSpeakerEdit,
-    StoreError, TextEdit as CoreTextEdit,
+    memo_lines, note_lock, read_transcript, save_memos, SpeakerEdit as CoreSpeakerEdit, StoreError,
+    TextEdit as CoreTextEdit,
 };
+use tractus_core::summary_io::read_summary_data;
 use tractus_index::Index;
-
-fn doc_words() -> DocWords {
-    DocWords {
-        not_converted: t("아직 텍스트로 변환하지 않았습니다."),
-        memo: t("메모"),
-        bookmark: t("북마크"),
-        speaker: t("참석자 {n}"),
-    }
-}
 
 fn sync_index_quietly(home: &Path) {
     let res = Index::open(home).and_then(|mut idx| idx.sync_keywords());
@@ -35,7 +30,7 @@ fn sync_index_quietly(home: &Path) {
     }
 }
 
-fn map_store_err(err: StoreError, fallback: &str) -> String {
+pub(crate) fn map_store_err(err: StoreError, fallback: &str) -> String {
     match err {
         StoreError::NotFound(r) => tv(
             "‘{ref}’에 해당하는 노트가 없습니다. 삭제되었거나 옮겨졌을 수 있습니다.",
@@ -77,6 +72,7 @@ fn map_store_err(err: StoreError, fallback: &str) -> String {
             t("없는 메모는 고칠 수 없습니다 (새로 남기거나 시각·종류를 바꿀 수 없습니다)")
         }
         StoreError::InvalidMarkShape | StoreError::InvalidInput(_) => fallback.to_string(),
+        StoreError::Incomplete(chunks) => format!("{fallback}: incomplete chunks {chunks:?}"),
         StoreError::Io(msg) | StoreError::Json(msg) => format!("{fallback}: {msg}"),
     }
 }
@@ -477,24 +473,27 @@ pub async fn note_save(
     .await
 }
 
-/// 예시 노트(온보딩)를 만들고 그 ID를 돌려준다 (`tractus note sample`, 1-B 대상).
+fn note_sample_in(home: &Path) -> Result<String, String> {
+    let fail = t("예시 노트를 만들지 못했습니다");
+    let (_, mid, _) = sample_note::create(
+        home,
+        lang() == "en",
+        &t("예시"),
+        &doc_words(),
+        &summary_words(),
+    )
+    .map_err(|e| map_store_err(e, &fail))?;
+    if !is_meeting_id(&mid) {
+        return Err(fail);
+    }
+    Ok(mid)
+}
+
+/// 예시 노트(온보딩)를 만들고 그 ID를 돌려준다 (`tractus-core` 직접 호출).
 #[tauri::command]
 pub async fn note_sample(state: State<'_, AppState>) -> Result<String, String> {
-    let s = state.settings();
-    blocking(move || {
-        let v = stdout_json(&run_tractus(
-            &s,
-            &["note".into(), "sample".into()],
-            None,
-            &t("예시 노트를 만들지 못했습니다"),
-        )?)?;
-        v["meeting_id"]
-            .as_str()
-            .filter(|id| is_meeting_id(id))
-            .map(String::from)
-            .ok_or_else(|| t("예시 노트를 만들지 못했습니다"))
-    })
-    .await
+    let home = state.settings().home();
+    blocking(move || note_sample_in(&home)).await
 }
 
 fn note_title_in(home: &Path, id: &str, raw_title: &str) -> Result<String, String> {
@@ -541,13 +540,13 @@ pub async fn note_title(
 const EXPORT_FORMATS: &[&str] = &["txt", "md", "srt", "vtt", "csv", "docx", "bundle"];
 const EXPORT_PARTS: &[&str] = &["transcript", "memo", "marks"];
 
-fn export_args(
+fn validate_export(
     id: &str,
     format: &str,
     out: &Path,
     summaries: &[String],
     parts: Option<&[String]>,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, Option<HashSet<String>>), String> {
     let picks_ok = match parts {
         Some(p) => {
             ["md", "docx"].contains(&format)
@@ -571,18 +570,68 @@ fn export_args(
             ],
         ));
     }
-    let out = out.to_string_lossy();
-    let mut args: Vec<String> = ["export", id, "--format", format, "--out", &out, "--force"]
-        .map(String::from)
-        .to_vec();
-    args.extend(summaries.iter().map(|k| format!("--summary={k}")));
-    if let Some(p) = parts {
-        args.push(format!("--parts={}", p.join(",")));
+    let mut uniq_keys = Vec::new();
+    for k in summaries {
+        if !uniq_keys.contains(k) {
+            uniq_keys.push(k.clone());
+        }
     }
-    Ok(args)
+    let picked = parts.map(|p| {
+        p.iter()
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty())
+            .collect::<HashSet<_>>()
+    });
+    Ok((uniq_keys, picked))
 }
 
-/// 내보내고 Finder에서 그 파일을 보여 준다 (1-B 대상).
+fn export_meeting_in(
+    home: &Path,
+    id: &str,
+    format: &str,
+    out: &Path,
+    summaries: &[String],
+    parts: Option<&[String]>,
+) -> Result<String, String> {
+    let (uniq_keys, picked) = validate_export(id, format, out, summaries, parts)?;
+    let fail = t("내보내지 못했습니다");
+    let dir = find_meeting_dir(&home.join("meetings"), id).map_err(|e| map_store_err(e, &fail))?;
+    if uniq_keys.iter().any(|k| read_summary_data(&dir, k).is_none()) {
+        return Err(t("요약을 찾을 수 없습니다."));
+    }
+    let bytes = render_export(
+        &dir,
+        format,
+        None,
+        Some(&uniq_keys),
+        picked.as_ref(),
+        &export_words(),
+    )
+    .map_err(|e| match e {
+        ExportError::NoSubtitlesMemo => t("메모는 자막 파일로 내보낼 수 없습니다."),
+        ExportError::NoSubtitlesRecorded => t("아직 텍스트로 변환하지 않아 자막 파일로 내보낼 수 없습니다. 먼저 텍스트로 변환하세요."),
+        ExportError::NoSelectOutsideMdDocx => t("요약과 넣을 내용은 Markdown·Word에서만 고를 수 있습니다."),
+        ExportError::InvalidXmlChar(_) => t("제목이나 대화 내용에 쓸 수 없는 글자가 있습니다."),
+        ExportError::Store(s) => map_store_err(s, &fail),
+        ExportError::Io(msg) => tv(
+            "{path}에 저장할 수 없습니다 ({error})",
+            &[("path", out.display().to_string()), ("error", msg)],
+        ),
+        ExportError::UnsupportedFormat(_) | ExportError::Zip(_) => format!("{fail}\n{e}"),
+    })?;
+    write_bytes_atomic(out, &bytes).map_err(|e| {
+        tv(
+            "{path}에 저장할 수 없습니다 ({error})",
+            &[("path", out.display().to_string()), ("error", e.to_string())],
+        )
+    })?;
+    Ok(fs::canonicalize(out)
+        .unwrap_or_else(|_| out.to_path_buf())
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// 내보내고 Finder에서 그 파일을 보여 준다 (`tractus-core` 직접 호출).
 #[tauri::command]
 pub async fn export_meeting(
     state: State<'_, AppState>,
@@ -592,16 +641,13 @@ pub async fn export_meeting(
     summaries: Vec<String>,
     parts: Option<Vec<String>>,
 ) -> Result<String, String> {
-    let s = state.settings();
-    let args = export_args(&id, &format, Path::new(&out), &summaries, parts.as_deref())?;
+    let out_path = Path::new(&out).to_path_buf();
+    let _ = validate_export(&id, &format, &out_path, &summaries, parts.as_deref())?;
+    let home = state.settings().home();
     let guard = BusyGuard::new(&state.busy, &id);
     blocking(move || {
         let _guard = guard;
-        let v = stdout_json(&run_tractus(&s, &args, None, &t("내보내지 못했습니다"))?)?;
-        let path = v["path"]
-            .as_str()
-            .ok_or_else(|| t("내보낸 파일 위치를 알 수 없습니다"))?
-            .to_string();
+        let path = export_meeting_in(&home, &id, &format, &out_path, &summaries, parts.as_deref())?;
         if let Err(e) = tauri_plugin_opener::reveal_item_in_dir(&path) {
             log_eprintln!("Finder에서 보여 주지 못했습니다: {e}");
         }
@@ -799,32 +845,53 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn export_command_args() {
+    fn export_validation_and_in_process_sample_and_export() {
         let out = Path::new("/Users/me/Desktop/2026-10-02_주간회의.docx");
-        assert_eq!(
-            export_args("01ABC", "docx", out, &[], None).unwrap(),
-            ["export", "01ABC", "--format", "docx", "--out", out.to_str().unwrap(), "--force"]
-        );
-        assert!(export_args("01ABC", "pdf", out, &[], None).is_err());
-        assert!(export_args("01ABC", "--force", out, &[], None).is_err());
-        assert!(export_args("01ABC", "txt", Path::new("rel.txt"), &[], None).is_err());
-        assert!(export_args("../x", "txt", out, &[], None).is_err());
-    }
+        assert!(validate_export("01ABC", "docx", out, &[], None).is_ok());
+        assert!(validate_export("01ABC", "pdf", out, &[], None).is_err());
+        assert!(validate_export("01ABC", "--force", out, &[], None).is_err());
+        assert!(validate_export("01ABC", "txt", Path::new("rel.txt"), &[], None).is_err());
+        assert!(validate_export("../x", "txt", out, &[], None).is_err());
 
-    #[cfg(unix)]
-    #[test]
-    fn export_picks_summaries_and_parts() {
-        let out = Path::new("/Users/me/Desktop/a.md");
+        let md_out = Path::new("/Users/me/Desktop/a.md");
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let args = export_args("01ABC", "md", out, &s(&["minutes", "brief"]), Some(&s(&["transcript", "marks"]))).unwrap();
-        assert_eq!(args[7..], ["--summary=minutes", "--summary=brief", "--parts=transcript,marks"]);
-        assert_eq!(export_args("01ABC", "docx", out, &s(&["meeting"]), Some(&[])).unwrap().last().unwrap(), "--parts=");
-        assert_eq!(export_args("01ABC", "md", out, &[], Some(&s(&["memo"]))).unwrap()[7..], ["--parts=memo"]);
-        assert!(export_args("01ABC", "md", out, &s(&["../x"]), Some(&[])).is_err());
-        assert!(export_args("01ABC", "md", out, &s(&["--force"]), Some(&[])).is_err());
-        assert!(export_args("01ABC", "md", out, &[], Some(&s(&["audio"]))).is_err());
-        assert!(export_args("01ABC", "md", out, &[], Some(&s(&["transcript,memo"]))).is_err());
-        assert!(export_args("01ABC", "txt", out, &[], Some(&s(&["transcript"]))).is_err());
-        assert!(export_args("01ABC", "md", out, &s(&["brief"]), None).is_err());
+        let (keys, parts) = validate_export(
+            "01ABC",
+            "md",
+            md_out,
+            &s(&["minutes", "brief"]),
+            Some(&s(&["transcript", "marks"])),
+        )
+        .unwrap();
+        assert_eq!(keys, ["minutes", "brief"]);
+        assert_eq!(
+            parts.unwrap(),
+            HashSet::from(["transcript".to_string(), "marks".to_string()])
+        );
+        assert!(validate_export("01ABC", "docx", md_out, &s(&["meeting"]), Some(&[])).is_ok());
+        assert!(validate_export("01ABC", "md", md_out, &s(&["../x"]), Some(&[])).is_err());
+        assert!(validate_export("01ABC", "md", md_out, &s(&["--force"]), Some(&[])).is_err());
+        assert!(validate_export("01ABC", "md", md_out, &[], Some(&s(&["audio"]))).is_err());
+        assert!(validate_export("01ABC", "md", md_out, &[], Some(&s(&["transcript,memo"]))).is_err());
+        assert!(validate_export("01ABC", "txt", md_out, &[], Some(&s(&["transcript"]))).is_err());
+        assert!(validate_export("01ABC", "md", md_out, &s(&["brief"]), None).is_err());
+
+        let home = temp_home("sample_exp");
+        let mid = note_sample_in(&home).unwrap();
+        let md_file = home.join("out.md");
+        let docx_file = home.join("out.docx");
+        let res_md = export_meeting_in(&home, &mid, "md", &md_file, &[], None).unwrap();
+        assert!(fs::read_to_string(&res_md).unwrap().contains("주간 개발 회의"));
+        let res_docx = export_meeting_in(
+            &home,
+            &mid,
+            "docx",
+            &docx_file,
+            &["meeting".into(), "enhanced".into()],
+            Some(&["transcript".into(), "memo".into()]),
+        )
+        .unwrap();
+        assert!(fs::metadata(&res_docx).unwrap().len() > 100);
+        let _ = fs::remove_dir_all(&home);
     }
 }
