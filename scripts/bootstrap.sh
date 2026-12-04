@@ -109,9 +109,37 @@ PATH="$USER_PATH:$PATH"
 ok "Homebrew $("$BREW" --version | head -1 | awk '{print $2}') ($BREW)"
 
 # ── 4. 빠진 도구 찾기 ────────────────────────────────────
-# Brewfile의 formula 이름 → PATH에서 찾을 명령. 이미 PATH에 있으면(rustup, nvm 등) 중복 설치하지 않는다.
+# Brewfile의 formula 이름 → PATH/Homebrew에서 확인. 이미 PATH에 있으면(rustup, nvm 등) 중복 설치하지 않는다.
+brew_lib_prefix() {
+  local pkg="$1" p=""
+  p="$("$BREW" --prefix "$pkg" 2>/dev/null || true)"
+  if [ -n "$p" ] && [ -d "$p" ]; then
+    printf '%s\n' "$p"
+    return 0
+  fi
+  for base in /opt/homebrew/opt /usr/local/opt; do
+    if [ -d "$base/$pkg" ]; then
+      printf '%s\n' "$base/$pkg"
+      return 0
+    fi
+  done
+  return 1
+}
+
 tool_cmd() { case "$1" in rust) echo cargo ;; *) echo "$1" ;; esac; }
 tool_ok() {
+  case "$1" in
+    mlx)
+      local p; p="$(brew_lib_prefix mlx || true)"
+      [ -n "$p" ] && [ -f "$p/lib/libmlx.dylib" ] && [ -f "$p/lib/mlx.metallib" ]
+      return $?
+      ;;
+    mlx-c)
+      local p; p="$(brew_lib_prefix mlx-c || true)"
+      [ -n "$p" ] && [ -f "$p/lib/libmlxc.dylib" ]
+      return $?
+      ;;
+  esac
   command -v "$(tool_cmd "$1")" >/dev/null 2>&1 || return 1
   [ "$1" = node ] || return 0
   ver_ge "$(node -v | sed 's/^v//')" "$MIN_NODE"
@@ -120,6 +148,7 @@ tool_version() {
   case "$1" in
     rust) cargo --version | awk '{print $2}' ;;
     node) node -v | sed 's/^v//' ;;
+    mlx|mlx-c) "$BREW" list --versions "$1" 2>/dev/null | awk '{print $2}' | head -1 ;;
     *) "$1" --version 2>/dev/null | head -1 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1 ;;
   esac
 }

@@ -15,6 +15,7 @@ NOTES_FILE=""
 CHECK_ONLY=0
 PUBLISH=0
 WITH_FLUID=""
+ALLOW_HOST_MINOS=""
 
 usage() {
   cat <<'USAGE'
@@ -25,6 +26,7 @@ usage() {
   --notes-file <파일>         릴리스 노트 (기본: docs/releases/v<버전>.md. 앞머리의 summary·summary_en + 웹 페이지 주소가
                               latest.json 의 notes(앱 업데이트 칸), 본문이 GitHub 릴리스 본문이 된다. 웹 페이지는 main에 합치면 Pages가 만든다)
   --with-fluid                build_app_bundle.sh 에 넘깁니다 (9명 이상 참석자 구분 도우미 포함)
+  --allow-host-minos          build_app_bundle.sh 에 넘깁니다 (로컬 Homebrew minos > 14.4 허용)
   --out <폴더>                결과를 둘 폴더 (기본: dist/release/<버전>)
   --publish                   gh release create 를 실제로 실행합니다 (기본은 명령만 출력합니다)
   --check                     도구·서명 키가 있는지만 확인합니다 (아무것도 만들지 않습니다)
@@ -46,6 +48,7 @@ while [ $# -gt 0 ]; do
     --check) CHECK_ONLY=1 ;;
     --publish) PUBLISH=1 ;;
     --with-fluid) WITH_FLUID="--with-fluid" ;;
+    --allow-host-minos) ALLOW_HOST_MINOS="--allow-host-minos" ;;
     --skip-build) [ $# -ge 2 ] || { echo "--skip-build 뒤에 Tractus.app 경로를 적어 주세요" >&2; exit 2; }; APP="$2"; shift ;;
     --notes-file) [ $# -ge 2 ] || { echo "--notes-file 뒤에 파일을 적어 주세요" >&2; exit 2; }; NOTES_FILE="$2"; shift ;;
     --out) [ $# -ge 2 ] || { echo "--out 뒤에 폴더를 적어 주세요" >&2; exit 2; }; OUT="$2"; shift ;;
@@ -93,7 +96,7 @@ mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd -P)"
 
 if [ -z "$APP" ]; then
   step "1. 앱 만들기 (scripts/build_app_bundle.sh)"
-  "$REPO/scripts/build_app_bundle.sh" --out "$OUT/app.noindex" $WITH_FLUID   # .noindex: Spotlight가 사본을 앱으로 띄우지 않게
+  "$REPO/scripts/build_app_bundle.sh" --out "$OUT/app.noindex" $WITH_FLUID $ALLOW_HOST_MINOS   # .noindex: Spotlight가 사본을 앱으로 띄우지 않게
   APP="$OUT/app.noindex/Tractus.app"
 fi
 APP="$(cd "$APP" && pwd -P)"
