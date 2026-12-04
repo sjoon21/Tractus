@@ -61,6 +61,7 @@ def _glossary_header() -> str:
     return t("# 자주 쓰는 단어\n\n녹음을 텍스트로 변환할 때 이 단어들을 더 정확하게 인식합니다. 한 줄에 하나씩 `- 단어` 형식으로 적습니다.\n\n")
 
 
+# 규칙을 바꾸면 crates/tractus-core/src/glossary.rs와 tests/fixtures/parity/glossary.json(scripts/gen_parity_fixtures.py)도 함께 바꾼다
 GLOSSARY_LOCK = ".glossary.lock"
 GLOSSARY_TERM_MAX = 40  # 글자 수. 단어가 아닌 문장을 넣으면 hotwords가 방해 단어가 된다. 측정한 값이 아니다
 GLOSSARY_MAX = 300  # 개수. ASR은 앞의 50개만 쓰지만(asr.HOTWORDS_MAX) 모아 둘 곳은 넉넉히. 측정한 값이 아니다
