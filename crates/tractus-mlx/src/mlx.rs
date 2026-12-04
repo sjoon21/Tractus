@@ -194,6 +194,11 @@ mod imp {
         ) -> c_int,
         mlx_sigmoid: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
         mlx_tanh: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
+        mlx_erf: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
+        mlx_exp: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
+        mlx_log: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
+        mlx_sin: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
+        mlx_cos: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
         mlx_sqrt: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
         mlx_rsqrt: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
         mlx_square: unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_stream) -> c_int,
@@ -208,8 +213,22 @@ mod imp {
         mlx_zeros:
             unsafe extern "C" fn(*mut mlx_array, *const c_int, usize, MlxDtype, mlx_stream)
                 -> c_int,
+        mlx_full: unsafe extern "C" fn(
+            *mut mlx_array,
+            *const c_int,
+            usize,
+            mlx_array,
+            MlxDtype,
+            mlx_stream,
+        ) -> c_int,
         mlx_arange:
             unsafe extern "C" fn(*mut mlx_array, f64, f64, f64, MlxDtype, mlx_stream) -> c_int,
+        mlx_argmax_axis:
+            unsafe extern "C" fn(*mut mlx_array, mlx_array, c_int, bool, mlx_stream) -> c_int,
+        mlx_softmax_axis:
+            unsafe extern "C" fn(*mut mlx_array, mlx_array, c_int, bool, mlx_stream) -> c_int,
+        mlx_logsumexp_axis:
+            unsafe extern "C" fn(*mut mlx_array, mlx_array, c_int, bool, mlx_stream) -> c_int,
         mlx_sum_axes: unsafe extern "C" fn(
             *mut mlx_array,
             mlx_array,
@@ -247,6 +266,18 @@ mod imp {
                 -> c_int,
         mlx_slice: unsafe extern "C" fn(
             *mut mlx_array,
+            mlx_array,
+            *const c_int,
+            usize,
+            *const c_int,
+            usize,
+            *const c_int,
+            usize,
+            mlx_stream,
+        ) -> c_int,
+        mlx_slice_update: unsafe extern "C" fn(
+            *mut mlx_array,
+            mlx_array,
             mlx_array,
             *const c_int,
             usize,
@@ -337,6 +368,14 @@ mod imp {
         ) -> c_int,
         mlx_fast_rms_norm:
             unsafe extern "C" fn(*mut mlx_array, mlx_array, mlx_array, f32, mlx_stream) -> c_int,
+        mlx_fast_layer_norm: unsafe extern "C" fn(
+            *mut mlx_array,
+            mlx_array,
+            mlx_array,
+            mlx_array,
+            f32,
+            mlx_stream,
+        ) -> c_int,
         mlx_fast_rope: unsafe extern "C" fn(
             *mut mlx_array,
             mlx_array,
@@ -540,13 +579,22 @@ mod imp {
                     mlx_addmm: sym(opened, c"mlx_addmm")?,
                     mlx_sigmoid: sym(opened, c"mlx_sigmoid")?,
                     mlx_tanh: sym(opened, c"mlx_tanh")?,
+                    mlx_erf: sym(opened, c"mlx_erf")?,
+                    mlx_exp: sym(opened, c"mlx_exp")?,
+                    mlx_log: sym(opened, c"mlx_log")?,
+                    mlx_sin: sym(opened, c"mlx_sin")?,
+                    mlx_cos: sym(opened, c"mlx_cos")?,
                     mlx_sqrt: sym(opened, c"mlx_sqrt")?,
                     mlx_rsqrt: sym(opened, c"mlx_rsqrt")?,
                     mlx_square: sym(opened, c"mlx_square")?,
                     mlx_equal: sym(opened, c"mlx_equal")?,
                     mlx_where: sym(opened, c"mlx_where")?,
                     mlx_zeros: sym(opened, c"mlx_zeros")?,
+                    mlx_full: sym(opened, c"mlx_full")?,
                     mlx_arange: sym(opened, c"mlx_arange")?,
+                    mlx_argmax_axis: sym(opened, c"mlx_argmax_axis")?,
+                    mlx_softmax_axis: sym(opened, c"mlx_softmax_axis")?,
+                    mlx_logsumexp_axis: sym(opened, c"mlx_logsumexp_axis")?,
                     mlx_sum_axes: sym(opened, c"mlx_sum_axes")?,
                     mlx_mean_axes: sym(opened, c"mlx_mean_axes")?,
                     mlx_mean_axis: sym(opened, c"mlx_mean_axis")?,
@@ -555,6 +603,7 @@ mod imp {
                     mlx_transpose_axes: sym(opened, c"mlx_transpose_axes")?,
                     mlx_broadcast_to: sym(opened, c"mlx_broadcast_to")?,
                     mlx_slice: sym(opened, c"mlx_slice")?,
+                    mlx_slice_update: sym(opened, c"mlx_slice_update")?,
                     mlx_take_axis: sym(opened, c"mlx_take_axis")?,
                     mlx_concatenate_axis: sym(opened, c"mlx_concatenate_axis")?,
                     mlx_stack_axis: sym(opened, c"mlx_stack_axis")?,
@@ -567,6 +616,7 @@ mod imp {
                     mlx_dequantize: sym(opened, c"mlx_dequantize")?,
                     mlx_quantized_matmul: sym(opened, c"mlx_quantized_matmul")?,
                     mlx_fast_rms_norm: sym(opened, c"mlx_fast_rms_norm")?,
+                    mlx_fast_layer_norm: sym(opened, c"mlx_fast_layer_norm")?,
                     mlx_fast_rope: sym(opened, c"mlx_fast_rope")?,
                     mlx_fast_scaled_dot_product_attention: sym(
                         opened,
@@ -813,30 +863,34 @@ mod imp {
             Ok(out)
         }
 
-        pub fn to_vec_f32(&self, s: &Stream) -> Result<Vec<f32>> {
-            let f32_arr = if self.dtype() == MlxDtype::Float32 {
+        fn to_contiguous_dtype(&self, dtype: MlxDtype, s: &Stream) -> Result<Self> {
+            let typed = if self.dtype() == dtype {
                 self.clone()
             } else {
-                self.astype_f32(s)?
+                self.astype(dtype, s)?
             };
             let mut is_row_contig = false;
             check(
-                unsafe { (self.lib._mlx_array_is_row_contiguous)(&mut is_row_contig, f32_arr.raw) },
+                unsafe { (self.lib._mlx_array_is_row_contiguous)(&mut is_row_contig, typed.raw) },
                 "_mlx_array_is_row_contiguous",
             )?;
-            let contig = if is_row_contig {
-                f32_arr
+            if is_row_contig {
+                Ok(typed)
             } else {
                 let mut c = unsafe { (self.lib.mlx_array_new)() };
                 check(
-                    unsafe { (self.lib.mlx_contiguous)(&mut c, f32_arr.raw, false, s.raw) },
+                    unsafe { (self.lib.mlx_contiguous)(&mut c, typed.raw, false, s.raw) },
                     "mlx_contiguous",
                 )?;
-                Self {
+                Ok(Self {
                     lib: self.lib,
                     raw: c,
-                }
-            };
+                })
+            }
+        }
+
+        pub fn to_vec_f32(&self, s: &Stream) -> Result<Vec<f32>> {
+            let contig = self.to_contiguous_dtype(MlxDtype::Float32, s)?;
             contig.eval()?;
             let n = contig.size();
             if n == 0 {
@@ -847,6 +901,31 @@ mod imp {
                 return Err(MlxError::Runtime("mlx_array_data_float32 null".into()));
             }
             Ok(unsafe { std::slice::from_raw_parts(ptr, n) }.to_vec())
+        }
+
+        pub fn to_vec_i32(&self, s: &Stream) -> Result<Vec<i32>> {
+            let contig = self.to_contiguous_dtype(MlxDtype::Int32, s)?;
+            contig.eval()?;
+            let n = contig.size();
+            if n == 0 {
+                return Ok(Vec::new());
+            }
+            let ptr = unsafe { (self.lib.mlx_array_data_int32)(contig.raw) };
+            if ptr.is_null() {
+                return Err(MlxError::Runtime("mlx_array_data_int32 null".into()));
+            }
+            Ok(unsafe { std::slice::from_raw_parts(ptr, n) }.to_vec())
+        }
+
+        pub fn item_i32(&self, s: &Stream) -> Result<i32> {
+            let v = self.to_vec_i32(s)?;
+            if v.len() != 1 {
+                return Err(MlxError::Runtime(format!(
+                    "item_i32 expected size 1, got {}",
+                    v.len()
+                )));
+            }
+            Ok(v[0])
         }
     }
 
@@ -915,11 +994,69 @@ mod imp {
         Ok(out)
     }
 
+    pub fn load_safetensors_dir(model_dir: &Path, s: &Stream) -> Result<HashMap<String, MlxArray>> {
+        let single = model_dir.join("model.safetensors");
+        if single.is_file() {
+            return load_safetensors(&single, s);
+        }
+        let mut shards: Vec<PathBuf> = std::fs::read_dir(model_dir)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension().and_then(|e| e.to_str()) == Some("safetensors")
+                    && !p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with('.'))
+            })
+            .collect();
+        shards.sort();
+        if shards.is_empty() {
+            return Err(MlxError::Model(format!(
+                "safetensors 파일 없음: {}",
+                model_dir.display()
+            )));
+        }
+        let mut out = HashMap::new();
+        for p in shards {
+            out.extend(load_safetensors(&p, s)?);
+        }
+        Ok(out)
+    }
+
     pub fn zeros(shape: &[i32], dtype: MlxDtype, s: &Stream) -> Result<MlxArray> {
         let mut out = unsafe { (s.lib.mlx_array_new)() };
         check(
             unsafe { (s.lib.mlx_zeros)(&mut out, shape.as_ptr(), shape.len(), dtype, s.raw) },
             "mlx_zeros",
+        )?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn full(shape: &[i32], val: &MlxArray, dtype: MlxDtype, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(
+            unsafe {
+                (s.lib.mlx_full)(
+                    &mut out,
+                    shape.as_ptr(),
+                    shape.len(),
+                    val.raw,
+                    dtype,
+                    s.raw,
+                )
+            },
+            "mlx_full",
+        )?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn arange(start: f64, stop: f64, step: f64, dtype: MlxDtype, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(
+            unsafe { (s.lib.mlx_arange)(&mut out, start, stop, step, dtype, s.raw) },
+            "mlx_arange",
         )?;
         Ok(MlxArray { lib: s.lib, raw: out })
     }
@@ -1007,9 +1144,80 @@ mod imp {
 
     pub fn tanh(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
         let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(unsafe { (s.lib.mlx_tanh)(&mut out, a.raw, s.raw) }, "mlx_tanh")?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn erf(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(unsafe { (s.lib.mlx_erf)(&mut out, a.raw, s.raw) }, "mlx_erf")?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn gelu(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
+        let dt = a.dtype();
+        let inv_sqrt2 = MlxArray::scalar_f32(std::f32::consts::FRAC_1_SQRT_2)?.astype(dt, s)?;
+        let half = MlxArray::scalar_f32(0.5)?.astype(dt, s)?;
+        let one = MlxArray::scalar_f32(1.0)?.astype(dt, s)?;
+        let inner = multiply(a, &inv_sqrt2, s)?;
+        let e = erf(&inner, s)?;
+        let one_plus = add(&one, &e, s)?;
+        let scaled = multiply(a, &half, s)?;
+        multiply(&scaled, &one_plus, s)
+    }
+
+    pub fn exp(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(unsafe { (s.lib.mlx_exp)(&mut out, a.raw, s.raw) }, "mlx_exp")?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn log(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(unsafe { (s.lib.mlx_log)(&mut out, a.raw, s.raw) }, "mlx_log")?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn sin(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(unsafe { (s.lib.mlx_sin)(&mut out, a.raw, s.raw) }, "mlx_sin")?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn cos(a: &MlxArray, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(unsafe { (s.lib.mlx_cos)(&mut out, a.raw, s.raw) }, "mlx_cos")?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn argmax_axis(a: &MlxArray, axis: i32, keepdims: bool, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
         check(
-            unsafe { (s.lib.mlx_tanh)(&mut out, a.raw, s.raw) },
-            "mlx_tanh",
+            unsafe { (s.lib.mlx_argmax_axis)(&mut out, a.raw, axis, keepdims, s.raw) },
+            "mlx_argmax_axis",
+        )?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn softmax_axis(a: &MlxArray, axis: i32, precise: bool, s: &Stream) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(
+            unsafe { (s.lib.mlx_softmax_axis)(&mut out, a.raw, axis, precise, s.raw) },
+            "mlx_softmax_axis",
+        )?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn logsumexp_axis(
+        a: &MlxArray,
+        axis: i32,
+        keepdims: bool,
+        s: &Stream,
+    ) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(
+            unsafe { (s.lib.mlx_logsumexp_axis)(&mut out, a.raw, axis, keepdims, s.raw) },
+            "mlx_logsumexp_axis",
         )?;
         Ok(MlxArray { lib: s.lib, raw: out })
     }
@@ -1155,6 +1363,35 @@ mod imp {
                 )
             },
             "mlx_slice",
+        )?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
+    pub fn slice_update(
+        src: &MlxArray,
+        update: &MlxArray,
+        start: &[i32],
+        stop: &[i32],
+        strides: &[i32],
+        s: &Stream,
+    ) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        check(
+            unsafe {
+                (s.lib.mlx_slice_update)(
+                    &mut out,
+                    src.raw,
+                    update.raw,
+                    start.as_ptr(),
+                    start.len(),
+                    stop.as_ptr(),
+                    stop.len(),
+                    strides.as_ptr(),
+                    strides.len(),
+                    s.raw,
+                )
+            },
+            "mlx_slice_update",
         )?;
         Ok(MlxArray { lib: s.lib, raw: out })
     }
@@ -1435,6 +1672,23 @@ mod imp {
         Ok(MlxArray { lib: s.lib, raw: out })
     }
 
+    pub fn layer_norm(
+        x: &MlxArray,
+        weight: Option<&MlxArray>,
+        bias: Option<&MlxArray>,
+        eps: f32,
+        s: &Stream,
+    ) -> Result<MlxArray> {
+        let mut out = unsafe { (s.lib.mlx_array_new)() };
+        let w_raw = weight.map_or_else(empty_raw, |w| w.raw);
+        let b_raw = bias.map_or_else(empty_raw, |b| b.raw);
+        check(
+            unsafe { (s.lib.mlx_fast_layer_norm)(&mut out, x.raw, w_raw, b_raw, eps, s.raw) },
+            "mlx_fast_layer_norm",
+        )?;
+        Ok(MlxArray { lib: s.lib, raw: out })
+    }
+
     pub fn rope(
         x: &MlxArray,
         dims: i32,
@@ -1476,11 +1730,25 @@ mod imp {
         causal: bool,
         s: &Stream,
     ) -> Result<MlxArray> {
+        sdpa_masked(queries, keys, values, scale, None, causal, s)
+    }
+
+    pub fn sdpa_masked(
+        queries: &MlxArray,
+        keys: &MlxArray,
+        values: &MlxArray,
+        scale: f32,
+        mask: Option<&MlxArray>,
+        causal: bool,
+        s: &Stream,
+    ) -> Result<MlxArray> {
         let mut out = unsafe { (s.lib.mlx_array_new)() };
-        let mode = if causal {
-            c"causal".as_ptr()
+        let (mode, mask_raw) = if let Some(m) = mask {
+            (c"array".as_ptr(), m.raw)
+        } else if causal {
+            (c"causal".as_ptr(), empty_raw())
         } else {
-            c"".as_ptr()
+            (c"".as_ptr(), empty_raw())
         };
         check(
             unsafe {
@@ -1491,7 +1759,7 @@ mod imp {
                     values.raw,
                     scale,
                     mode,
-                    empty_raw(),
+                    mask_raw,
                     empty_raw(),
                     false,
                     s.raw,
@@ -1646,6 +1914,12 @@ mod imp {
         pub fn to_vec_f32(&self, _s: &Stream) -> Result<Vec<f32>> {
             Err(MlxError::UnsupportedPlatform)
         }
+        pub fn to_vec_i32(&self, _s: &Stream) -> Result<Vec<i32>> {
+            Err(MlxError::UnsupportedPlatform)
+        }
+        pub fn item_i32(&self, _s: &Stream) -> Result<i32> {
+            Err(MlxError::UnsupportedPlatform)
+        }
     }
 
     pub fn is_available() -> bool {
@@ -1654,7 +1928,16 @@ mod imp {
     pub fn load_safetensors(_path: &Path, _s: &Stream) -> Result<HashMap<String, MlxArray>> {
         Err(MlxError::UnsupportedPlatform)
     }
+    pub fn load_safetensors_dir(_model_dir: &Path, _s: &Stream) -> Result<HashMap<String, MlxArray>> {
+        Err(MlxError::UnsupportedPlatform)
+    }
     pub fn zeros(_shape: &[i32], _dtype: MlxDtype, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn full(_shape: &[i32], _val: &MlxArray, _dtype: MlxDtype, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn arange(_start: f64, _stop: f64, _step: f64, _dtype: MlxDtype, _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
     pub fn add(_a: &MlxArray, _b: &MlxArray, _s: &Stream) -> Result<MlxArray> {
@@ -1685,6 +1968,33 @@ mod imp {
         Err(MlxError::UnsupportedPlatform)
     }
     pub fn tanh(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn erf(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn gelu(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn exp(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn log(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn sin(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn cos(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn argmax_axis(_a: &MlxArray, _axis: i32, _keepdims: bool, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn softmax_axis(_a: &MlxArray, _axis: i32, _precise: bool, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn logsumexp_axis(_a: &MlxArray, _axis: i32, _keepdims: bool, _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
     pub fn sqrt(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
@@ -1726,6 +2036,9 @@ mod imp {
     pub fn slice(_a: &MlxArray, _start: &[i32], _stop: &[i32], _strides: &[i32], _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
+    pub fn slice_update(_src: &MlxArray, _update: &MlxArray, _start: &[i32], _stop: &[i32], _strides: &[i32], _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
     pub fn take_axis(_a: &MlxArray, _indices: &MlxArray, _axis: i32, _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
@@ -1764,10 +2077,16 @@ mod imp {
     pub fn rms_norm(_x: &MlxArray, _weight: Option<&MlxArray>, _eps: f32, _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
+    pub fn layer_norm(_x: &MlxArray, _weight: Option<&MlxArray>, _bias: Option<&MlxArray>, _eps: f32, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
     pub fn rope(_x: &MlxArray, _dims: i32, _traditional: bool, _base: f32, _scale: f32, _offset: i32, _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
     pub fn sdpa(_queries: &MlxArray, _keys: &MlxArray, _values: &MlxArray, _scale: f32, _causal: bool, _s: &Stream) -> Result<MlxArray> {
+        Err(MlxError::UnsupportedPlatform)
+    }
+    pub fn sdpa_masked(_queries: &MlxArray, _keys: &MlxArray, _values: &MlxArray, _scale: f32, _mask: Option<&MlxArray>, _causal: bool, _s: &Stream) -> Result<MlxArray> {
         Err(MlxError::UnsupportedPlatform)
     }
     pub fn l2_norm_last_keepdims(_a: &MlxArray, _s: &Stream) -> Result<MlxArray> {
