@@ -4988,6 +4988,7 @@ dependencies = [
  "tractus-core",
  "tractus-index",
  "tractus-llm",
+ "tractus-onnx",
 ]
 
 [[package]]

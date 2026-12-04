@@ -370,3 +370,130 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
     let _ = TcpStream::connect(addr);
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn voices_cli_list_consent_and_forget_work_end_to_end() {
+    let d = tmp("voices_cli");
+    let home = d.join("home");
+    let models = d.join("models");
+    let mdir = home.join("meetings");
+    fs::create_dir_all(&mdir).unwrap();
+    fs::create_dir_all(&models).unwrap();
+
+    // voices.json (생체 벡터 포함)
+    let p1 = "01P1AAAAAAAAAAAAAAAAAAAAAA";
+    let p2 = "01P2BBBBBBBBBBBBBBBBBBBBBB";
+    let profiles = json!({
+        "version": 1,
+        "model": tractus_core::voices::MODEL_ID,
+        "people": [
+            {
+                "id": p1,
+                "name": "홍길동",
+                "created_at": "2026-10-07T10:00:00+09:00",
+                "consent": true,
+                "samples": [{"embedding": [1.0, 0.0], "meeting_id": "m1", "added_at": "2026-10-07T10:00:00+09:00"}]
+            },
+            {
+                "id": p2,
+                "name": "김영희",
+                "created_at": "2026-10-07T11:00:00+09:00",
+                "consent": true,
+                "samples": [{"embedding": [0.0, 1.0], "meeting_id": "m2", "added_at": "2026-10-07T11:00:00+09:00"}]
+            }
+        ]
+    });
+    fs::write(home.join("voices.json"), serde_json::to_string(&profiles).unwrap()).unwrap();
+
+    // 회의 1 (transcript.json에 p1 suggested + dismissed)
+    let m1 = mdir.join("2026-10-01_m1_01M10000000000000000000000");
+    fs::create_dir_all(&m1).unwrap();
+    fs::write(
+        m1.join("transcript.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema_version": 2,
+            "meeting_id": "01M10000000000000000000000",
+            "title": "회의1",
+            "created_at": "2026-10-01T10:00:00+09:00",
+            "audio": {"file": "audio.ogg", "duration_sec": 5.0, "source": "x.wav", "sha256": "abc"},
+            "asr": {"model": "m", "track": "lite", "runtime": "onnxruntime", "language": "auto", "hotwords": []},
+            "speakers": {
+                "S1": {"name": Value::Null, "suggested": {"person_id": p1, "name": "홍길동", "score": 0.9}},
+                "S2": {"name": Value::Null, "dismissed": [p1]}
+            },
+            "diarization": Value::Null,
+            "segments": [
+                {"id": "s0001", "start": 0.0, "end": 2.0, "text": "가", "speaker": "S1"},
+                {"id": "s0002", "start": 2.0, "end": 4.0, "text": "나", "speaker": "S2"}
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 회의 2 (미완료 .job.json에 p1, p2 제안)
+    let m2 = mdir.join("2026-10-02_m2_01M20000000000000000000000");
+    fs::create_dir_all(&m2).unwrap();
+    fs::write(
+        m2.join(".job.json"),
+        serde_json::to_string_pretty(&json!({
+            "meeting_id": "01M20000000000000000000000",
+            "suggestions": {
+                "S1": {"person_id": p1, "name": "홍길동", "score": 0.85},
+                "S2": {"person_id": p2, "name": "김영희", "score": 0.88}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 1. voices list --json (임베딩 벡터 비노출 검증)
+    let list_out = Command::new(bin())
+        .args(["voices", "list", "--json"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(list_out.status.success());
+    let stdout_str = String::from_utf8_lossy(&list_out.stdout);
+    assert!(!stdout_str.contains("embedding"), "stdout must never leak embeddings: {stdout_str}");
+    let list_json: Value = serde_json::from_str(&stdout_str).unwrap();
+    assert_eq!(list_json["people"].as_array().unwrap().len(), 2);
+    assert_eq!(list_json["reenroll"], false);
+    assert_eq!(list_json["model_present"], false);
+
+    // 2. enroll --consent 없이 호출 시 종료 코드 2
+    let no_consent = Command::new(bin())
+        .args(["voices", "enroll", "01M10000000000000000000000", "S1", "--name=홍길동"])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert_eq!(no_consent.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&no_consent.stderr).contains("동의"));
+
+    // 3. voices forget -- p1
+    let fg_out = Command::new(bin())
+        .args(["voices", "forget", "--", p1])
+        .env("TRACTUS_HOME", &home)
+        .env("TRACTUS_MODELS_DIR", &models)
+        .output()
+        .unwrap();
+    assert!(fg_out.status.success(), "stderr: {}", String::from_utf8_lossy(&fg_out.stderr));
+    let fg_json: Value = serde_json::from_slice(&fg_out.stdout).unwrap();
+    assert_eq!(fg_json["forgotten"], 1);
+
+    let after_prof: Value = serde_json::from_str(&fs::read_to_string(home.join("voices.json")).unwrap()).unwrap();
+    assert_eq!(after_prof["people"].as_array().unwrap().len(), 1);
+    assert_eq!(after_prof["people"][0]["id"], p2);
+
+    let tr1_after: Value = serde_json::from_str(&fs::read_to_string(m1.join("transcript.json")).unwrap()).unwrap();
+    assert!(tr1_after["speakers"]["S1"].get("suggested").is_none());
+    assert!(tr1_after["speakers"]["S2"].get("dismissed").is_none());
+
+    let job2_after: Value = serde_json::from_str(&fs::read_to_string(m2.join(".job.json")).unwrap()).unwrap();
+    assert!(job2_after["suggestions"].get("S1").is_none());
+    assert!(job2_after["suggestions"].get("S2").is_some());
+
+    let _ = fs::remove_dir_all(&d);
+}
