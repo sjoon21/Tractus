@@ -68,14 +68,15 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **병목 실측** | 실제 앱에서 사용자가 체감하는 지연 동작 프로파일링 | 생략 | 사용자 결정(2026-12-04)에 따라 실측 없이 로드맵 진행 |
 | **2-A (Windows 선제)** | `tractus-core`(`itn`·`vad`·`asr`) + `tractus-onnx` (`Silero VAD` · `Qwen3-ASR ONNX`) | 완료 | `ort 2.0.0-rc.15`(`load-dynamic`), 실모델 VAD 경계 오차 0 · ASR 0.6B/1.7B 유사도 1.0 확인 (`app` 연결은 별도 단계) |
 | **1-A2** | `store` · `notes` · `align` · `polish` · `calendar_event` · `crates/tractus-index` · 앱 `edits.rs` 7종 직접 호출 | 완료 | `store_notes.json`·`index_text.json` 동등성 및 Python↔Rust `index.sqlite` FTS5·`chunks_vec` 상호운용 통과 |
-| **1-B ~ 1-E** | `export` · `obsidian` · `deferred` · `attach` → `llm` · `ask` · `mcp` · `doctor` | 예정 | `1-B` 다음 단계 |
+| **1-B** | `export` · `obsidian` · `organize` · `sample_note` · `deferred` · `attach` · 경량 OOXML `docx` · 앱 4모듈 직접 호출 | 완료 | `phase1b.json` 파리티 · `python-docx`/실제 `ffmpeg` 인터롭 통과 · `edits`/`obsidian`/`organize` `run_tractus` 0건 |
+| **1-C ~ 1-E** | `llm` · `summarize` · `minutes` · `enhance` · `polish` → `ask` · `index` → `mcp` · `models` · `doctor` | 예정 | `1-C` 다음 단계 |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
 ## 6. `crates/tractus-core` 설계 원칙
 
-- **외부 의존성 최소화:** `crates/tractus-core`는 C 빌드 스크립트 없는 순수 Rust 크레이트(`serde`·`serde_json`·`chrono`·`ulid`·`sha2`·`unicode-normalization`)만 사용해 Windows 크로스 체크를 유지한다. SQLite FTS5 + `sqlite-vec` 의존성은 `crates/tractus-index`에 격리한다. 새 크레이트는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다(`--only cargo` 패키지 633개, copyleft 0개 확인).
+- **외부 의존성 최소화:** `crates/tractus-core`는 C 빌드 스크립트 없는 순수 Rust 크레이트(`serde`·`serde_json`·`chrono`·`ulid`·`sha2`·`unicode-normalization`·`zip`(`deflate-flate2-zlib-rs`, 순수 Rust))만 사용해 Windows 크로스 체크를 유지한다. SQLite FTS5 + `sqlite-vec` 의존성은 `crates/tractus-index`에 격리한다. 새 크레이트는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다(`--only cargo` 패키지 633개, copyleft 0개 확인).
 - **화면 문장 분리:** `tractus-core`는 사용자에게 보이는 문장이나 파일 머리말을 직접 소유하지 않고 구조화된 오류 타입을 돌려준다. 번역된 문구·머리말은 호출자(앱 `i18n.rs` 등)가 넘긴다.
 
 ## 8. `crates/tractus-index` 및 Phase 1-A2 설계
@@ -95,3 +96,17 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `Silero VAD`: Python MLX(`silero-vad-v6`)와 청크 경계 `[[32, 126439]]` 오차 `0` 표본 일치, 소요 `35.1ms`.
   - `Qwen3-ASR 0.6B INT4`: 자동 감지 `3522.3ms` (`RTF 0.572`), `ko`+사전 단어 `954.9ms` (`RTF 0.155`), MLX 및 원문 유사도 `1.0`.
   - `Qwen3-ASR 1.7B INT8`: 자동 감지 `4665.7ms` (`RTF 0.757`), `ko`+사전 단어 `4208.4ms` (`RTF 0.683`), MLX 및 원문 유사도 `1.0`.
+
+## 9. Phase 1-B 설계 (내보내기·Obsidian·정리·예시 노트·녹음 마무리)
+
+- **순수 Rust 모듈 9종 이식 (`crates/tractus-core`):** Python 의존성이나 C 툴체인 없이 `audio` · `organize` · `summary_io` · `docx` · `export` · `obsidian` · `sample_note` · `deferred` · `attach`를 이식했다.
+  - **`pytext.rs` 확장:** Unicode `Cf` 문자 판단·제거(`is_unicode_cf`, `strip_cf_keep_zwj`), Python `str.casefold()` 1:1 이식(`py_casefold`, 체로키 및 125개 델타 범위), `parse_iso_dt`를 추가했고, `store::folder_name_for`가 `folders.json` 객체 래퍼(`{"version": 1, "folders": [...]}`)를 읽도록 `organize::folder_name_for`에 위임했다.
+  - **경량 OOXML `.docx` + ZIP 묶음:** `zip 4`(`deflate-flate2-zlib-rs`, `Cargo.lock` 내 순수 Rust 백엔드)만으로 `DocxBuilder`를 구현했다. XML 1.0 제어 문자 검사(`DocxError::InvalidXmlChar`), `xml:space="preserve"`, `Apple SD Gothic Neo` `w:eastAsia`(`w:eastAsiaTheme` 생략), `python-docx` 호환 스타일(`Normal`·`Title`·`Heading1`·`ListBullet`·`ListBullet2`·`ListBullet3`·`ListNumber`)과 `word/numbering.xml`을 생성하며, `export::render_export`는 `txt`·`md`(일반/선택 내보내기)·`srt`·`vtt`·`csv`(UTF-8 BOM + RFC 4180 `\r\n` + OWASP 수식 접두사 방지)·`docx`·`bundle`(화자 `suggested`/`dismissed` 제거)을 바이트 단위로 맞춘다.
+  - **Obsidian · 정리 · 예시 노트 · 녹음 마무리:** `obsidian`(`.tractus.json` 매니페스트, `resolved` 심볼릭 링크 검사, APFS 대소문자 변경 대응 Unix `(dev, ino)` 비교, 첨부 원자 복사), `organize`(폴더 생성·이름 변경·이동·삭제 및 노트 메타·재렌더), `sample_note`(`sample_note.json`·`sample_note_en.json` 내장 + `.sample.lock`), `deferred`(충돌 복구용 `.finish.json` + 다중 트랙 `ffmpeg` `amix` 디코드·Opus 인코드 + `stage` 콜백), `attach`(`remap_ids`·`remap_chat` 인용 보존/`no_evidence` 반전)을 구현했다.
+- **앱 직접 호출 (`app/src-tauri/src/`):**
+  - `edits.rs` (`note_sample`, `export_meeting`), `obsidian.rs` (`obsidian_send`), `organize.rs` (`note_meta`, `folders_create`, `folders_rename`, `folders_move`, `folders_delete`), `deferred.rs` (`recording_finish`: `std::thread::spawn`으로 기존 `"job"` `stage`·`done`·`error`·`exit` 이벤트와 `busy` 잠금 유지, `convert_note`만 `tractus_embed` 유지)을 `tractus-core` 직접 호출로 전환했다.
+  - `edits.rs` · `obsidian.rs` · `organize.rs`의 `run_tractus` 잔여 호출 `0건`을 확인했고, `i18n.rs`의 `summary_words` · `export_words` · `obsidian_words`와 `en.json`을 동기화했다.
+- **검증 결과:**
+  - `cargo test --locked --workspace` 통과 (컴파일 경고 `0개`: `tractus_app_lib` 223 passed / 6 ignored, `update_signature` 1 passed, `tractus-core` 단위 17 + 파리티 8, `tractus-index` 2 passed, `tractus-onnx` 12 passed).
+  - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (패키지 `633개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
+  - `.venv/bin/pytest -q tests/test_parity_phase1b.py tests/test_edit_export.py tests/test_obsidian.py tests/test_organize.py tests/test_deferred.py tests/test_attach.py tests/test_sample_note.py` (`154 passed, 2 deselected`, `@pytest.mark.slow` 2건 제외) 및 `verify_1b_interop.py`(`python-docx` 텍스트·스타일·단락 동등성 + 실제 `ffmpeg` `recording_finish` 생성) 통과.
