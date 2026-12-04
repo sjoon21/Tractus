@@ -160,6 +160,12 @@ jobs:
           core note new --title "한글 제목 노트" | tee new.json
           core notes list --json | tee list.json
           python -c "import json; ids=[n.get('title') for n in json.load(open('list.json', encoding='utf-8'))['notes']]; print(ids); assert '한글 제목 노트' in ids"
+          printf '%s\n%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | core mcp \
+            | python -c "import sys,json; msgs=[json.loads(l) for l in sys.stdin if l.strip()]; tools=msgs[-1]['result']['tools']; print([t['name'] for t in tools]); assert len(tools)==7"
 
       - name: 설치된 ffmpeg.exe — 음성 형식 · Opus 보관 · 동영상 디코더 없음 · 라이선스
         run: |
@@ -180,7 +186,7 @@ jobs:
           cp "$RUNNER_TEMP/samples/s-pcm.wav" "$RUNNER_TEMP/rec_ff/mic.wav"
           cp "$RUNNER_TEMP/samples/s-aac.m4a" "$RUNNER_TEMP/rec_ff/system.m4a"
           printf '%s\n' '{"schema_version":1,"started_at":"2026-10-07T10:00:00+09:00","duration":3.0,"tracks":{"mic":"mic.wav","system":"system.m4a"},"marks":[]}' > "$RUNNER_TEMP/rec_ff/recording.json"
-          core recording finish "$RUNNER_TEMP/rec_ff" --progress-json | tee rec_ff.jsonl
+          TRACTUS_HOME="$RUNNER_TEMP/home" "$INST/runtime/tractus.exe" recording finish "$RUNNER_TEMP/rec_ff" --progress-json | tee rec_ff.jsonl
           echo "ok: 9 형식 + amix + Opus .ogg (tractus.exe recording finish)"
 
       - name: 설치된 tractus-rec.exe record --fake
@@ -198,17 +204,12 @@ jobs:
           $exe = Get-ChildItem $env:INST -Filter *.exe | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
           Write-Output "앱: $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru
-          # 앱은 시작하자마자 검색 프로세스(tractus mcp)를 띄운다: 번들 runtime\tractus.exe가 떠야 한다
-          $runtime = Join-Path $env:INST 'runtime\tractus.exe'
-          $core = $false
-          for ($i = 0; $i -lt 20; $i++) {
-            Start-Sleep 1
-            if (Get-Process tractus -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $runtime }) { $core = $true }
-          }
+          # 순수 Rust 앱은 시작 시 임베딩 모델이 설치돼 있을 때만 tractus.exe mcp 를 띄운다 (app/src-tauri/src/lib.rs).
+          # 빈 러너에서는 앱 자체가 20초 동안 살아 있는지 본다 (위 단계에서 runtime\tractus.exe mcp 직접 스모크를 돈다).
+          for ($i = 0; $i -lt 20; $i++) { Start-Sleep 1 }
           $alive = -not $p.HasExited
           Get-Process | Where-Object { $_.Path -like "$env:INST*" } | Format-Table Id, ProcessName, Path, WorkingSet64 -AutoSize | Out-String -Width 300 | Write-Output
           if (-not $alive) { throw "앱이 20초 안에 끝났다 (종료 코드 $($p.ExitCode))" }
-          if (-not $core) { throw "앱이 20초 안에 번들 코어($runtime)를 띄우지 않았다" }
           Stop-Process -Id $p.Id -Force
           Get-Process | Where-Object { $_.Path -like "$env:INST*" } | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep 2
