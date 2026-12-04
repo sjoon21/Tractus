@@ -81,6 +81,41 @@ pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// 소유자 전용(`0o600`) 권한으로 원자적 저장한다 (`voices.json` 등 생체정보 파일용).
+/// 기존에 같은 이름의 임시 파일이 남아 있더라도 Unix에서는 권한을 `0o600`으로 강제한다.
+pub fn write_atomic_restricted(path: &Path, text: &str) -> io::Result<()> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing file name"))?;
+    let mut tmp_name = name.to_os_string();
+    tmp_name.push(format!(".{}.tmp", std::process::id()));
+    let tmp = path.with_file_name(tmp_name);
+    let res: io::Result<()> = (|| {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
+}
+
 /// 실행 파일 여부 (`PATH`/도구 점검용). Unix는 실행 비트(`0o111`)까지 확인한다.
 pub fn is_executable(path: &Path) -> bool {
     if !path.is_file() {

@@ -648,6 +648,126 @@ pub fn apply_speaker_edit(t: &Value, edit: SpeakerEdit<'_>) -> Result<Value, Sto
     Ok(new)
 }
 
+/// 이름이 없는 화자의 목소리 제안을 `suggestions`로 바꾼 새 전사 (`store.py::apply_suggestions` 1:1 이식).
+/// 이름이 확정된 화자는 건드리지 않고, 거절(`dismissed`)한 사람이나 `suggestions`에 없는 화자의 옛 제안은 지운다.
+pub fn apply_suggestions(t: &Value, suggestions: &BTreeMap<String, Value>) -> Value {
+    let mut new = t.clone();
+    let Some(root) = new.as_object_mut() else {
+        return new;
+    };
+    let old_speakers = root
+        .get("speakers")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let segs = root
+        .get("segments")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut updated = serde_json::Map::new();
+    for (k, v) in &old_speakers {
+        let obj = v.as_object();
+        let refused: HashSet<&str> = obj
+            .and_then(|m| m.get("dismissed"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let mut next = serde_json::Map::new();
+        if let Some(m) = obj {
+            for (ak, av) in m {
+                if ak != "suggested" {
+                    next.insert(ak.clone(), av.clone());
+                }
+            }
+        }
+        if let Some(sug) = suggestions.get(k) {
+            let pid = sug.get("person_id").and_then(Value::as_str);
+            if !pid.is_some_and(|p| refused.contains(p)) {
+                next.insert("suggested".to_string(), sug.clone());
+            }
+        }
+        updated.insert(k.clone(), Value::Object(next));
+    }
+    let next_speakers = speakers_map(&updated, &segs);
+    root.insert("speakers".to_string(), next_speakers);
+    new
+}
+
+/// 등록을 지운 사람(`person_id` in `gone`)을 가리키는 목소리 제안·거절 기록을 지운 새 전사 (`store.py::forget_person` 1:1 이식).
+/// 확정한 이름은 그대로 두고, 해당 기록이 없으면 원본 모양(예: `speakers`가 없는 옛 노트)을 그대로 돌려준다.
+pub fn forget_person(t: &Value, gone: &HashSet<String>) -> Value {
+    let Some(old_speakers) = t.get("speakers").and_then(Value::as_object) else {
+        return t.clone();
+    };
+    let has_match = old_speakers.values().any(|v| {
+        let obj = v.as_object();
+        let sug_hit = obj
+            .and_then(|m| m.get("suggested"))
+            .and_then(|s| s.get("person_id"))
+            .and_then(Value::as_str)
+            .is_some_and(|pid| gone.contains(pid));
+        let dis_hit = obj
+            .and_then(|m| m.get("dismissed"))
+            .and_then(Value::as_array)
+            .is_some_and(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .any(|pid| gone.contains(pid))
+            });
+        sug_hit || dis_hit
+    });
+    if !has_match {
+        return t.clone();
+    }
+
+    let mut new = t.clone();
+    let Some(root) = new.as_object_mut() else {
+        return new;
+    };
+    let segs = root
+        .get("segments")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut updated = serde_json::Map::new();
+    for (k, v) in old_speakers {
+        let obj = v.as_object();
+        let mut next = serde_json::Map::new();
+        if let Some(m) = obj {
+            for (ak, av) in m {
+                if ak != "suggested" && ak != "dismissed" {
+                    next.insert(ak.clone(), av.clone());
+                }
+            }
+            if let Some(sug) = m.get("suggested") {
+                let sug_gone = sug
+                    .get("person_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|pid| gone.contains(pid));
+                if !sug_gone {
+                    next.insert("suggested".to_string(), sug.clone());
+                }
+            }
+            if let Some(dis) = m.get("dismissed").and_then(Value::as_array) {
+                let kept: Vec<Value> = dis
+                    .iter()
+                    .filter(|item| item.as_str().is_none_or(|pid| !gone.contains(pid)))
+                    .cloned()
+                    .collect();
+                next.insert("dismissed".to_string(), Value::Array(kept));
+            }
+        }
+        updated.insert(k.clone(), Value::Object(next));
+    }
+    let next_speakers = speakers_map(&updated, &segs);
+    root.insert("speakers".to_string(), next_speakers);
+    new
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TextEdit {
     pub id: String,
