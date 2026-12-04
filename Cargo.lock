@@ -5002,6 +5002,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tractus-llm"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "regex",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tractus-core",
+ "url",
+]
+
+[[package]]
 name = "tractus-onnx"
 version = "0.1.0"
 dependencies = [
