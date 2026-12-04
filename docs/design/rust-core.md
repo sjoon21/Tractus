@@ -64,18 +64,26 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | 순서 · 단계 | 범위 | 상태 | 비고 |
 | --- | --- | --- | --- |
 | **1-A1** | 루트 워크스페이스 · `fs_compat` · `pytext` · `glossary` · 앱 `glossary.rs` 직접 호출 | 완료 | 색인 의존성 없음, 골든 픽스처 24건 |
-| **PoC (Mac MLX)** | `Qwen3-Embedding-0.6B-8bit` on 공식 `mlx-c` 직접 FFI (vs `mlx-rs`) | 다음 | Python 대비 정확도(코사인 ≥ 0.9999)·속도·메모리 해제 검증 |
-| **병목 실측** | 실제 앱에서 사용자가 체감하는 지연 동작 프로파일링 | 예정 | PoC 통과 후 상주 RPC vs Rust 이전 비용 재확인 |
+| **PoC (Mac MLX)** | `Qwen3-Embedding-0.6B-8bit` on 공식 `mlx-c` 직접 FFI (vs `mlx-rs`) | 통과 | 코사인 ≥ 0.99999 · 누수 0.00MB 검증 완료 |
+| **병목 실측** | 실제 앱에서 사용자가 체감하는 지연 동작 프로파일링 | 생략 | 사용자 결정(2026-12-04)에 따라 실측 없이 로드맵 진행 |
 | **2-A (Windows 선제)** | `tractus-core`(`itn`·`vad`·`asr`) + `tractus-onnx` (`Silero VAD` · `Qwen3-ASR ONNX`) | 완료 | `ort 2.0.0-rc.15`(`load-dynamic`), 실모델 VAD 경계 오차 0 · ASR 0.6B/1.7B 유사도 1.0 확인 (`app` 연결은 별도 단계) |
-| **1-A2 ~ 1-E** | `store` · `notes` · `edits.rs` → `export` · `obsidian` · `deferred` · `attach` → `llm` · `index` · `mcp` · `doctor` | 예정 | 1-A2는 색인 동기화 전략 결정 필요 |
+| **1-A2** | `store` · `notes` · `align` · `polish` · `calendar_event` · `crates/tractus-index` · 앱 `edits.rs` 7종 직접 호출 | 완료 | `store_notes.json`·`index_text.json` 동등성 및 Python↔Rust `index.sqlite` FTS5·`chunks_vec` 상호운용 통과 |
+| **1-B ~ 1-E** | `export` · `obsidian` · `deferred` · `attach` → `llm` · `ask` · `mcp` · `doctor` | 예정 | `1-B` 다음 단계 |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
 | **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | Mac `.app` ~220~240MB · DMG ~65~75MB 목표 |
 
 ## 6. `crates/tractus-core` 설계 원칙
 
-- **외부 의존성 최소화:** `crates/tractus-core`의 런타임 의존성은 `std`만 사용한다(`dev-dependencies`에 `serde_json`만 추가). 새 크레이트(`crates/tractus-onnx` 등)는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다(`--only cargo` 패키지 623개, copyleft 0개 확인).
+- **외부 의존성 최소화:** `crates/tractus-core`는 C 빌드 스크립트 없는 순수 Rust 크레이트(`serde`·`serde_json`·`chrono`·`ulid`·`sha2`·`unicode-normalization`)만 사용해 Windows 크로스 체크를 유지한다. SQLite FTS5 + `sqlite-vec` 의존성은 `crates/tractus-index`에 격리한다. 새 크레이트는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다(`--only cargo` 패키지 633개, copyleft 0개 확인).
 - **화면 문장 분리:** `tractus-core`는 사용자에게 보이는 문장이나 파일 머리말을 직접 소유하지 않고 구조화된 오류 타입을 돌려준다. 번역된 문구·머리말은 호출자(앱 `i18n.rs` 등)가 넘긴다.
+
+## 8. `crates/tractus-index` 및 Phase 1-A2 설계
+
+- **SQLite 스키마·토크나이저 호환 (`src/tractus/index.py` 1:1):** `crates/tractus-index`는 `rusqlite 0.32`(`bundled`, `functions`) + `sqlite-vec 0.1.9`(`sqlite3_auto_extension`)를 사용해 기존 `$TRACTUS_HOME/.tractus/index.sqlite`(`WAL`, `SCHEMA_VERSION="3"`, `TOKENIZER_VERSION="bigram-v2"`, `chunks_fts`, `chunks_vec`)를 그대로 읽고 갱신한다.
+- **벡터 보존 증분 색인(`Index::sync_keywords`):** 화자 변경·편집 시 본문이 그대로인 청크의 `chunks_vec` 임베딩을 `old_vec`으로 보존한 채 `chunks_fts`만 즉시 재구축하므로, Python 임베딩 워커를 띄우지 않고도 편집 직후 키워드 검색과 기존 벡터 검색이 함께 유지된다.
+- **앱 직접 호출(`app/src-tauri/src/edits.rs`):** `marks_save` · `edit_speakers` · `edit_segments` · `polish_resolve` · `note_new` · `note_save` · `note_title` 7종이 Python 하위 프로세스 생성 대신 `tractus-core` + `tractus-index::sync_keywords`를 프로세스 안에서 직접 호출한다(`note_sample` · `export_meeting`은 1-B에서 이전).
+- **검증 및 실측:** `store_notes.json` · `index_text.json` 골든 픽스처 일치, Python↔Rust `index.sqlite` FTS5·벡터 보존 상호운용 통과, 10회 반복 `note save` 지연: Python CLI `166.10ms` → Rust 프로세스 `17.70ms`(앱 내 호출은 프로세스 생성 없음).
 
 ## 7. `crates/tractus-onnx` 설계 (Phase 2-A)
 
