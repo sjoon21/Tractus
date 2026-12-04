@@ -1,0 +1,76 @@
+# Rust 코어 전환 설계 (`crates/tractus-core`)
+
+## 1. 목표와 범위
+
+Tractus는 이미 껍데기(`app/src-tauri`, 약 1.1만 줄)와 녹음기(`tractus-rec` Swift, `recorder/win` Rust)가 네이티브다. 그럼에도 일상 편집·검색이 한 박자 느리고 배포 번들이 무거운 이유는 두 가지다.
+
+1. 매 동작마다 `tractus` Python CLI 하위 프로세스를 새로 띄워 부팅·`import` 지연을 지불한다.
+2. 로컬 음성 추론을 위해 Python 인터프리터와 `site-packages`(약 400MB+)를 앱에 통째로 번들한다.
+
+이 전환은 **1·2단계**에 집중한다. React/TypeScript/WebGL2 GUI(Tauri v2)는 그대로 유지한다.
+
+- **1단계(비-ML 코어 흡수):** `src/tractus/`의 저장·편집·내보내기·LLM·검색·MCP·모델 설치 로직을 공용 Rust 크레이트 `crates/tractus-core`로 옮겨 Tauri 앱이 프로세스 내(In-process)에서 직접 호출하게 만든다.
+- **2단계(로컬 ML 추론 전환):** 앞단(FFmpeg·Mel-fbank·HF `tokenizers`·안전장치·ITN)을 단일 Rust 코드로 공유하고, 텐서 백엔드는 Windows `ort`(ONNX Runtime)와 macOS `mlx-rs`(`mlx-c` → `libmlx`)로 이원화해 Python 번들을 완전히 걷어낸다.
+
+## 2. 확정된 구조 결정 (2026-12-04)
+
+1. **커스텀 엔진 지원 범위:** 기본 목록의 `qwen3` + `whisper` 두 계열만 Rust로 이전한다. `sensevoice`는 제외한다.
+2. **저장소 루트 Cargo 워크스페이스:** 저장소 루트 `Cargo.toml`에서 `app/src-tauri`와 `crates/tractus-core`(추후 `crates/tractus-cli`)를 묶고, Windows 전용 독립 크레이트 `recorder/win`은 `exclude`로 둔다.
+   - 루트 `.cargo/config.toml`에 `target-dir = "app/src-tauri/target"`을 고정해 기존 빌드·배포 스크립트(`scripts/install.sh`, `scripts/build_app_bundle.sh`, `scripts/clean.sh`), CI 캐시, 문서 경로를 그대로 유지한다.
+   - `recorder/win/.cargo/config.toml`에 `target-dir = "target"`을 두어 루트 설정이 상속되지 않게 차단한다.
+
+## 3. 공존 규칙 (Python 코어 ↔ Rust 코어)
+
+1단계와 2단계가 끝날 때까지 앱(Rust)과 CLI·MCP·변환 워커(Python)가 같은 `$TRACTUS_HOME` 폴더를 동시에 읽고 쓴다. 따라서 아래 세 규칙을 정확히 맞춘다.
+
+### 3.1 파일 잠금 호환 (`fs_compat::lock_exclusive`)
+
+| 플랫폼 | Python (`platform_compat.lock_file`) | Rust (`std::fs::File::lock`, MSRV 1.89) | 호환 근거 |
+| --- | --- | --- | --- |
+| macOS / Linux | `fcntl.flock(fd, LOCK_EX)` | `flock(LOCK_EX)` | 동일 커널 잠금 |
+| Windows | `msvcrt.locking(fd, LK_NBLCK, 1)` (0번째 바이트) | `LockFileEx` (파일 전체 범위) | 0번째 바이트가 전체 범위에 포함되어 상호 배제 |
+
+- 잠금 파일 경로와 권한도 동일하게 맞춘다(`.glossary.lock`, `<노트>/.lock`, Unix `0o600`).
+
+### 3.2 원자적 쓰기 (`fs_compat::write_atomic`)
+
+- 대상 파일과 같은 폴더에 `{파일명}.{pid}.tmp`를 만들고 UTF-8 바이트를 그대로 기록한 뒤 `sync_all()` 후 `rename`으로 교체한다.
+- 줄바꿈 변환을 하지 않아 Windows에서도 `\n` 바이트가 macOS와 동일하다.
+
+### 3.3 Python 텍스트 규칙 복제 (`pytext.rs`)
+
+Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계에서 어긋나지 않도록 헬퍼를 둔다.
+
+- **공백(`is_py_space`):** Rust `char::is_whitespace()`에 없는 ASCII 제어 구분자 `\x1c`–`\x1f`를 포함해 Python `str.isspace()`/`re \s`와 일치시킨다.
+- **줄 나누기(`py_splitlines`):** `\r\n`(단일 경계), `\n`, `\r`, `\x0b`, `\x0c`, `\x1c`–`\x1e`, `\u{85}`, `\u{2028}`, `\u{2029}`를 모두 경계로 처리하고, 끝 줄바꿈 뒤의 빈 조각은 만들지 않는다.
+- **길이·BOM:** 글자 수 제한은 항상 `chars().count()`(Python `len`)로 세고, UTF-8 BOM은 벗기지 않는다.
+
+## 4. 골든 픽스처 검증 방식
+
+공존 기간 동안 **Python 코어가 동작의 기준(source of truth)**이다.
+
+1. `scripts/gen_parity_fixtures.py`가 임시 폴더에서 Python `store` 함수를 실제로 실행해 입력·결과·출력 파일 바이트를 결정적 JSON(`tests/fixtures/parity/*.json`)으로 저장한다.
+2. Python 테스트(`tests/test_parity_*.py`)는 픽스처와 현재 Python 구현이 계속 일치하는지 검증한다.
+3. Rust 통합 테스트(`crates/tractus-core/tests/parity_*.rs`)는 같은 픽스처를 읽어 반환값과 파일 바이트가 100% 같은지 검증한다.
+
+옮긴 영역의 규칙을 바꿀 때는 Python과 Rust를 함께 고치고 `uv run python scripts/gen_parity_fixtures.py`로 픽스처를 다시 생성한다.
+
+## 5. 단계별 로드맵
+
+| 단계 | 범위 | 상태 | 비고 |
+| --- | --- | --- | --- |
+| **1-A1** | 루트 워크스페이스 · `fs_compat` · `pytext` · `glossary` · 앱 `glossary.rs` 직접 호출 | 완료 | 색인 의존성 없음, 골든 픽스처 24건 |
+| **1-A2** | `store` · `notes` · `itn` · `remap_words` · `edits.rs` 직접 호출 | 다음 | 노트 편집 후 `sync_index_quietly` 동기화 전략 결정 필요 |
+| **1-B** | `export`(경량 OOXML `docx`) · `obsidian` · `deferred` · `attach` | 예정 | 비-ML 파일/문서 출력 |
+| **1-C** | `reqwest` SSE LLM(`rustls-platform-verifier`) · `summarize` · `minutes` · `polish` · `enhance` | 예정 | 회사망 인증서 신뢰 승계 |
+| **1-D** | `rusqlite` FTS5 Bigram + `sqlite-vec` RRF 검색 & `ask` | 예정 | `⌘K` 검색 즉답 |
+| **1-E** | `tractus mcp` · HF 모델 설치기 · `doctor` | 예정 | 1단계 완료 게이트 |
+| **2-A** | Windows `ort` (`Silero VAD` + `Qwen3-ASR 1.7B int8 ONNX`) | 예정 | Windows Python 번들 선제 제거 |
+| **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
+| **2-C** | macOS `mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
+| **2-D** | macOS Python 번들 완전 해체 · 배포 파이프라인 검증 | 예정 | 2단계 완료 게이트 |
+
+## 6. `crates/tractus-core` 설계 원칙
+
+- **외부 의존성 최소화:** 현재 런타임 의존성은 `std`만 사용한다(`dev-dependencies`에 `serde_json`만 추가). 새 크레이트는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다.
+- **화면 문장 분리:** `tractus-core`는 사용자에게 보이는 문장이나 파일 머리말을 직접 소유하지 않고 구조화된 오류 타입을 돌려준다. 번역된 문구·머리말은 호출자(앱 `i18n.rs` 등)가 넘긴다.

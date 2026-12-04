@@ -93,6 +93,7 @@ Local-first 노트·녹음 도구(메모·노트가 본체이고, 녹음은 텍�
 ## 데이터와 저장소 규칙
 
 - **이미 있는 transcript.json을 고쳐 쓰는 코드는 모두 `store.note_lock(dir)`(`<노트>/.lock`, `fcntl.flock`) 안에서 읽고 쓴다.** 보통은 `store.edit_transcript(dir, fn)`을 쓴다(읽기→`fn`→바뀌었을 때만 쓰기). 오래 걸리는 계산(임베딩·정렬)은 잠금 밖에서 하고, 끝난 뒤 최신 노트를 다시 읽어 합친다. 새 노트의 첫 transcript.json(`write_transcript`)만 예외다. 앱은 transcript.json을 직접 쓰지 않고 CLI를 부른다.
+- **`crates/tractus-core`**(Python 코어에서 옮기는 중인 공용 Rust 코어, 설계 `docs/design/rust-core.md`): 옮긴 규칙(현재 `glossary`)을 바꾸면 Python과 Rust를 함께 고치고 `uv run python scripts/gen_parity_fixtures.py`로 골든 픽스처를 다시 만든다.
 - 끝난 노트(transcript.json 있음)에 남은 `.job.json`·`.chunks.jsonl`은 transcript.json이 이긴다(`find_job`이 지운다). 앱의 삭제 검사도 같은 규칙이다.
 - 다음은 커밋하지 않는다(`.gitignore` 처리됨):
   - `models/`(가중치), `data/`(데이터셋)
