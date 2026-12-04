@@ -189,6 +189,33 @@ enum ParsedUrl {
     Invalid,
 }
 
+fn split_host_port(hostport: &str) -> Option<(String, Option<u16>)> {
+    let (host, port_str) = if let Some(r) = hostport.strip_prefix('[') {
+        let (h, after) = r.split_once(']')?;
+        let port = if after.is_empty() {
+            None
+        } else {
+            Some(after.strip_prefix(':')?)
+        };
+        (h, port)
+    } else {
+        match hostport.rsplit_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (hostport, None),
+        }
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let port = match port_str {
+        None => None,
+        Some("") => return None,
+        Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => Some(p.parse::<u16>().ok()?),
+        Some(_) => return None,
+    };
+    Some((host.to_string(), port))
+}
+
 fn parse_authority_url(raw: &str) -> ParsedUrl {
     let trimmed = py_strip(raw);
     if trimmed
@@ -209,45 +236,21 @@ fn parse_authority_url(raw: &str) -> ParsedUrl {
     if auth.contains('@') {
         return ParsedUrl::HasUserInfo;
     }
-    let (host, port_str) = if let Some(r) = auth.strip_prefix('[') {
-        let Some((h, after)) = r.split_once(']') else {
-            return ParsedUrl::Invalid;
-        };
-        let port = if after.is_empty() {
-            None
-        } else if let Some(p) = after.strip_prefix(':') {
-            Some(p)
-        } else {
-            return ParsedUrl::Invalid;
-        };
-        (h, port)
-    } else {
-        match auth.rsplit_once(':') {
-            Some((h, p)) => (h, Some(p)),
-            None => (auth, None),
-        }
-    };
-    if host.is_empty() {
-        return ParsedUrl::Invalid;
-    }
-    let port = match port_str {
-        None => None,
-        Some("") => return ParsedUrl::Invalid,
-        Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => match p.parse::<u16>() {
-            Ok(num) => Some(num),
-            Err(_) => return ParsedUrl::Invalid,
-        },
-        Some(_) => return ParsedUrl::Invalid,
-    };
-    ParsedUrl::Ok {
-        host: host.to_string(),
-        port,
+    match split_host_port(auth) {
+        Some((host, port)) => ParsedUrl::Ok { host, port },
+        None => ParsedUrl::Invalid,
     }
 }
 
 pub fn host_of(url: &str) -> String {
-    match parse_authority_url(url) {
-        ParsedUrl::Ok { host, port } => {
+    let lower = py_strip(url).to_ascii_lowercase();
+    let Some((_, rest)) = lower.split_once("://") else {
+        return String::new();
+    };
+    let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let hostport = auth.rsplit_once('@').map_or(auth, |(_, hp)| hp);
+    match split_host_port(hostport) {
+        Some((host, port)) => {
             let fmt_host = if host.contains(':') {
                 format!("[{host}]")
             } else {
@@ -258,7 +261,7 @@ pub fn host_of(url: &str) -> String {
                 None => fmt_host,
             }
         }
-        ParsedUrl::HasUserInfo | ParsedUrl::Invalid => String::new(),
+        None => String::new(),
     }
 }
 
