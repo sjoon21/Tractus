@@ -1007,8 +1007,8 @@ pub fn find_tracks(rec_dir: &Path, stop: &AtomicBool, wait_s: f64) -> Result<Vec
     Ok(found)
 }
 
-/// 48kHz mono 16-bit PCM WAV를 실시간 모의·테스트용으로 직렬화한다.
-pub fn encode_wav_48k_i16(samples: &[i16]) -> Vec<u8> {
+/// 모노 16-bit PCM WAV를 직렬화한다.
+pub(crate) fn encode_mono_wav_i16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data_bytes = (samples.len() * 2) as u32;
     let riff_size = 36 + data_bytes;
     let mut out = Vec::with_capacity(44 + samples.len() * 2);
@@ -1019,8 +1019,8 @@ pub fn encode_wav_48k_i16(samples: &[i16]) -> Vec<u8> {
     out.extend_from_slice(&16_u32.to_le_bytes());
     out.extend_from_slice(&1_u16.to_le_bytes());
     out.extend_from_slice(&1_u16.to_le_bytes());
-    out.extend_from_slice(&(REC_SR as u32).to_le_bytes());
-    out.extend_from_slice(&((REC_SR * 2) as u32).to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 2).to_le_bytes());
     out.extend_from_slice(&2_u16.to_le_bytes());
     out.extend_from_slice(&16_u16.to_le_bytes());
     out.extend_from_slice(b"data");
@@ -1029,6 +1029,11 @@ pub fn encode_wav_48k_i16(samples: &[i16]) -> Vec<u8> {
         out.extend_from_slice(&s.to_le_bytes());
     }
     out
+}
+
+/// 48kHz mono 16-bit PCM WAV를 실시간 모의·테스트용으로 직렬화한다.
+pub fn encode_wav_48k_i16(samples: &[i16]) -> Vec<u8> {
+    encode_mono_wav_i16(samples, REC_SR as u32)
 }
 
 #[cfg(test)]

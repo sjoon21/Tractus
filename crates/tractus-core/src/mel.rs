@@ -29,21 +29,25 @@ fn mel_to_hz(m: f64) -> f64 {
     }
 }
 
-/// Slaney mel 삼각 필터 `[n_mels, N_FREQS]` row-major (0–8kHz, Slaney 면적 정규화).
-fn build_mel_filters(n_mels: usize) -> Vec<f64> {
-    let f_max = (SR / 2) as f64;
-    let fft: Vec<f64> = (0..N_FREQS)
-        .map(|k| f_max * (k as f64) / ((N_FREQS - 1) as f64))
+/// Slaney mel 삼각 필터 `[n_mels, n_fft / 2 + 1]` row-major (`0..sample_rate/2`, Slaney 면적 정규화).
+fn build_slaney_mel_filters(sample_rate: usize, n_fft: usize, n_mels: usize) -> Vec<f64> {
+    if n_mels == 0 || n_fft == 0 {
+        return Vec::new();
+    }
+    let n_freqs = n_fft / 2 + 1;
+    let f_max = (sample_rate / 2) as f64;
+    let fft: Vec<f64> = (0..n_freqs)
+        .map(|k| f_max * (k as f64) / ((n_freqs - 1).max(1) as f64))
         .collect();
 
     let m_min = hz_to_mel(0.0);
-    let m_max = hz_to_mel(8000.0);
+    let m_max = hz_to_mel(f_max);
     let n_edges = n_mels + 2;
     let edges: Vec<f64> = (0..n_edges)
         .map(|i| mel_to_hz(m_min + (m_max - m_min) * (i as f64) / ((n_edges - 1) as f64)))
         .collect();
 
-    let mut out = vec![0.0_f64; n_mels * N_FREQS];
+    let mut out = vec![0.0_f64; n_mels * n_freqs];
     for m in 0..n_mels {
         let e0 = edges[m];
         let e1 = edges[m + 1];
@@ -55,7 +59,108 @@ fn build_mel_filters(n_mels: usize) -> Vec<f64> {
             let down = (f - e0) / d_down;
             let up = (e2 - f) / d_up;
             let tri = down.min(up).max(0.0);
-            out[m * N_FREQS + k] = tri * norm;
+            out[m * n_freqs + k] = tri * norm;
+        }
+    }
+    out
+}
+
+/// Slaney mel 삼각 필터 `[n_mels, N_FREQS]` row-major (0–8kHz, Slaney 면적 정규화).
+fn build_mel_filters(n_mels: usize) -> Vec<f64> {
+    build_slaney_mel_filters(SR, N_FFT, n_mels)
+}
+
+fn nemo_fft_plan(n_fft: usize) -> Arc<dyn Fft<f32>> {
+    static PLAN_512: OnceLock<Arc<dyn Fft<f32>>> = OnceLock::new();
+    if n_fft == 512 {
+        Arc::clone(PLAN_512.get_or_init(|| FftPlanner::<f32>::new().plan_fft_forward(512)))
+    } else {
+        FftPlanner::<f32>::new().plan_fft_forward(n_fft)
+    }
+}
+
+/// 대칭 Hann 창 (`mlx_audio.dsp.hanning(win_length, periodic=False)` 동일).
+pub fn nemo_hann_window(win_length: usize) -> Vec<f32> {
+    match win_length {
+        0 => Vec::new(),
+        1 => vec![1.0],
+        n => {
+            let denom = (n - 1) as f64;
+            (0..n)
+                .map(|i| (0.5 * (1.0 - (2.0 * PI * (i as f64) / denom).cos())) as f32)
+                .collect()
+        }
+    }
+}
+
+/// NeMo용 `[n_mels, n_fft / 2 + 1]` Slaney mel 필터 (`f32`).
+pub fn nemo_slaney_fb(sample_rate: usize, n_fft: usize, n_mels: usize) -> Vec<f32> {
+    build_slaney_mel_filters(sample_rate, n_fft, n_mels)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
+}
+
+/// NeMo `MelFeatures` 스트리밍 STFT 파워 스펙트럼 `[count, n_fft / 2 + 1]` row-major (`f32`).
+/// `valid_frames = total_samples / hop_length` 이후 프레임은 `0.0`을 유지한다.
+#[allow(clippy::too_many_arguments)]
+pub fn nemo_stft_power(
+    audio: &[f32],
+    start_frame: usize,
+    count: usize,
+    sample_offset: usize,
+    total_samples: usize,
+    n_fft: usize,
+    hop_length: usize,
+    preemphasis: f32,
+    window: &[f32],
+) -> Vec<f32> {
+    if count == 0 || n_fft == 0 || hop_length == 0 {
+        return Vec::new();
+    }
+    let n_freqs = n_fft / 2 + 1;
+    let valid_frames = total_samples / hop_length;
+    let mut padded_win = vec![0.0_f32; n_fft];
+    let win_len = window.len();
+    if win_len <= n_fft {
+        let left = (n_fft - win_len) / 2;
+        padded_win[left..left + win_len].copy_from_slice(window);
+    } else {
+        padded_win.copy_from_slice(&window[..n_fft]);
+    }
+
+    let plan = nemo_fft_plan(n_fft);
+    let mut fft_buf = vec![Complex::new(0.0_f32, 0.0); n_fft];
+    let mut out = vec![0.0_f32; count * n_freqs];
+
+    let gather = |pos: isize| -> f32 {
+        if audio.is_empty() || pos < 0 || (pos as usize) >= total_samples {
+            return 0.0;
+        }
+        let local = pos - (sample_offset as isize);
+        let idx = local.clamp(0, (audio.len() - 1) as isize) as usize;
+        audio[idx]
+    };
+
+    for local_f in 0..count {
+        let f = start_frame + local_f;
+        if f >= valid_frames {
+            continue;
+        }
+        let base_pos = (f * hop_length) as isize - (n_fft / 2) as isize;
+        for k in 0..n_fft {
+            let pos = base_pos + (k as isize);
+            let sample = if pos >= 0 && (pos as usize) < total_samples {
+                (gather(pos) - preemphasis * gather(pos - 1)) * padded_win[k]
+            } else {
+                0.0
+            };
+            fft_buf[k] = Complex::new(sample, 0.0);
+        }
+        plan.process(&mut fft_buf);
+        let row = &mut out[local_f * n_freqs..(local_f + 1) * n_freqs];
+        for (dst, c) in row.iter_mut().zip(fft_buf[..n_freqs].iter()) {
+            *dst = c.norm_sqr();
         }
     }
     out
@@ -281,5 +386,51 @@ mod tests {
         assert_eq!(padded.len(), N_FRAMES_30S * 80);
         assert_eq!(&padded[..50 * 80], &wh[100 * 80..150 * 80]);
         assert!(padded[50 * 80..].iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn nemo_helpers_match_boundaries_and_suffix_offset() {
+        let w = nemo_hann_window(400);
+        assert_eq!(w.len(), 400);
+        assert!(w[0].abs() < 1e-6);
+        assert!(w[399].abs() < 1e-6);
+        assert!((w[200] - 1.0).abs() < 1e-4);
+
+        let fb = nemo_slaney_fb(16_000, 512, 128);
+        assert_eq!(fb.len(), 128 * 257);
+        assert!(fb.iter().all(|v| v.is_finite() && *v >= 0.0));
+
+        let pcm = synth_mel_pcm(3_200, 0);
+        let hop = 160;
+        let n_fft = 512;
+        let valid_frames = pcm.len() / hop; // 20
+        let full = nemo_stft_power(&pcm, 0, valid_frames + 4, 0, pcm.len(), n_fft, hop, 0.97, &w);
+        assert_eq!(full.len(), (valid_frames + 4) * 257);
+        assert!(full[valid_frames * 257..].iter().all(|&v| v == 0.0));
+
+        let start_frame = 10;
+        let keep_from = start_frame * hop - n_fft / 2 - 1;
+        let suffix = nemo_stft_power(
+            &pcm[keep_from..],
+            start_frame,
+            10,
+            keep_from,
+            pcm.len(),
+            n_fft,
+            hop,
+            0.97,
+            &w,
+        );
+        let diff = full[start_frame * 257..(start_frame + 10) * 257]
+            .iter()
+            .zip(suffix.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(diff < 1e-6, "suffix offset max diff={diff}");
+
+        let impulse = vec![1.0_f32, 0.0, 0.0, 0.0, 0.0];
+        let w4 = vec![1.0_f32; 4];
+        let imp_pow = nemo_stft_power(&impulse, 0, 1, 0, 5, 4, 2, 0.97, &w4);
+        assert!((imp_pow[0] - 0.03_f32.powi(2)).abs() < 1e-5);
     }
 }

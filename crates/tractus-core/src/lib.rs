@@ -8,6 +8,7 @@ pub mod attach;
 pub mod audio;
 pub mod calendar_event;
 pub mod deferred;
+pub mod diarize;
 pub mod difflib;
 pub mod doctor;
 pub mod docx;
