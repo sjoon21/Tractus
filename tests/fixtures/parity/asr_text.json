@@ -1,0 +1,450 @@
+{
+ "prompts": [
+  {
+   "n_audio": 3,
+   "language": "Korean",
+   "hotwords": [
+    "WTO",
+    " 쿠버네티스 ",
+    ""
+   ],
+   "expected": "<|im_start|>system\nWTO, 쿠버네티스\n<|im_end|>\n<|im_start|>user\n<|audio_start|><|audio_pad|><|audio_pad|><|audio_pad|><|audio_end|><|im_end|>\n<|im_start|>assistant\nlanguage Korean<asr_text>"
+  },
+  {
+   "n_audio": 1,
+   "language": null,
+   "hotwords": [],
+   "expected": "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n<|audio_start|><|audio_pad|><|audio_end|><|im_end|>\n<|im_start|>assistant\n"
+  },
+  {
+   "n_audio": 2,
+   "language": "korean",
+   "hotwords": [
+    "WTO"
+   ],
+   "expected": "<|im_start|>system\nWTO\n<|im_end|>\n<|im_start|>user\n<|audio_start|><|audio_pad|><|audio_pad|><|audio_end|><|im_end|>\n<|im_start|>assistant\nlanguage Korean<asr_text>"
+  },
+  {
+   "n_audio": 2,
+   "language": "ENGLISH",
+   "hotwords": [],
+   "expected": "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n<|audio_start|><|audio_pad|><|audio_pad|><|audio_end|><|im_end|>\n<|im_start|>assistant\nlanguage English<asr_text>"
+  },
+  {
+   "n_audio": 1,
+   "language": "Klingon",
+   "hotwords": [],
+   "expected": "<|im_start|>system\n<|im_end|>\n<|im_start|>user\n<|audio_start|><|audio_pad|><|audio_end|><|im_end|>\n<|im_start|>assistant\nlanguage Klingon<asr_text>"
+  }
+ ],
+ "parse_language": [
+  {
+   "input": "language Korean<asr_text>안녕하세요",
+   "expected": [
+    "Korean",
+    "안녕하세요"
+   ]
+  },
+  {
+   "input": "language Chinese <asr_text> 你好",
+   "expected": [
+    "Chinese",
+    " 你好"
+   ]
+  },
+  {
+   "input": "language Korean<asr_text>",
+   "expected": [
+    "Korean",
+    ""
+   ]
+  },
+  {
+   "input": "",
+   "expected": [
+    "English",
+    ""
+   ]
+  },
+  {
+   "input": "그냥 글",
+   "expected": [
+    "English",
+    "그냥 글"
+   ]
+  },
+  {
+   "input": "말하길 language Korean<asr_text>x",
+   "expected": [
+    "English",
+    "말하길 language Korean<asr_text>x"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "input": "조사를 하며 조사를 하며 조사를 하며 조사를 하며",
+   "has_loop": true,
+   "collapsed": "조사를 하며"
+  },
+  {
+   "input": "준비해 조사를 하며 조사를 하며 조사를 하며 끝",
+   "has_loop": true,
+   "collapsed": "준비해 조사를 하며 끝"
+  },
+  {
+   "input": "한국어의 동일한 의미입니다. 한국어의 동일한 의미입니다. 한국어의 동일한 의미입니다.",
+   "has_loop": true,
+   "collapsed": "한국어의 동일한 의미입니다."
+  },
+  {
+   "input": "네 네 네 좋습니다",
+   "has_loop": false,
+   "collapsed": "네 네 네 좋습니다"
+  },
+  {
+   "input": "회의를 시작하겠습니다. 오늘 안건은 두 가지입니다.",
+   "has_loop": false,
+   "collapsed": "회의를 시작하겠습니다. 오늘 안건은 두 가지입니다."
+  },
+  {
+   "input": "줄바꿈\n반복입니다줄바꿈\n반복입니다줄바꿈\n반복입니다",
+   "has_loop": true,
+   "collapsed": "줄바꿈 반복입니다"
+  }
+ ],
+ "echoes": [
+  {
+   "text": "Kubernetes, Project Atlas, 김민수",
+   "hotwords": [
+    "Kubernetes",
+    "Project Atlas",
+    "김민수"
+   ],
+   "expected": true
+  },
+  {
+   "text": "김민수 님이 Kubernetes 클러스터를 Project Atlas 일정에 맞춰 올리기로 했습니다",
+   "hotwords": [
+    "Kubernetes",
+    "Project Atlas",
+    "김민수"
+   ],
+   "expected": false
+  },
+  {
+   "text": "Kubernetes Kubernetes",
+   "hotwords": [
+    "Kubernetes",
+    "Project Atlas",
+    "김민수"
+   ],
+   "expected": false
+  },
+  {
+   "text": "A B C D",
+   "hotwords": [
+    "A",
+    "A",
+    "B",
+    "C"
+   ],
+   "expected": false
+  }
+ ],
+ "note_terms": [
+  {
+   "inputs": [
+    "자원 온톨로지 미팅",
+    "GraphRAG로 루트 코즈 찾기, K8s 파드는?"
+   ],
+   "expected": [
+    "자원",
+    "온톨로지",
+    "GraphRAG",
+    "루트",
+    "코즈",
+    "찾기",
+    "K8s",
+    "파드"
+   ]
+  },
+  {
+   "inputs": [
+    "녹음 14:05",
+    ""
+   ],
+   "expected": []
+  },
+  {
+   "inputs": [
+    "Recording 2:05 PM",
+    ""
+   ],
+   "expected": [
+    "PM"
+   ]
+  },
+  {
+   "inputs": [
+    "온톨로지 온톨로지를"
+   ],
+   "expected": [
+    "온톨로지"
+   ]
+  },
+  {
+   "inputs": [
+    "용어가 용어각 용어갂 용어갃 용어간 용어갅 용어갆 용어갇 용어갈 용어갉 용어갊 용어갋 용어갌 용어갍 용어갎 용어갏 용어감 용어갑 용어값 용어갓 용어갔 용어강 용어갖 용어갗 용어갘 용어같 용어갚 용어갛 용어개 용어객 용어갞 용어갟 용어갠 용어갡 용어갢 용어갣 용어갤 용어갥 용어갦 용어갧"
+   ],
+   "expected": [
+    "용어",
+    "용어각",
+    "용어갂",
+    "용어갃",
+    "용어간",
+    "용어갅",
+    "용어갆",
+    "용어갇",
+    "용어갈",
+    "용어갉",
+    "용어갊",
+    "용어갋",
+    "용어갌",
+    "용어갍",
+    "용어갎",
+    "용어갏",
+    "용어감",
+    "용어갑",
+    "용어값",
+    "용어갓"
+   ]
+  }
+ ],
+ "vad": [
+  {
+   "name": "single_span_padded",
+   "probs": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "audio_len": 30720,
+   "timestamps": [
+    [
+     4640,
+     15840
+    ]
+   ],
+   "merged": [
+    [
+     4640,
+     15840
+    ]
+   ]
+  },
+  {
+   "name": "short_gap_bridged_and_neg_threshold",
+   "probs": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "audio_len": 40960,
+   "timestamps": [
+    [
+     4640,
+     20960
+    ]
+   ],
+   "merged": [
+    [
+     4640,
+     20960
+    ]
+   ]
+  },
+  {
+   "name": "speech_until_end_clamped",
+   "probs": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "audio_len": 15260,
+   "timestamps": [
+    [
+     2080,
+     15260
+    ]
+   ],
+   "merged": [
+    [
+     2080,
+     15260
+    ]
+   ]
+  }
+ ]
+}
