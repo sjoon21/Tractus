@@ -1,7 +1,7 @@
 """Python 코어 기준으로 Rust(`crates/tractus-core`, `crates/tractus-onnx`) 동등성 골든 픽스처를 생성한다.
 
 실행: `.venv/bin/python scripts/gen_parity_fixtures.py` (또는 `uv run python scripts/gen_parity_fixtures.py`)
-결과: `tests/fixtures/parity/{glossary,itn,asr_text}.json` (결정적 출력 — 다시 돌려도 diff가 없어야 한다)
+결과: `tests/fixtures/parity/{glossary,itn,asr_text,mel}.json` (결정적 출력 — 다시 돌려도 diff가 없어야 한다)
 """
 
 from __future__ import annotations
@@ -350,8 +350,51 @@ def build_asr_text_fixture() -> dict[str, Any]:
     }
 
 
-def _write(name: str, data: dict[str, Any]) -> None:
-    (OUT_DIR / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+def synth_mel_pcm(n: int, mode: int):
+    import numpy as np
+
+    t = np.arange(n, dtype=np.float64) / 16000.0
+    if mode == 0:
+        x = (
+            0.25 * np.sin(2.0 * np.pi * 440.0 * t)
+            + 0.15 * np.cos(2.0 * np.pi * 1760.0 * t)
+            + 0.10 * np.sin(2.0 * np.pi * 3520.0 * t + 0.7)
+        )
+    else:
+        x = (
+            0.20 * np.sin(2.0 * np.pi * 120.0 * t)
+            + 0.15 * np.cos(2.0 * np.pi * 900.0 * t + 0.3)
+            + 0.10 * np.sin(2.0 * np.pi * 5200.0 * t)
+        )
+    return x.astype(np.float32)
+
+
+def build_mel_fixture() -> dict[str, Any]:
+    cases_spec = [
+        ("short_3200", 3200, 0),
+        ("unaligned_8050", 8050, 1),
+        ("one_sec_16000", 16000, 0),
+    ]
+    cases = []
+    for name, length, mode in cases_spec:
+        mel = asr_onnx.log_mel(synth_mel_pcm(length, mode))
+        cases.append({
+            "name": name,
+            "len": length,
+            "mode": mode,
+            "shape": list(mel.shape),
+            "mel": [round(float(v), 6) for v in mel.reshape(-1).tolist()],
+        })
+    return {"cases": cases}
+
+
+def _write(name: str, data: dict[str, Any], *, compact: bool = False) -> None:
+    text = (
+        json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        if compact
+        else json.dumps(data, ensure_ascii=False, indent=1)
+    )
+    (OUT_DIR / name).write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
 def main() -> None:
@@ -359,6 +402,7 @@ def main() -> None:
     _write("glossary.json", build_glossary_fixture())
     _write("itn.json", build_itn_fixture())
     _write("asr_text.json", build_asr_text_fixture())
+    _write("mel.json", build_mel_fixture(), compact=True)
 
 
 if __name__ == "__main__":

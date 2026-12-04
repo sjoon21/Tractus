@@ -33,3 +33,33 @@ def test_asr_text_and_vad_parity_fixture_matches_python() -> None:
         sp = vad_onnx.timestamps(c["probs"], c["audio_len"])
         assert [list(x) for x in sp] == c["timestamps"], c["name"]
         assert [list(x) for x in vad.merge(sp)] == c["merged"], c["name"]
+
+
+def _synth_mel_pcm(n: int, mode: int):
+    import numpy as np
+
+    t = np.arange(n, dtype=np.float64) / 16000.0
+    if mode == 0:
+        x = (
+            0.25 * np.sin(2.0 * np.pi * 440.0 * t)
+            + 0.15 * np.cos(2.0 * np.pi * 1760.0 * t)
+            + 0.10 * np.sin(2.0 * np.pi * 3520.0 * t + 0.7)
+        )
+    else:
+        x = (
+            0.20 * np.sin(2.0 * np.pi * 120.0 * t)
+            + 0.15 * np.cos(2.0 * np.pi * 900.0 * t + 0.3)
+            + 0.10 * np.sin(2.0 * np.pi * 5200.0 * t)
+        )
+    return x.astype(np.float32)
+
+
+def test_mel_parity_fixture_matches_python() -> None:
+    import numpy as np
+
+    doc = json.loads((DIR / "mel.json").read_text(encoding="utf-8"))
+    for c in doc["cases"]:
+        got = asr_onnx.log_mel(_synth_mel_pcm(c["len"], c["mode"]))
+        assert list(got.shape) == c["shape"], c["name"]
+        want = np.asarray(c["mel"], np.float32).reshape(c["shape"])
+        assert np.allclose(got, want, atol=1e-5), c["name"]
