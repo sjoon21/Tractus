@@ -766,6 +766,23 @@ mod imp {
             Ok(Self { lib: l, raw })
         }
 
+        pub fn from_bool(data: &[bool], shape: &[i32]) -> Result<Self> {
+            let l = lib()?;
+            let bytes: Vec<u8> = data.iter().map(|&b| u8::from(b)).collect();
+            let raw = unsafe {
+                (l.mlx_array_new_data)(
+                    bytes.as_ptr().cast(),
+                    shape.as_ptr(),
+                    shape.len() as c_int,
+                    MlxDtype::Bool,
+                )
+            };
+            if raw.ctx.is_null() {
+                return Err(MlxError::Runtime("mlx_array_new_data(bool) null".into()));
+            }
+            Ok(Self { lib: l, raw })
+        }
+
         pub fn scalar_f32(val: f32) -> Result<Self> {
             let l = lib()?;
             let raw = unsafe { (l.mlx_array_new_float32)(val) };
@@ -1873,6 +1890,9 @@ mod imp {
             Err(MlxError::UnsupportedPlatform)
         }
         pub fn from_i64(_data: &[i64], _shape: &[i32]) -> Result<Self> {
+            Err(MlxError::UnsupportedPlatform)
+        }
+        pub fn from_bool(_data: &[bool], _shape: &[i32]) -> Result<Self> {
             Err(MlxError::UnsupportedPlatform)
         }
         pub fn scalar_f32(_val: f32) -> Result<Self> {
