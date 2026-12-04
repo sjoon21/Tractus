@@ -66,7 +66,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-A1** | 루트 워크스페이스 · `fs_compat` · `pytext` · `glossary` · 앱 `glossary.rs` 직접 호출 | 완료 | 색인 의존성 없음, 골든 픽스처 24건 |
 | **PoC (Mac MLX)** | `Qwen3-Embedding-0.6B-8bit` on 공식 `mlx-c` 직접 FFI (vs `mlx-rs`) | 다음 | Python 대비 정확도(코사인 ≥ 0.9999)·속도·메모리 해제 검증 |
 | **병목 실측** | 실제 앱에서 사용자가 체감하는 지연 동작 프로파일링 | 예정 | PoC 통과 후 상주 RPC vs Rust 이전 비용 재확인 |
-| **2-A (Windows 선제)** | Windows `ort` (`Silero VAD` + `Qwen3-ASR 1.7B int8 ONNX`) | 예정 | Windows Python 번들 선제 제거 (~30~45MB대 목표) |
+| **2-A (Windows 선제)** | `tractus-core`(`itn`·`vad`·`asr`) + `tractus-onnx` (`Silero VAD` · `Qwen3-ASR ONNX`) | 완료 | `ort 2.0.0-rc.15`(`load-dynamic`), 실모델 VAD 경계 오차 0 · ASR 0.6B/1.7B 유사도 1.0 확인 (`app` 연결은 별도 단계) |
 | **1-A2 ~ 1-E** | `store` · `notes` · `edits.rs` → `export` · `obsidian` · `deferred` · `attach` → `llm` · `index` · `mcp` · `doctor` | 예정 | 1-A2는 색인 동기화 전략 결정 필요 |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 예정 | `voice_eval.py` 코사인 ≥ 0.9999 |
 | **2-C** | macOS `mlx-c`/`mlx-rs` (`Silero VAD` → `Qwen3` 5종 → `BuzzASR` · `Nemotron`) | 예정 | `qwen3` + `whisper` 계열, `sensevoice` 제외 |
@@ -74,5 +74,16 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 
 ## 6. `crates/tractus-core` 설계 원칙
 
-- **외부 의존성 최소화:** 현재 런타임 의존성은 `std`만 사용한다(`dev-dependencies`에 `serde_json`만 추가). 새 크레이트는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다.
+- **외부 의존성 최소화:** `crates/tractus-core`의 런타임 의존성은 `std`만 사용한다(`dev-dependencies`에 `serde_json`만 추가). 새 크레이트(`crates/tractus-onnx` 등)는 `scripts/check_licenses.py` 기준에 따라 MIT/Apache-2.0만 허용한다(`--only cargo` 패키지 623개, copyleft 0개 확인).
 - **화면 문장 분리:** `tractus-core`는 사용자에게 보이는 문장이나 파일 머리말을 직접 소유하지 않고 구조화된 오류 타입을 돌려준다. 번역된 문구·머리말은 호출자(앱 `i18n.rs` 등)가 넘긴다.
+
+## 7. `crates/tractus-onnx` 설계 (Phase 2-A)
+
+- **역할 분리:** 앞단 정규화(`itn`), VAD 구간 병합(`vad`), 프롬프트·언어 파싱·루프/핫워드 에코 방지·공통 `Transcriber`(`asr`)는 `crates/tractus-core`가 `std`만으로 담당한다. `crates/tractus-onnx`는 `ort 2.0.0-rc.15`(`load-dynamic` + `std`)·`rustfft`·`half`·`tokenizers`(`fancy-regex`)를 통해 실추론(`SileroVadOnnx` · `OnnxQwen3Asr`)만 구현한다.
+- **동적 로드 및 무중단 테스트:** ONNX Runtime 공유 라이브러리(`libonnxruntime.dylib` / `onnxruntime.dll`)는 프로세스 단일 `OnceLock<Environment>`로 지연 로드한다. 실패 시 상태를 캐시하지 않아 재시도할 수 있으며, `VadRunner`·`EncoderRunner`·`DecoderRunner` 트레이트를 통해 ONNX Runtime 설치 없이도 단위 테스트 12건을 실행할 수 있다.
+- **Zero-Copy KV 및 온디맨드 임베딩:** `decoder_init` / `decoder_step`의 `present_keys`·`present_values` `DynValue`를 복사 없이 다음 스텝 입력(`past_keys`·`past_values`)으로 직접 이동시키고, `embed_tokens.bin`(`float16`)은 `std::fs::File` seek+read로 생성 토큰 행만 읽는다.
+- **실모델 검증 결과 (macOS CPU, `onnxruntime 1.32.0`, `say -v Yuna` 6.162초 발화 및 2발화 연결):**
+  - `log_mel` 스펙트로그램: Python `WhisperFeatureExtractor(128 bins)` 골든 픽스처(`mel.json`) 3종 최대 오차 `< 1e-4`.
+  - `Silero VAD`: Python MLX(`silero-vad-v6`)와 청크 경계 `[[32, 126439]]` 오차 `0` 표본 일치, 소요 `35.1ms`.
+  - `Qwen3-ASR 0.6B INT4`: 자동 감지 `3522.3ms` (`RTF 0.572`), `ko`+사전 단어 `954.9ms` (`RTF 0.155`), MLX 및 원문 유사도 `1.0`.
+  - `Qwen3-ASR 1.7B INT8`: 자동 감지 `4665.7ms` (`RTF 0.757`), `ko`+사전 단어 `4208.4ms` (`RTF 0.683`), MLX 및 원문 유사도 `1.0`.
