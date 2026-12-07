@@ -16,7 +16,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
 import { warningText } from "./lib";
-import { KEY_CHANGED } from "./llmKey";
 import {
   capChip,
   engineLayout,
@@ -257,22 +256,6 @@ function EngineChoice({ id, checked, busy, title, note, meta, badge, label, acti
 
 const STATE_TONE: Record<ModelRow["state"], string> = { installed: OK_BADGE, missing: "", partial: "bg-memo-wash text-memo", corrupt: "bg-rec-wash text-rec-ink" };
 
-/** 스마트 검색에 쓰는 이 Mac의 모델 ID (코어 models_registry) */
-const EMBEDDING_ID = "embedding";
-const NOT_IN_USE = t("사용하지 않음");
-
-/** 스마트 검색을 Upstage로 쓰는 중인가 (그러면 이 Mac의 검색 모델은 쓰지 않는다). 설정에서 바꾸면 다시 읽는다 */
-function useViaUpstage(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const load = () => void api.getSettings().then((s) => setOn(s.embedding_provider === "upstage"), () => setOn(false));
-    load();
-    window.addEventListener(KEY_CHANGED, load);
-    return () => window.removeEventListener(KEY_CHANGED, load);
-  }, []);
-  return on;
-}
-
 /** 변환 엔진을 부르는 이름: 모델 이름(없으면 등록 이름). 줄 제목·안내·알림이 같은 이름을 쓴다 */
 const engineName = (m: Pick<ModelRow, "model_name" | "name">) => m.model_name || m.name;
 
@@ -288,7 +271,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
   const [folderBusy, setFolderBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; detail: string | null; error?: boolean } | null>(null);
   const helperFound = caps.report?.doctor?.tools.diar_helper.found;
-  const viaUpstage = useViaUpstage();
   // 기본 변환 엔진 (docs/design/asr-engines.md): 비면 자동. 변환할 때 Rust가 `--engine`으로 넘긴다
   const [asrEngine, setAsrEngine] = useState<string | null>(null);
   useEffect(() => void api.getSettings().then((st) => setAsrEngine(st.asr_engine || null), () => setAsrEngine(null)), []);
@@ -361,27 +343,23 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
     setMsg({ text: engineDownloading(engineName(m)), detail: null });
   };
   // 모델 줄 오른쪽: 크기 · 상태 · 삭제/받기를 한 줄에 (모든 줄이 같은 자리)
-  const renderActions = (m: ModelRow, unusedHere: boolean) => (
+  const renderActions = (m: ModelRow) => (
     <div className="flex shrink-0 items-center justify-end gap-2">
       <span className="text-xs tabular-nums text-muted-foreground">
         {m.state === "partial" && m.installed_bytes > 0 ? t("{size} 받음", { size: fmtBytes(m.installed_bytes) }) + " / " : ""}
         {fmtBytes(m.size_bytes)}
       </span>
-      {unusedHere ? (
-        <Badge>{NOT_IN_USE}</Badge>
-      ) : (
-        m.state !== "missing" && (
-          <Badge variant="default" className={STATE_TONE[m.state]}>
-            {STATE_LABEL[m.state]}
-          </Badge>
-        )
+      {m.state !== "missing" && (
+        <Badge variant="default" className={STATE_TONE[m.state]}>
+          {STATE_LABEL[m.state]}
+        </Badge>
       )}
       {m.state !== "missing" && (
         <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" disabled={busy || removing} onClick={() => setAsking(m)} aria-label={t("{name} 삭제", { name: m.name })}>
           {t("삭제")}
         </Button>
       )}
-      {m.state !== "installed" && !unusedHere && (
+      {m.state !== "installed" && (
         <Button variant="outline" size="sm" disabled={busy} onClick={() => (m.state === "corrupt" ? void reinstall(m) : install(m))}>
           {installLabel(m.state)}
         </Button>
@@ -518,7 +496,7 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
                   note={m.purpose}
                   meta={m.publisher}
                   badge={m.id === inUse ? <Badge className={OK_BADGE}>{ENGINE_IN_USE}</Badge> : null}
-                  actions={renderActions(m, false)}
+                  actions={renderActions(m)}
                   details={<ModelDetails m={m} rows={modelDetailRows(m)} />}
                   onPick={() => void pickEngine(m)}
                 />
@@ -548,7 +526,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
             {tableRows
               .map((m) => {
                 const detailRows = modelDetailRows(m);
-                const unusedHere = m.id === EMBEDDING_ID && viaUpstage;
                 return (
                   <article key={m.id} className="px-4 py-3" aria-label={m.name}>
                     <div className="flex items-start gap-4">
@@ -571,7 +548,7 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
                           ))}
                         </ul>
                       </div>
-                      {renderActions(m, unusedHere)}
+                      {renderActions(m)}
                     </div>
                     {detailRows.length > 0 && <ModelDetails m={m} rows={detailRows} />}
                   </article>

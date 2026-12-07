@@ -199,7 +199,7 @@ pub fn run_ask(env: &ResolvedEnv, args: &[String]) -> i32 {
                 Err(e) => return fail_cli(events, &e.to_string(), None, None, None, 1),
             };
             let _ = idx.sync_keywords();
-            let (mut emb, _) = open_embedder(&env.home, &env.cwd, &env.models_dir);
+            let mut emb = open_embedder(&env.home, &env.cwd, &env.models_dir);
             let filter = SearchFilter {
                 meeting_id: Some(note_mid.as_str()),
                 ..Default::default()
@@ -217,7 +217,7 @@ pub fn run_ask(env: &ResolvedEnv, args: &[String]) -> i32 {
             Err(e) => return fail_cli(events, &e.to_string(), None, None, None, 1),
         };
         let _ = idx.sync_keywords();
-        let (mut emb, _) = open_embedder(&env.home, &env.cwd, &env.models_dir);
+        let mut emb = open_embedder(&env.home, &env.cwd, &env.models_dir);
         let filter = SearchFilter {
             date_from: date_from.as_deref(),
             date_to: date_to.as_deref(),

@@ -178,18 +178,25 @@ export const pickService = (registered: readonly string[], def: string, remember
 /** 등록된 서비스가 둘 이상일 때만 고르는 칸을 보인다 (하나뿐이면 고를 것이 없다). 환경이 서비스를 정했으면 고를 수 없다 */
 export const showServicePicker = (registered: readonly string[], fixed: boolean): boolean => !fixed && registered.length > 1;
 
-// ── 스마트 검색 방식 (Upstage 선택) ──
+// ── 스마트 검색 엔진 (로컬 선택: KURE-v3 / Qwen3-Embedding 0.6B) ──
 
-export type EmbeddingChoice = "local" | "upstage";
-export const EMBED_LABEL = t("스마트 검색 방식");
-export const EMBED_OPTIONS: Record<EmbeddingChoice, string> = { local: t("이 Mac(기본)"), upstage: "Upstage solar-embedding-2" };
-export const EMBED_LOCAL_ONLY = t("로컬 전용 모드라 Upstage로 보내지 않고 단어 일치로만 찾습니다.");
-export const EMBED_NO_KEY = t("Upstage API 키를 등록하면 고를 수 있습니다.");
-export const EMBED_NOTE = t("기본은 이 Mac에서 처리합니다. Upstage를 고르면 노트 내용과 검색어가 전송됩니다.");
+export type EmbeddingChoice = "kure" | "qwen";
+export const EMBED_LABEL = t("스마트 검색 엔진");
+export const EMBED_OPTIONS: Record<EmbeddingChoice, string> = {
+  kure: t("KURE-v3 (한국어 특화 · 추천)"),
+  qwen: t("Qwen3-Embedding 0.6B (경량 · 다국어)"),
+};
+export const EMBED_NOT_INSTALLED = t("미설치");
+export const EMBED_NOTE = t("이 Mac에서 처리합니다. 엔진을 바꾸면 기존 노트의 스마트 검색 정보를 새로 만듭니다.");
+export const EMBED_SINGLE_NOTE = t("이 Mac에서 KURE-v3로 처리합니다.");
+export const EMBED_NONE_INSTALLED = t("설치된 스마트 검색 엔진이 없어 단어 일치로만 찾습니다.");
 export const EMBED_CONFIRM = {
-  title: t("스마트 검색을 Upstage로 바꿀까요?"),
-  body: t("노트 내용과 검색어가 Upstage로 전송됩니다. Upstage의 데이터 보관 정책은 확인하지 못했습니다. 검색 정보를 새로 만드는 동안에는 단어 일치로만 찾습니다."),
+  title: t("스마트 검색 엔진을 바꿀까요?"),
+  body: t("엔진을 바꾸면 기존 노트의 스마트 검색 정보를 새 엔진으로 다시 만듭니다. 다시 만드는 동안에는 단어 일치로만 찾습니다."),
   cancel: t("취소"),
-  confirm: t("Upstage로 바꾸기"),
+  confirm: t("엔진 바꾸기"),
 } as const;
-export const EMBED_SAVED: Record<EmbeddingChoice, string> = { local: t("스마트 검색을 이 Mac에서 처리합니다."), upstage: t("스마트 검색을 Upstage로 처리합니다.") };
+export const EMBED_SAVED: Record<EmbeddingChoice, string> = {
+  kure: t("스마트 검색 엔진을 KURE-v3로 바꿨습니다. 검색 정보를 새로 만듭니다."),
+  qwen: t("스마트 검색 엔진을 Qwen3-Embedding 0.6B로 바꿨습니다. 검색 정보를 새로 만듭니다."),
+};

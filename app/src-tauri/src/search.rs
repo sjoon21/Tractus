@@ -1,61 +1,80 @@
 //! 프로세스 내 검색·상태 조회 및 Upstage 임베더 어댑터 (`mcp_server.py` · `embed.py` 대체).
 
-use crate::applog::log_eprintln;
-use crate::i18n::{embed_words, llm_words, t};
+use crate::i18n::t;
 use crate::Settings;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::path::Path;
-#[cfg(target_os = "macos")]
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-#[cfg(target_os = "macos")]
-use std::sync::MutexGuard;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 use tractus_core::ask::{cite_label, ChatTurn};
+#[cfg(target_os = "macos")]
+use tractus_core::embed::LocalEmbedKind;
 use tractus_core::organize::{matching_ids, OrganizeError};
 use tractus_core::store::{find_meeting_dir, read_transcript, seg_text, stamp};
 use tractus_index::ask_search::{global_sources, search_sources};
 use tractus_index::{Embedder, Hit, Index, SearchFilter};
-use tractus_llm::embed::{resolve_upstage_embedder, UpstageEmbedder};
-use tractus_llm::{resolve_env_layers, CancelToken, LlmClient};
+use tractus_llm::CancelToken;
 
-/// macOS 프로세스 내 로컬 MLX 임베딩(`Qwen3-Embedding-0.6B-8bit`) 지연 캐시.
+#[cfg(target_os = "macos")]
+enum CachedMlxEmbedder {
+    Kure(tractus_mlx::kure_embed::LazyKureMlxEmbedder),
+    Qwen(tractus_mlx::qwen3_embed::LazyMlxEmbedder),
+}
+
+#[cfg(target_os = "macos")]
+impl CachedMlxEmbedder {
+    fn model_id(&self) -> &str {
+        match self {
+            Self::Kure(e) => e.model_id(),
+            Self::Qwen(e) => e.model_id(),
+        }
+    }
+
+    fn dim(&self) -> usize {
+        match self {
+            Self::Kure(e) => e.dim(),
+            Self::Qwen(e) => e.dim(),
+        }
+    }
+
+    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
+        match self {
+            Self::Kure(e) => e.embed(texts, is_query).map_err(|err| err.to_string()),
+            Self::Qwen(e) => e.embed(texts, is_query).map_err(|err| err.to_string()),
+        }
+    }
+}
+
+/// 프로세스 내 로컬 임베딩 지연 캐시 (macOS: MLX KURE-v3 / Qwen3, Windows: ONNX KURE-v3).
 /// 첫 벡터 검색·색인 때만 가중치를 올리고, 설정 변경·모델 삭제 시 `clear()`로 즉시 해제한다.
 #[cfg(target_os = "macos")]
-pub struct LocalMlxCache {
-    slot: Mutex<Option<(PathBuf, tractus_mlx::qwen3_embed::LazyMlxEmbedder)>>,
+pub struct LocalEmbedCache {
+    slot: Mutex<Option<(LocalEmbedKind, PathBuf, CachedMlxEmbedder)>>,
 }
 
 #[cfg(not(target_os = "macos"))]
-pub struct LocalMlxCache;
+pub struct LocalEmbedCache {
+    slot: Mutex<Option<(PathBuf, tractus_onnx::kure_embed::LazyKureOnnxEmbedder)>>,
+}
 
-impl LocalMlxCache {
+impl LocalEmbedCache {
     pub fn new() -> Self {
-        #[cfg(target_os = "macos")]
-        {
-            Self {
-                slot: Mutex::new(None),
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            Self
+        Self {
+            slot: Mutex::new(None),
         }
     }
 
     pub fn clear(&self) {
-        #[cfg(target_os = "macos")]
-        {
-            if let Ok(mut guard) = self.slot.lock() {
-                *guard = None;
-            }
-            let _ = tractus_mlx::clear_cache();
+        if let Ok(mut guard) = self.slot.lock() {
+            *guard = None;
         }
+        #[cfg(target_os = "macos")]
+        let _ = tractus_mlx::clear_cache();
     }
 }
 
-impl Default for LocalMlxCache {
+impl Default for LocalEmbedCache {
     fn default() -> Self {
         Self::new()
     }
@@ -63,134 +82,119 @@ impl Default for LocalMlxCache {
 
 #[cfg(target_os = "macos")]
 struct LocalMlxGuardEmbedder<'a> {
-    guard: MutexGuard<'a, Option<(PathBuf, tractus_mlx::qwen3_embed::LazyMlxEmbedder)>>,
+    guard: MutexGuard<'a, Option<(LocalEmbedKind, PathBuf, CachedMlxEmbedder)>>,
 }
 
 #[cfg(target_os = "macos")]
 impl Embedder for LocalMlxGuardEmbedder<'_> {
     fn model_id(&self) -> &str {
-        tractus_llm::embed::LOCAL_EMBED_MODEL_ID
+        self.guard
+            .as_ref()
+            .map_or(tractus_core::embed::KURE_MLX_MODEL_ID, |(_, _, inner)| {
+                inner.model_id()
+            })
     }
 
     fn dim(&self) -> usize {
-        tractus_mlx::qwen3_embed::DIM
+        self.guard
+            .as_ref()
+            .map_or(tractus_core::embed::EMBED_DIM, |(_, _, inner)| inner.dim())
+    }
+
+    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
+        let (_, _, inner) = self
+            .guard
+            .as_mut()
+            .ok_or_else(|| "local MLX embedder missing".to_string())?;
+        inner.embed(texts, is_query)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct LocalOnnxGuardEmbedder<'a> {
+    guard: MutexGuard<'a, Option<(PathBuf, tractus_onnx::kure_embed::LazyKureOnnxEmbedder)>>,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl Embedder for LocalOnnxGuardEmbedder<'_> {
+    fn model_id(&self) -> &str {
+        self.guard
+            .as_ref()
+            .map_or(tractus_core::embed::KURE_ONNX_MODEL_ID, |(_, inner)| {
+                inner.model_id()
+            })
+    }
+
+    fn dim(&self) -> usize {
+        self.guard
+            .as_ref()
+            .map_or(tractus_core::embed::EMBED_DIM, |(_, inner)| inner.dim())
     }
 
     fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
         let (_, inner) = self
             .guard
             .as_mut()
-            .ok_or_else(|| "local MLX embedder missing".to_string())?;
+            .ok_or_else(|| "local ONNX embedder missing".to_string())?;
         inner.embed(texts, is_query).map_err(|e| e.to_string())
     }
 }
 
-fn active_model_id(s: &Settings, env_fn: impl Fn(&str) -> Option<String>) -> Option<String> {
-    if s.embedding_provider == "upstage" {
-        return UpstageIndexEmbedder::from_settings(s, env_fn, None)
-            .map(|e| e.model_id().to_string());
-    }
+fn active_model_id(s: &Settings) -> Option<String> {
+    let resolved = s.resolved_local_embed()?;
     #[cfg(target_os = "macos")]
-    if s.has_local_embedding_model() && tractus_mlx::is_available() {
-        return Some(tractus_llm::embed::LOCAL_EMBED_MODEL_ID.to_string());
+    if !tractus_mlx::is_available() {
+        return None;
     }
-    None
+    Some(resolved.model_id.to_string())
 }
 
 fn with_embedder<R>(
     s: &Settings,
-    local_cache: &LocalMlxCache,
-    cancel: Option<Arc<CancelToken>>,
-    env_fn: impl Fn(&str) -> Option<String>,
+    local_cache: &LocalEmbedCache,
     use_vector: bool,
     f: impl FnOnce(Option<&mut dyn Embedder>) -> R,
 ) -> R {
     if !use_vector {
         return f(None);
     }
-    if s.embedding_provider == "upstage" {
-        let mut emb = UpstageIndexEmbedder::from_settings(s, env_fn, cancel);
-        return f(emb.as_mut().map(|e| e as &mut dyn Embedder));
-    }
+    let Some(resolved) = s.resolved_local_embed() else {
+        return f(None);
+    };
     #[cfg(target_os = "macos")]
-    if s.has_local_embedding_model() && tractus_mlx::is_available() {
-        let model_dir = s
-            .models_dir_resolved()
-            .join(tractus_llm::embed::LOCAL_EMBED_DIR);
+    {
+        if !tractus_mlx::is_available() {
+            return f(None);
+        }
         let mut guard = local_cache.slot.lock().unwrap();
-        if guard.as_ref().is_none_or(|(d, _)| d != &model_dir) {
-            *guard = Some((
-                model_dir.clone(),
-                tractus_mlx::qwen3_embed::LazyMlxEmbedder::new(model_dir),
-            ));
+        if guard
+            .as_ref()
+            .is_none_or(|(k, d, _)| *k != resolved.kind || d != &resolved.dir)
+        {
+            let inner = match resolved.kind {
+                LocalEmbedKind::Kure => CachedMlxEmbedder::Kure(
+                    tractus_mlx::kure_embed::LazyKureMlxEmbedder::new(resolved.dir.clone()),
+                ),
+                LocalEmbedKind::Qwen => CachedMlxEmbedder::Qwen(
+                    tractus_mlx::qwen3_embed::LazyMlxEmbedder::new(resolved.dir.clone()),
+                ),
+            };
+            *guard = Some((resolved.kind, resolved.dir, inner));
         }
         let mut adapter = LocalMlxGuardEmbedder { guard };
-        return f(Some(&mut adapter));
+        f(Some(&mut adapter))
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = local_cache;
-    f(None)
-}
-
-/// `tractus-llm::embed::UpstageEmbedder`를 `tractus_index::Embedder` 트레잇으로 감싼 어댑터.
-pub struct UpstageIndexEmbedder {
-    inner: UpstageEmbedder,
-    cancel: Option<Arc<CancelToken>>,
-}
-
-impl UpstageIndexEmbedder {
-    pub fn from_settings(
-        s: &Settings,
-        env_fn: impl Fn(&str) -> Option<String>,
-        cancel: Option<Arc<CancelToken>>,
-    ) -> Option<Self> {
-        if s.embedding_provider != "upstage" {
-            return None;
+    {
+        let mut guard = local_cache.slot.lock().unwrap();
+        if guard.as_ref().is_none_or(|(d, _)| d != &resolved.dir) {
+            *guard = Some((
+                resolved.dir.clone(),
+                tractus_onnx::kure_embed::LazyKureOnnxEmbedder::new(resolved.dir),
+            ));
         }
-        let cwd = s.tractus_cwd();
-        let home = s.home();
-        let overrides = s.embed_key_env(&env_fn);
-        let layer = resolve_env_layers(&overrides, &[cwd.as_path(), home.as_path()], env_fn);
-        let ew = embed_words();
-        let lw = llm_words();
-        let cfg = match resolve_upstage_embedder(|k| layer.get(k).cloned(), &ew, &lw) {
-            Ok(Some(c)) => c,
-            Ok(None) => {
-                log_eprintln!("Upstage 검색 비활성: UPSTAGE_API_KEY가 없습니다");
-                return None;
-            }
-            Err(reason) => {
-                log_eprintln!("Upstage 검색 비활성: {reason}");
-                return None;
-            }
-        };
-        let client = match LlmClient::new() {
-            Ok(c) => c,
-            Err(e) => {
-                log_eprintln!("Upstage 검색 클라이언트 초기화 실패: {e}");
-                return None;
-            }
-        };
-        Some(Self {
-            inner: UpstageEmbedder::new(client, cfg, ew),
-            cancel,
-        })
-    }
-}
-
-impl Embedder for UpstageIndexEmbedder {
-    fn model_id(&self) -> &str {
-        self.inner.model_id()
-    }
-
-    fn dim(&self) -> usize {
-        self.inner.dim()
-    }
-
-    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
-        self.inner
-            .embed(texts, is_query, self.cancel.as_deref())
-            .map_err(|e| e.message)
+        let mut adapter = LocalOnnxGuardEmbedder { guard };
+        f(Some(&mut adapter))
     }
 }
 
@@ -252,9 +256,8 @@ fn hit_to_json(h: &Hit) -> Value {
 /// 프로세스 내 `"status"` · `"search_meetings"` 실행 (`mcp_server.py` JSON-RPC result 형식 1:1 호환).
 pub fn in_process_mcp_call(
     s: &Settings,
-    local_cache: &LocalMlxCache,
+    local_cache: &LocalEmbedCache,
     cooldown: &Mutex<Option<Instant>>,
-    env_fn: impl Fn(&str) -> Option<String>,
     name: &str,
     arguments: Value,
 ) -> Result<Value, String> {
@@ -267,7 +270,7 @@ pub fn in_process_mcp_call(
 
     match name {
         "status" => {
-            let model_id = active_model_id(s, env_fn);
+            let model_id = active_model_id(s);
             let st = idx
                 .stats(model_id.as_deref())
                 .map_err(|e| format!("{}: {e}", t("검색 중 오류가 났습니다")))?;
@@ -335,7 +338,7 @@ pub fn in_process_mcp_call(
                 meeting_ids: allowed.as_ref(),
             };
             idx.set_vector_off_until(*cooldown.lock().unwrap());
-            let res = with_embedder(s, local_cache, None, env_fn, true, |emb| {
+            let res = with_embedder(s, local_cache, true, |emb| {
                 idx.search_with_embedder(query, limit, &filter, emb)
             })
             .map_err(|e| format!("{}: {e}", t("검색 중 오류가 났습니다")))?;
@@ -353,104 +356,38 @@ pub fn in_process_mcp_call(
     }
 }
 
-/// 프로세스 내 질의용 색인 근거 검색 (`ask_start`의 Upstage · macOS 로컬 MLX 공통 경로).
+/// 프로세스 내 질의용 색인 근거 검색 (macOS MLX · Windows ONNX 공통 경로).
 #[allow(clippy::too_many_arguments)]
 pub fn ask_indexed_sources(
     idx: &mut Index,
     s: &Settings,
-    local_cache: &LocalMlxCache,
-    cancel: &Arc<CancelToken>,
+    local_cache: &LocalEmbedCache,
     query: &str,
     hist_turns: &[ChatTurn],
     filter: &SearchFilter<'_>,
     speaker_tmpl: &str,
     use_vector: bool,
 ) -> Vec<Value> {
-    with_embedder(
-        s,
-        local_cache,
-        Some(cancel.clone()),
-        |k| std::env::var(k).ok(),
-        use_vector,
-        |emb| {
-            if filter.meeting_id.is_some() {
-                search_sources(idx, emb, query, hist_turns, filter, speaker_tmpl).unwrap_or_default()
-            } else {
-                global_sources(idx, emb, query, hist_turns, filter, None, speaker_tmpl)
-                    .unwrap_or_default()
-            }
-        },
-    )
+    with_embedder(s, local_cache, use_vector, |emb| {
+        if filter.meeting_id.is_some() {
+            search_sources(idx, emb, query, hist_turns, filter, speaker_tmpl).unwrap_or_default()
+        } else {
+            global_sources(idx, emb, query, hist_turns, filter, None, speaker_tmpl)
+                .unwrap_or_default()
+        }
+    })
 }
 
-/// `state.mcp.call_tool("search_meetings", ...)` 결과를 `tractus_index::Hit` 목록으로 복원한다.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-pub fn hits_from_mcp_result(val: &Value) -> Result<Vec<Hit>, String> {
-    let sc = if let Some(s) = val.get("structuredContent").filter(|v| v.is_object()) {
-        s.clone()
-    } else if let Some(text) = val
-        .get("content")
-        .and_then(Value::as_array)
-        .and_then(|arr| arr.first())
-        .and_then(|c| c.get("text"))
-        .and_then(Value::as_str)
-    {
-        serde_json::from_str::<Value>(text).map_err(|e| e.to_string())?
-    } else {
-        return Err("invalid mcp search response".to_string());
-    };
-    let hits = sc
-        .get("hits")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "missing hits".to_string())?;
-    Ok(hits
-        .iter()
-        .filter_map(|h| {
-            let mid = h.get("meeting_id").and_then(Value::as_str)?.to_string();
-            let title = h.get("title").and_then(Value::as_str).unwrap_or("").to_string();
-            let date = h.get("date").and_then(Value::as_str).unwrap_or("").to_string();
-            let matched: Vec<String> = h
-                .get("matched")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default();
-            let distance = h.get("vector_distance").and_then(Value::as_f64);
-            let segs: Vec<Value> = h
-                .get("segments")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            Some(Hit {
-                meeting_id: mid,
-                title,
-                date,
-                segments: segs,
-                start: 0.0,
-                end: 0.0,
-                score: 0.0,
-                matched,
-                distance,
-            })
-        })
-        .collect())
-}
-
-/// 색인 갱신 실행 (Upstage · macOS 로컬 MLX · 키워드 전용).
+/// 색인 갱신 실행 (macOS MLX · Windows ONNX · 키워드 전용).
 pub fn refresh_in_process(
     s: &Settings,
-    local_cache: &LocalMlxCache,
+    local_cache: &LocalEmbedCache,
     cancel: &CancelToken,
-    env_fn: impl Fn(&str) -> Option<String>,
 ) -> Result<bool, String> {
     let home = s.home();
     let _ = std::fs::create_dir_all(&home);
     let mut idx = Index::open(&home).map_err(|e| e.to_string())?;
-    let (_rep, interrupted) = with_embedder(s, local_cache, None, env_fn, true, |emb| {
+    let (_rep, interrupted) = with_embedder(s, local_cache, true, |emb| {
         idx.sync_cancellable(emb, || cancel.is_cancelled())
     })
     .map_err(|e| e.to_string())?;
@@ -460,13 +397,12 @@ pub fn refresh_in_process(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::llm_key;
-    use tractus_llm::embed::UPSTAGE_DIM;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
-    use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use tractus_llm::LlmClient;
 
     fn tmp_dir(tag: &str) -> PathBuf {
         let ns = SystemTime::now()
@@ -496,77 +432,22 @@ mod tests {
         std::fs::write(dir.join("transcript.json"), serde_json::to_string(&tr).unwrap()).unwrap();
     }
 
-    fn spawn_embed_server(status: u16) -> (String, Arc<AtomicBool>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_bg = stop.clone();
-        std::thread::spawn(move || {
-            listener.set_nonblocking(true).ok();
-            while !stop_bg.load(Ordering::Relaxed) {
-                let Ok((mut stream, _)) = listener.accept() else {
-                    std::thread::sleep(Duration::from_millis(5));
-                    continue;
-                };
-                let _ = stream.set_nonblocking(false);
-                let mut reader = BufReader::new(stream.try_clone().unwrap());
-                let mut len = 0usize;
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                        break;
-                    }
-                    let t = line.trim_end_matches(['\r', '\n']);
-                    if t.is_empty() {
-                        break;
-                    }
-                    if let Some((k, v)) = t.split_once(':') {
-                        if k.trim().eq_ignore_ascii_case("content-length") {
-                            len = v.trim().parse().unwrap_or(0);
-                        }
-                    }
-                }
-                let mut body = vec![0u8; len];
-                let _ = reader.read_exact(&mut body);
-                let req: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-                let resp_body = if status == 200 {
-                    let n = req["input"].as_array().map_or(1, Vec::len);
-                    let mut emb = vec![0.0_f64; UPSTAGE_DIM];
-                    emb[0] = 1.0;
-                    let data: Vec<Value> = (0..n)
-                        .map(|i| json!({"object": "embedding", "index": i, "embedding": emb}))
-                        .collect();
-                    json!({"object": "list", "data": data}).to_string()
-                } else {
-                    json!({"error": {"message": "fail"}}).to_string()
-                };
-                let head = format!(
-                    "HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-                    resp_body.len()
-                );
-                let _ = stream.write_all(head.as_bytes());
-                let _ = stream.write_all(resp_body.as_bytes());
-            }
-        });
-        (format!("http://{addr}/v1"), stop)
-    }
-
     #[test]
-    fn in_process_status_search_and_upstage_vectors_work() {
+    fn in_process_status_and_keyword_search_work() {
         let root = tmp_dir("mcp_inproc");
-        let cfg_dir = root.join("cfg");
         let home = root.join("home");
-        std::fs::create_dir_all(&cfg_dir).unwrap();
+        let models = root.join("models");
+        std::fs::create_dir_all(&models).unwrap();
         seed_note(&home, "01A", "2026-12-04_A_01A", "Kubernetes 배포와 예산 논의");
 
-        let mut s = Settings {
+        let s = Settings {
             home: home.to_string_lossy().into_owned(),
-            config_dir: Some(cfg_dir.clone()),
+            models_dir: models.to_string_lossy().into_owned(),
             ..Settings::default()
         };
-        let cache = LocalMlxCache::new();
+        let cache = LocalEmbedCache::new();
         let cooldown = Mutex::new(None);
-        let st = in_process_mcp_call(&s, &cache, &cooldown, |_| None, "status", json!({})).unwrap();
+        let st = in_process_mcp_call(&s, &cache, &cooldown, "status", json!({})).unwrap();
         assert_eq!(st["structuredContent"]["meetings"], 1);
         assert_eq!(st["structuredContent"]["vector_search"], false);
 
@@ -574,7 +455,6 @@ mod tests {
             &s,
             &cache,
             &cooldown,
-            |_| None,
             "search_meetings",
             json!({"query": "Kubernetes", "limit": 5}),
         )
@@ -586,35 +466,9 @@ mod tests {
             "[예산 점검 회의 00:00:00]"
         );
 
-        // Upstage 임베딩 동기화 + 벡터 검색
-        let (url, stop) = spawn_embed_server(200);
-        llm_key::save(&cfg_dir, "upstage", "test-upstage-key").unwrap();
-        s.embedding_provider = "upstage".into();
-        s.llm_profiles.insert(
-            "upstage".into(),
-            llm_key::Profile {
-                base_url: url,
-                model: String::new(),
-            },
-        );
         let tok = CancelToken::new();
-        assert!(refresh_in_process(&s, &cache, &tok, |_| None).unwrap());
-        let st2 = in_process_mcp_call(&s, &cache, &cooldown, |_| None, "status", json!({})).unwrap();
-        assert_eq!(st2["structuredContent"]["vector_search"], true);
-        assert_eq!(st2["structuredContent"]["vectors"], 1);
-
-        let res2 = in_process_mcp_call(
-            &s,
-            &cache,
-            &cooldown,
-            |_| None,
-            "search_meetings",
-            json!({"query": "관련 질의"}),
-        )
-        .unwrap();
-        assert_eq!(res2["structuredContent"]["vector_used"], true);
+        assert!(refresh_in_process(&s, &cache, &tok).unwrap());
         cache.clear();
-        stop.store(true, Ordering::Relaxed);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -627,10 +481,10 @@ mod tests {
             home: home.to_string_lossy().into_owned(),
             ..Settings::default()
         };
-        let cache = LocalMlxCache::new();
+        let cache = LocalEmbedCache::new();
         let tok = CancelToken::new();
         tok.cancel();
-        assert!(!refresh_in_process(&s, &cache, &tok, |_| None).unwrap());
+        assert!(!refresh_in_process(&s, &cache, &tok).unwrap());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -370,4 +370,44 @@ print(json.dumps(out))
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
+
+    #[test]
+    #[ignore = "requires local kure-v3-mlx-8bit MLX model"]
+    fn real_kure_v3_embed_matches_reference_and_releases_memory() {
+        use tractus_mlx::kure_embed::{LazyKureMlxEmbedder, DIM, MODEL_DIR as KURE_DIR};
+
+        let _guard = MLX_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let embed_dir = std::env::var_os("TRACTUS_KURE_MLX_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| default_models_dir().join(KURE_DIR));
+
+        clear_cache().unwrap();
+        let query = "섭취량에 따라 체중 증가를 유발하는 호르몬은 무엇인가요?";
+        let passages = [
+            "글루카곤 유사 펩타이드-1(GLP-1)은 식사 후 장에서 분비되는 인크레틴 호르몬으로, 인슐린 분비를 촉진하고 식욕을 억제하여 체중 조절에 중요한 역할을 합니다.",
+            "대한민국의 수도는 서울이며, 한강을 중심으로 강남과 강북으로 나뉩니다.",
+            "양자 컴퓨터는 큐비트의 중첩과 얽힘 현상을 이용해 기존 컴퓨터보다 특정 연산을 훨씬 빠르게 수행합니다.",
+        ];
+
+        let mut lazy = LazyKureMlxEmbedder::new(embed_dir);
+        assert!(!lazy.is_loaded());
+        let q = lazy.embed(&[query], true).expect("kure query");
+        assert!(lazy.is_loaded());
+        let p_batch = lazy.embed(&passages, false).expect("kure passages batch");
+        let p_single = lazy.embed(&[passages[1]], false).expect("kure passage single");
+
+        assert_eq!(q[0].len(), DIM);
+        let scores: Vec<f32> = p_batch.iter().map(|v| dot(&q[0], v)).collect();
+        let batch_cos = dot(&p_batch[1], &p_single[0]);
+        eprintln!("KURE-v3 MLX scores (1024d): {scores:?}, batch_cos={batch_cos:.6}");
+        assert!(scores[0] > 0.30 && scores[0] > scores[1] + 0.25 && scores[0] > scores[2] + 0.25, "scores={scores:?}");
+        assert!(scores[1].abs() < 0.10 && scores[2].abs() < 0.10, "scores={scores:?}");
+        assert!(batch_cos >= 0.9995, "batch_cos={batch_cos}");
+
+        lazy.unload();
+        drop(lazy);
+        clear_cache().unwrap();
+        let active_after = active_memory_bytes().unwrap();
+        assert_eq!(active_after, 0, "KURE-v3 active memory leaked: {active_after}");
+    }
 }

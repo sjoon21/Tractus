@@ -51,8 +51,8 @@ pub struct Settings {
     pub llm_default: String,
     /// 서비스마다 주소·AI 모델 (비어 있으면 서비스 기본값). 예전 설정의 `llm_provider` 등은 읽을 때 여기로 옮긴다 (llm_key::migrate_llm)
     pub llm_profiles: BTreeMap<String, llm_key::Profile>,
-    /// 스마트 검색 방식: "local"(이 Mac, 기본) | "upstage"(문장·검색어를 Upstage로 보낸다. 옵트인)
-    pub embedding_provider: String,
+    /// 스마트 검색 로컬 모델 선호: "kure"(KURE-v3 1024d, 기본·추천) | "qwen"(Qwen3-Embedding 0.6B, macOS 경량·다국어)
+    pub embedding_model: String,
     /// Obsidian으로 보내기의 볼트 폴더 (비어 있으면 아직 고르지 않음). 노트는 <볼트>/Tractus/ 아래에 쓴다 (obsidian.rs)
     pub obsidian_vault: String,
     /// Obsidian으로 보낼 때 오디오도 볼트에 복사한다 (기본 꺼짐: 1시간 약 14MB가 볼트와 함께 동기화된다)
@@ -95,7 +95,7 @@ impl Default for Settings {
             after_record: "ask".into(),
             llm_default: llm_key::DEFAULT_PROVIDER.into(),
             llm_profiles: BTreeMap::new(),
-            embedding_provider: "local".into(),
+            embedding_model: tractus_core::embed::LocalEmbedKind::Kure.as_str().into(),
             obsidian_vault: String::new(),
             obsidian_audio: false,
             calendar_enabled: false,
@@ -133,11 +133,17 @@ impl Settings {
         )
     }
 
-    pub(crate) fn has_local_embedding_model(&self) -> bool {
-        self.models_dir_resolved()
-            .join(tractus_llm::embed::LOCAL_EMBED_DIR)
-            .join("model.safetensors")
-            .is_file()
+    pub(crate) fn embed_preference(&self) -> tractus_core::embed::LocalEmbedKind {
+        tractus_core::embed::LocalEmbedKind::parse(&self.embedding_model)
+            .unwrap_or(tractus_core::embed::LocalEmbedKind::Kure)
+    }
+
+    pub(crate) fn resolved_local_embed(&self) -> Option<tractus_core::embed::ResolvedLocalEmbed> {
+        tractus_core::embed::resolve_local_embed(
+            &self.models_dir_resolved(),
+            self.embed_preference(),
+            tractus_core::models_registry::Platform::current(),
+        )
     }
 
     /// 설정 파일을 읽는다. 없거나 깨졌으면 기본값. 저장된 코어·녹음 프로그램 경로가 없는 파일이면 자동으로 되돌리고 `stale`에 남긴다
@@ -153,9 +159,10 @@ impl Settings {
             s.llm_default = llm_key::DEFAULT_PROVIDER.into();
         }
         s.llm_profiles.retain(|p, _| llm_key::is_provider(p));
-        if s.embedding_provider != "upstage" {
-            s.embedding_provider = "local".into();
-        }
+        s.embedding_model = tractus_core::embed::LocalEmbedKind::parse(&s.embedding_model)
+            .unwrap_or(tractus_core::embed::LocalEmbedKind::Kure)
+            .as_str()
+            .into();
         for (name, field, bin) in [("tractus_bin", &mut s.tractus_bin, &paths::TRACTUS), ("rec_bin", &mut s.rec_bin, &paths::REC)] {
             if field.is_empty() {
                 continue;
@@ -220,32 +227,9 @@ impl Settings {
         env
     }
 
-    /// 스마트 검색 방식. 앱이 정한다: `.env`의 TRACTUS_EMBED가 이 선택을 뒤집지 못하게 모든 실행에 늘 싣는다 (뒤집히면 노트 내용이 Upstage로 가거나, 벡터가 계속 다시 만들어진다)
+    /// 스마트 검색 로컬 모델 선호. `.env`의 TRACTUS_EMBED가 앱 선택을 뒤집지 못하게 모든 실행에 싣는다
     pub(crate) fn embed_mode(&self) -> (String, String) {
-        ("TRACTUS_EMBED".into(), if self.embedding_provider == "upstage" { "upstage" } else { "local" }.into())
-    }
-
-    /// 옵트인(upstage)일 때만 Upstage 키와 주소. 이것이 "키는 요약·질문 실행에만"의 유일한 예외다: 노트 문장·검색어를 임베딩하는 실행(색인, 변환·가져오기·요약 뒤의 색인, 질문의 검색)과
-    /// 상주 검색 프로세스에만 `tractus_embed`·`llm_cmd`·`mcp_spawn`이 싣는다. 녹음·화자·내보내기 등 나머지 실행(child_env)에는 없다.
-    /// 셸에 이미 있는 값은 덮어쓰지 않는다. 주소는 Upstage 서비스에 저장한 주소, 없으면 기본 주소 (노트 폴더 .env의 UPSTAGE_BASE_URL이 키를 받지 못하게 늘 정한다)
-    pub(crate) fn embed_key_env(&self, shell: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
-        if self.embedding_provider != "upstage" {
-            return vec![];
-        }
-        let unset = |k: &str| shell(k).is_none_or(|v| v.is_empty());
-        let mut env = vec![];
-        if unset("UPSTAGE_BASE_URL") {
-            env.push(("UPSTAGE_BASE_URL".into(), self.upstage_base_url()));
-        }
-        if let (true, Some(key)) = (unset("UPSTAGE_API_KEY"), self.config_dir.as_deref().and_then(|d| llm_key::load(d, "upstage"))) {
-            env.push(("UPSTAGE_API_KEY".into(), key));
-        }
-        env
-    }
-
-    pub(crate) fn upstage_base_url(&self) -> String {
-        let stored = self.llm_profiles.get("upstage").map_or("", |p| p.base_url.as_str());
-        if stored.is_empty() { llm_key::default_url("upstage").unwrap_or_default().into() } else { stored.into() }
+        ("TRACTUS_EMBED".into(), self.embed_preference().as_str().into())
     }
 
     pub(crate) fn key_saved(&self, provider: &str) -> bool {
@@ -306,13 +290,6 @@ impl Settings {
         args
     }
 
-    /// 노트 문장·검색어를 임베딩하는 실행 (색인·변환·가져오기). 스마트 검색을 Upstage로 쓰면 그 키가 더해진다 (`embed_key_env`)
-    pub(crate) fn tractus_embed<S: AsRef<OsStr>>(&self, args: &[S]) -> Command {
-        let mut cmd = self.tractus(args);
-        cmd.envs(self.embed_key_env(|k| std::env::var(k).ok()));
-        cmd
-    }
-
     /// 이번에 고른 AI 공급자(없으면 기본 공급자)와 그 서비스에 저장한 주소·AI 모델. 모르는 서비스는 오류
     pub(crate) fn llm_choice(&self, provider: Option<&str>) -> Result<llm_key::Choice<'_>, String> {
         let provider = match provider {
@@ -328,7 +305,7 @@ impl Settings {
         mcp::Spawn {
             args: paths::core_args(&program).iter().copied().chain(["mcp"]).map(String::from).collect(),
             program,
-            env: self.child_env().into_iter().chain(self.embed_key_env(|k| std::env::var(k).ok())).collect(),
+            env: self.child_env(),
             cwd: Some(self.tractus_cwd()),
         }
     }
@@ -574,14 +551,14 @@ mod tests {
         llm_key::save(&cfg, "upstage", "test-key-123").unwrap();
         let has_key = |env: &[(String, String)]| env.iter().any(|(k, v)| k.contains("API_KEY") || v.contains("test-key-123"));
         assert!(!has_key(&s.child_env()) && !has_key(&s.mcp_spawn().env));
-        assert!(s.child_env().contains(&("TRACTUS_EMBED".into(), "local".into()))); // .env의 TRACTUS_EMBED가 뒤집지 못하게 늘 정한다
+        assert!(s.child_env().contains(&("TRACTUS_EMBED".into(), "kure".into()))); // .env의 TRACTUS_EMBED가 뒤집지 못하게 늘 정한다
         assert!(!envs(&s.tractus(&["index"])).values().any(|v| v.contains("test-key-123")));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// 스마트 검색을 Upstage로 쓰는 옵트인: 그때만, Upstage 키만 색인·검색 프로세스(MCP 포함)에 실린다. 다른 서비스의 키는 어느 경우에도 없다
+    /// 스마트 검색은 완전 로컬이다: API 키는 어떤 경우에도 일반 실행·색인·MCP 프로세스에 실리지 않고, 선택한 로컬 모델(`kure` | `qwen`)만 `TRACTUS_EMBED`로 전달된다
     #[test]
-    fn upstage_search_opt_in_is_the_only_way_a_key_reaches_the_search_processes() {
+    fn local_embed_preference_never_injects_api_keys() {
         let root = std::env::temp_dir().join(format!("tractus-embenv-{}", std::process::id()));
         let (home, cfg) = (root.join("home"), root.join("config"));
         std::fs::create_dir_all(&home).unwrap();
@@ -590,34 +567,17 @@ mod tests {
             llm_key::save(&cfg, p, &format!("key-for-{p}-0000")).unwrap();
         }
         let base = Settings { tractus_bin: "/x/tractus".into(), home: home.to_string_lossy().into_owned(), config_dir: Some(cfg.clone()), ..Default::default() };
-        let on = Settings { embedding_provider: "upstage".into(), ..base.clone() };
+        let qwen = Settings { embedding_model: "qwen".into(), ..base.clone() };
         let secrets = |env: &[(String, String)]| env.iter().filter(|(k, v)| k.contains("API_KEY") || v.contains("key-for-")).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let cmd_env = |c: &Command| c.get_envs().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v?.to_str()?.to_string()))).collect::<Vec<_>>();
-        assert!(secrets(&base.mcp_spawn().env).is_empty() && secrets(&base.child_env()).is_empty() && secrets(&cmd_env(&base.tractus_embed(&["index"]))).is_empty());
-        // 키가 가는 곳: 색인·변환·가져오기, 상주 검색 프로세스
-        let keyed = [on.mcp_spawn().env, cmd_env(&on.tractus_embed(&["index"])), on.embed_key_env(|_| None)];
-        for env in keyed {
-            assert_eq!(secrets(&env).iter().filter(|k| *k == "UPSTAGE_API_KEY").count(), 1);
-            assert!(env.contains(&("UPSTAGE_API_KEY".into(), "key-for-upstage-0000".into())));
-            assert!(!env.iter().any(|(_, v)| v.contains("key-for-openai") || v.contains("key-for-gemini"))); // 다른 서비스의 키는 어느 경우에도 없다
-            assert!(env.contains(&("UPSTAGE_BASE_URL".into(), "https://api.upstage.ai/v1".into()))); // 노트 폴더 .env의 주소가 키를 받지 못하게 늘 정한다
-        }
-        // 그 밖의 모든 실행(녹음 프로그램 포함: child_env, 화자·내보내기 등: tractus)에는 키도 주소도 없고 방식만 있다
-        for env in [on.child_env(), cmd_env(&on.tractus(&["speakers"]))] {
-            assert!(secrets(&env).is_empty() && !env.iter().any(|(k, _)| k == "UPSTAGE_BASE_URL"));
-            assert!(env.contains(&("TRACTUS_EMBED".into(), "upstage".into())));
-        }
-        // Upstage에 저장한 주소를 쓴다. 셸의 값이 먼저다
-        let gw = Settings { llm_profiles: profiles(&[("upstage", "https://gw.example.com/v1", "")]), ..on.clone() };
-        assert!(gw.embed_key_env(|_| None).contains(&("UPSTAGE_BASE_URL".into(), "https://gw.example.com/v1".into())));
-        let shell = |k: &str| (k == "UPSTAGE_API_KEY" || k == "UPSTAGE_BASE_URL").then(|| "from-shell".to_string());
-        assert!(on.embed_key_env(shell).is_empty());
-        // 키가 없으면 방식만 싣는다 (코어는 단어 일치로만 찾는다)
-        llm_key::delete(&cfg, "upstage").unwrap();
-        assert!(secrets(&on.mcp_spawn().env).is_empty() && secrets(&cmd_env(&on.tractus_embed(&["index"]))).is_empty() && on.child_env().contains(&("TRACTUS_EMBED".into(), "upstage".into())));
-        // 설정 파일의 모르는 값은 이 Mac 방식
-        assert_eq!(Settings::load(Some(r#"{"embedding_provider": "../x"}"#)).embedding_provider, "local");
-        assert_eq!(Settings::load(Some(r#"{"embedding_provider": "upstage"}"#)).embedding_provider, "upstage");
+        assert!(secrets(&base.mcp_spawn().env).is_empty() && secrets(&base.child_env()).is_empty() && secrets(&cmd_env(&base.tractus(&["index"]))).is_empty());
+        assert!(secrets(&qwen.mcp_spawn().env).is_empty() && secrets(&qwen.child_env()).is_empty());
+        assert!(base.child_env().contains(&("TRACTUS_EMBED".into(), "kure".into())));
+        assert!(qwen.child_env().contains(&("TRACTUS_EMBED".into(), "qwen".into())));
+        // 설정 파일의 모르는 값이나 구 Upstage 설정은 기본 `kure`로 정규화된다
+        assert_eq!(Settings::load(Some(r#"{"embedding_model": "../x"}"#)).embedding_model, "kure");
+        assert_eq!(Settings::load(Some(r#"{"embedding_provider": "upstage"}"#)).embedding_model, "kure");
+        assert_eq!(Settings::load(Some(r#"{"embedding_model": "qwen"}"#)).embedding_model, "qwen");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -675,7 +635,7 @@ mod tests {
     #[test]
     fn llm_settings_defaults_and_migration() {
         let old = Settings::load(Some(r#"{"home": "/x", "rec_mode": "hybrid", "after_record": "later"}"#));
-        assert_eq!((old.llm_default.as_str(), old.llm_profiles.len(), old.embedding_provider.as_str()), ("upstage", 0, "local"));
+        assert_eq!((old.llm_default.as_str(), old.llm_profiles.len(), old.embedding_model.as_str()), ("upstage", 0, "kure"));
         assert_eq!((old.home.as_str(), old.rec_mode.as_str()), ("/x", "hybrid"));
         let sel = Settings::load(Some(r#"{"llm_provider": "claude", "llm_base_url": "https://x.example.com/v1", "llm_model": "claude-x"}"#));
         assert_eq!(sel.llm_default, "claude");

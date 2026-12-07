@@ -28,9 +28,6 @@ pub const DEFAULT_PROVIDER: &str = "upstage";
 const MIN_LEN: usize = 5;
 const MAX_LEN: usize = 200;
 const MODEL_MAX: usize = 200;
-fn local_only_embed() -> String {
-    t("로컬 전용 모드에서는 스마트 검색을 Upstage로 처리할 수 없습니다.")
-}
 /// 연결 테스트가 도는 동안 표시하는 대상 (노트가 아니므로 삭제를 막지 않는다)
 const TEST_TARGET: &str = "<llm-test>";
 
@@ -359,9 +356,15 @@ pub struct LlmSettings {
     env_override: bool,
     /// 서비스 자체를 이 앱의 다섯 서비스가 아닌 것(gemma-local 등)으로 환경이 정하고 있는가 (그러면 요약·질문에서 서비스를 고를 수 없다)
     provider_fixed: bool,
-    /// 스마트 검색 방식: "local"(이 Mac) | "upstage"
-    embedding_provider: String,
-    /// 로컬 전용 모드(TRACTUS_LOCAL_ONLY)인가: 그러면 Upstage로 보내지 않는다 (스마트 검색 방식에서 Upstage를 고를 수 없다)
+    /// 스마트 검색 로컬 모델 선호: "kure" | "qwen"
+    embedding_model: String,
+    /// 실제로 활성화된 로컬 스마트 검색 모델(미설치 시 None)
+    embedding_active: Option<String>,
+    /// 현재 기기에 설치된 스마트 검색 모델 목록
+    embedding_installed: Vec<String>,
+    /// 현재 OS에서 지원하는 스마트 검색 모델 목록
+    embedding_available: Vec<String>,
+    /// 로컬 전용 모드(TRACTUS_LOCAL_ONLY)인가
     local_only: bool,
 }
 
@@ -375,7 +378,30 @@ pub async fn llm_settings(state: State<'_, AppState>) -> Result<LlmSettings, Str
         let fixed = fixed_provider(&set).is_some();
         let env_override = fixed || set.model.is_some() || set.base_url.is_some();
         let registered = s.registered().into_iter().map(String::from).collect();
-        Ok(LlmSettings { default: s.default_provider().into(), profiles, saved, registered, env_override, provider_fixed: fixed, embedding_provider: s.embedding_provider.clone(), local_only: set.local_only })
+        let platform = tractus_core::models_registry::Platform::current();
+        let models_dir = s.models_dir_resolved();
+        let embedding_active = s.resolved_local_embed().map(|r| r.kind.as_str().to_string());
+        let embedding_installed = tractus_core::embed::installed_local_embeds(&models_dir, platform)
+            .into_iter()
+            .map(|k| k.as_str().to_string())
+            .collect();
+        let embedding_available = tractus_core::embed::available_local_embeds(platform)
+            .into_iter()
+            .map(|k| k.as_str().to_string())
+            .collect();
+        Ok(LlmSettings {
+            default: s.default_provider().into(),
+            profiles,
+            saved,
+            registered,
+            env_override,
+            provider_fixed: fixed,
+            embedding_model: s.embed_preference().as_str().into(),
+            embedding_active,
+            embedding_installed,
+            embedding_available,
+            local_only: set.local_only,
+        })
     })
     .await
 }
@@ -419,26 +445,26 @@ pub fn llm_default_save(state: State<'_, AppState>, provider: String) -> Result<
     Ok(())
 }
 
-/// 스마트 검색 방식을 바꾼다. Upstage는 Upstage 키가 있어야 한다. 상주 검색 프로세스는 다음 호출 때 새 환경으로 다시 뜬다
-/// (옵트인일 때만 그 키를 싣는다: Settings::embed_key_env)
+/// 스마트 검색 로컬 모델을 바꾼다(`kure` | `qwen`). 캐시된 기존 모델 가중치를 즉시 해제한다.
 #[tauri::command]
-pub fn embedding_provider_save(state: State<'_, AppState>, provider: String) -> Result<(), String> {
-    if !matches!(provider.as_str(), "local" | "upstage") {
-        return Err(tv("알 수 없는 스마트 검색 방식입니다: {provider}", &[("provider", provider.to_string())]));
+pub fn embedding_model_save(state: State<'_, AppState>, model: String) -> Result<(), String> {
+    let kind = tractus_core::embed::LocalEmbedKind::parse(&model)
+        .ok_or_else(|| tv("알 수 없는 스마트 검색 엔진입니다: {model}", &[("model", model.clone())]))?;
+    let available = tractus_core::embed::available_local_embeds(
+        tractus_core::models_registry::Platform::current(),
+    );
+    if !available.contains(&kind) {
+        return Err(t("현재 운영체제에서는 이 스마트 검색 엔진을 지원하지 않습니다."));
     }
-    let s = state.settings();
-    if provider == "upstage" && !s.key_saved("upstage") {
-        return Err(t("Upstage API 키를 먼저 등록하세요."));
-    }
-    if provider == "upstage" && ask::llm_config(&[&s.tractus_cwd(), &s.home()], |k| std::env::var(k).ok()).local_only {
-        return Err(local_only_embed());
-    }
-    patch_file(&state, |v| v["embedding_provider"] = provider.clone().into())?;
-    let is_local = provider == "local";
-    state.settings.lock().unwrap().embedding_provider = provider;
-    if !is_local {
-        state.local_embed.clear();
-    }
+    let val = kind.as_str().to_string();
+    patch_file(&state, |v| {
+        v["embedding_model"] = val.clone().into();
+        if let Some(obj) = v.as_object_mut() {
+            obj.remove("embedding_provider");
+        }
+    })?;
+    state.settings.lock().unwrap().embedding_model = val;
+    state.local_embed.clear();
     refresh_mcp(&state);
     Ok(())
 }

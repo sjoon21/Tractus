@@ -170,14 +170,6 @@ pub fn ask_words() -> tractus_core::ask::AskWords {
     }
 }
 
-pub fn embed_words() -> tractus_llm::embed::EmbedWords {
-    if lang() == "en" {
-        tractus_llm::embed::EmbedWords::english()
-    } else {
-        tractus_llm::embed::EmbedWords::korean()
-    }
-}
-
 pub fn model_words() -> tractus_core::models_registry::ModelWords {
     if lang() == "en" {
         tractus_core::models_registry::ModelWords::english()

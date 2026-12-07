@@ -1,996 +1,1074 @@
 {
- "mac_models": [
-  {
-   "id": "vad",
-   "name": "목소리 구간 감지",
-   "purpose": "녹음에서 사람이 말하는 구간을 찾습니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "silero-vad-v6",
-   "size_bytes": 1238323,
-   "repo": "mlx-community/silero-vad-v6",
-   "revision": "2ebf4a5e10726a2e78ddd4d70eedfb6f1c33eb06",
-   "files": {
-    "config.json": 463,
-    "model.safetensors": 1237860
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Silero VAD v6",
-   "publisher": "Silero",
-   "license": "MIT",
-   "converted_by": "mlx-community (MLX 변환본)",
-   "languages": null,
-   "params": "309K",
-   "level_note": null,
-   "engine": null,
-   "source": "mlx-community/silero-vad-v6"
-  },
-  {
-   "id": "asr-std",
-   "name": "변환 엔진 (표준)",
-   "purpose": "가장 정확합니다. 메모리 16GB 이상을 권합니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "qwen3-asr-1.7b-8bit",
-   "size_bytes": 2467856503,
-   "repo": "mlx-community/Qwen3-ASR-1.7B-8bit",
-   "revision": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
-   "files": {
-    "chat_template.json": 1161,
-    "config.json": 7188,
-    "generation_config.json": 142,
-    "merges.txt": 1671853,
-    "model.safetensors": 2463307541,
-    "model.safetensors.index.json": 78968,
-    "preprocessor_config.json": 330,
-    "tokenizer_config.json": 12487,
-    "vocab.json": 2776833
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Qwen3-ASR 1.7B (8bit 양자화)",
-   "publisher": "Alibaba Qwen 팀",
-   "license": "Apache-2.0",
-   "converted_by": "mlx-community (MLX 변환본)",
-   "languages": "한국어·영어 등 30개 언어와 중국어 방언 22개",
-   "params": "1.7B",
-   "level_note": "one_of",
-   "engine": "qwen3",
-   "source": "mlx-community/Qwen3-ASR-1.7B-8bit"
-  },
-  {
-   "id": "asr-lite",
-   "name": "변환 엔진 (가벼운 것)",
-   "purpose": "메모리를 덜 쓰는 가벼운 엔진입니다. 실시간 텍스트 변환에는 이 엔진이 따로 필요합니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "qwen3-asr-0.6b-8bit",
-   "size_bytes": 1010771234,
-   "repo": "mlx-community/Qwen3-ASR-0.6B-8bit",
-   "revision": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
-   "files": {
-    "chat_template.json": 1161,
-    "config.json": 7187,
-    "generation_config.json": 142,
-    "merges.txt": 1671853,
-    "model.safetensors": 1006229426,
-    "model.safetensors.index.json": 71815,
-    "preprocessor_config.json": 330,
-    "tokenizer_config.json": 12487,
-    "vocab.json": 2776833
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Qwen3-ASR 0.6B (8bit 양자화)",
-   "publisher": "Alibaba Qwen 팀",
-   "license": "Apache-2.0",
-   "converted_by": "mlx-community (MLX 변환본)",
-   "languages": "한국어·영어 등 30개 언어와 중국어 방언 22개",
-   "params": "0.6B",
-   "level_note": "one_of",
-   "engine": "qwen3",
-   "source": "mlx-community/Qwen3-ASR-0.6B-8bit"
-  },
-  {
-   "id": "asr-ko-mix",
-   "name": "변환 엔진 (영어 섞인 한국어)",
-   "purpose": "영어 용어가 많이 섞인 한국어 대화를 더 정확히 적습니다. 한국어만 쓰는 대화는 표준 엔진이 조금 더 정확하고, 사전 단어는 쓰지 않습니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "buzzasr-korean-mlx-8bit",
-   "size_bytes": 1650679458,
-   "repo": "voyagar/BuzzASR-korean-mlx-8bit",
-   "revision": "b73fdad446cfa19ad50dd919d06d7f96af1726ff",
-   "files": {
-    "added_tokens.json": 34648,
-    "config.json": 1490,
-    "generation_config.json": 3942,
-    "merges.txt": 493869,
-    "model.safetensors": 1644890110,
-    "model.safetensors.index.json": 151144,
-    "normalizer.json": 52666,
-    "preprocessor_config.json": 357,
-    "special_tokens_map.json": 2186,
-    "tokenizer.json": 3930645,
-    "tokenizer_config.json": 282873,
-    "vocab.json": 835528
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "BuzzASR Korean (8bit 양자화)",
-   "publisher": "BuzzASR",
-   "license": "MIT",
-   "converted_by": "Tractus (MLX 변환본)",
-   "languages": "한국어",
-   "params": "1.5B",
-   "level_note": "one_of",
-   "engine": "whisper",
-   "source": "voyagar/BuzzASR-korean-mlx-8bit"
-  },
-  {
-   "id": "asr-ko-univa",
-   "name": "변환 엔진 (한국어 파인튜닝)",
-   "purpose": "Qwen3-ASR 1.7B를 한국어로 더 학습한 엔진입니다. 간이 점검만 했습니다. 사전 단어를 쓸 수 있습니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "qwen3-asr-1.7b-ko-8bit",
-   "size_bytes": 2479288769,
-   "repo": "voyagar/Qwen3-ASR-1.7B-ko-mlx-8bit",
-   "revision": "8fcc32c42a93394b8c822487e2d595670edae23f",
-   "files": {
-    "added_tokens.json": 1566,
-    "chat_template.jinja": 1099,
-    "config.json": 7425,
-    "generation_config.json": 143,
-    "merges.txt": 1671853,
-    "model.safetensors": 2463307541,
-    "model.safetensors.index.json": 78928,
-    "preprocessor_config.json": 357,
-    "special_tokens_map.json": 1008,
-    "tokenizer.json": 11429499,
-    "tokenizer_config.json": 12517,
-    "vocab.json": 2776833
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Qwen3-ASR 1.7B 한국어 (8bit 양자화)",
-   "publisher": "TeamUNIVA",
-   "license": "Apache-2.0",
-   "converted_by": "Tractus (MLX 변환본)",
-   "languages": "한국어",
-   "params": "1.7B",
-   "level_note": "one_of",
-   "engine": "qwen3",
-   "source": "voyagar/Qwen3-ASR-1.7B-ko-mlx-8bit"
-  },
-  {
-   "id": "diarizer",
-   "name": "참석자 구분",
-   "purpose": "누가 말했는지 나눕니다. 8명까지 구분합니다.",
-   "level": "recommended",
-   "group": "speakers",
-   "kind": "hf",
-   "local_dir": "nemotron-3-diarization",
-   "size_bytes": 198633741,
-   "repo": "mlx-community/Nemotron-3-Diarization",
-   "revision": "59ed2dbfc1346dcea9d423c71306a3a2499c568f",
-   "files": {
-    "config.json": 1521,
-    "model.safetensors": 198632220
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Nemotron 3 Diarization",
-   "publisher": "NVIDIA",
-   "license": "OpenMDW-1.1",
-   "converted_by": "mlx-community (MLX 변환본)",
-   "languages": null,
-   "params": "100M",
-   "level_note": null,
-   "engine": null,
-   "source": "mlx-community/Nemotron-3-Diarization"
-  },
-  {
-   "id": "aligner",
-   "name": "단어 싱크",
-   "purpose": "단어마다 재생 시각을 맞춰, 듣는 곳의 단어를 강조합니다.",
-   "level": "optional",
-   "group": "words",
-   "kind": "hf",
-   "local_dir": "qwen3-forcedaligner-0.6b-8bit",
-   "size_bytes": 1276473392,
-   "repo": "mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
-   "revision": "0e1a68e91d815300c7c9754b2a7639378b23db15",
-   "files": {
-    "chat_template.json": 1161,
-    "config.json": 6940,
-    "generation_config.json": 115,
-    "merges.txt": 1671853,
-    "model.safetensors": 1271924386,
-    "model.safetensors.index.json": 79108,
-    "preprocessor_config.json": 330,
-    "tokenizer_config.json": 12666,
-    "vocab.json": 2776833
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Qwen3-ForcedAligner 0.6B (8bit 양자화)",
-   "publisher": "Alibaba Qwen 팀",
-   "license": "Apache-2.0",
-   "converted_by": "mlx-community (MLX 변환본)",
-   "languages": "한국어·영어 등 11개 언어",
-   "params": "0.6B",
-   "level_note": null,
-   "engine": null,
-   "source": "mlx-community/Qwen3-ForcedAligner-0.6B-8bit"
-  },
-  {
-   "id": "embedding",
-   "name": "스마트 검색",
-   "purpose": "단어가 달라도 비슷한 뜻의 대화를 찾습니다.",
-   "level": "optional",
-   "group": "search",
-   "kind": "hf",
-   "local_dir": "qwen3-embedding-0.6b-8bit",
-   "size_bytes": 649032013,
-   "repo": "mlx-community/Qwen3-Embedding-0.6B-8bit",
-   "revision": "407ad2329cd30702720aafe83f74a1ba30fdfbca",
-   "files": {
-    "added_tokens.json": 707,
-    "config.json": 857,
-    "merges.txt": 1671853,
-    "model.safetensors": 633152041,
-    "special_tokens_map.json": 613,
-    "tokenizer.json": 11423705,
-    "tokenizer_config.json": 5404,
-    "vocab.json": 2776833
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Qwen3-Embedding 0.6B (8bit 양자화)",
-   "publisher": "Alibaba Qwen 팀",
-   "license": "Apache-2.0",
-   "converted_by": "mlx-community (MLX 변환본)",
-   "languages": "100개 이상의 언어",
-   "params": "0.6B",
-   "level_note": null,
-   "engine": null,
-   "source": "mlx-community/Qwen3-Embedding-0.6B-8bit"
-  },
-  {
-   "id": "voices",
-   "name": "참석자 목소리 프로필",
-   "purpose": "등록한 참석자의 목소리를 알아보고 이름을 제안합니다.",
-   "level": "optional",
-   "group": "speakers",
-   "kind": "url",
-   "local_dir": "3dspeaker-campplus-zh-en",
-   "size_bytes": 28281164,
-   "repo": null,
-   "revision": null,
-   "files": {
-    "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx": 28281164
-   },
-   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
-   "sha256": "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
-   "model_name": "3D-Speaker CAM++ (중국어·영어, 16kHz)",
-   "publisher": "3D-Speaker (Alibaba DAMO)",
-   "license": "Apache-2.0",
-   "converted_by": "k2-fsa sherpa-onnx (ONNX 변환본)",
-   "languages": "중국어·영어",
-   "params": null,
-   "level_note": null,
-   "engine": null,
-   "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
-  },
-  {
-   "id": "fluid",
-   "name": "참석자 구분 (9명 이상)",
-   "purpose": "9명 이상이 말한 노트에서 참석자를 더 정확히 나눕니다. 따로 빌드한 도우미 프로그램이 필요합니다.",
-   "level": "optional",
-   "group": "speakers",
-   "kind": "helper",
-   "local_dir": "speaker-diarization",
-   "size_bytes": 21800000,
-   "repo": "FluidInference/speaker-diarization-coreml",
-   "revision": null,
-   "files": {},
-   "url": null,
-   "sha256": null,
-   "model_name": "pyannote speaker-diarization community-1 (Core ML)",
-   "publisher": "pyannote",
-   "license": "CC-BY-4.0",
-   "converted_by": "FluidInference (Core ML 변환본)",
-   "languages": null,
-   "params": null,
-   "level_note": null,
-   "engine": null,
-   "source": "FluidInference/speaker-diarization-coreml"
-  }
- ],
- "windows_models": [
-  {
-   "id": "vad",
-   "name": "목소리 구간 감지",
-   "purpose": "녹음에서 사람이 말하는 구간을 찾습니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "silero-vad-v6-onnx",
-   "size_bytes": 1289603,
-   "repo": "istupakov/silero-vad-onnx",
-   "revision": "b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6",
-   "files": {
-    "silero_vad_16k_op15.onnx": 1289603
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Silero VAD v6",
-   "publisher": "Silero",
-   "license": "MIT",
-   "converted_by": "istupakov (ONNX 변환본)",
-   "languages": null,
-   "params": "309K",
-   "level_note": null,
-   "engine": null,
-   "source": "istupakov/silero-vad-onnx"
-  },
-  {
-   "id": "asr-std",
-   "name": "변환 엔진",
-   "purpose": "변환하는 동안 메모리를 많이 씁니다 (최대 약 7GB). 메모리 16GB 이상을 권합니다.",
-   "level": "required",
-   "group": "convert",
-   "kind": "hf",
-   "local_dir": "qwen3-asr-1.7b-onnx-int8",
-   "size_bytes": 4382377900,
-   "repo": "voyagar/Qwen3-ASR-1.7B-onnx-int8",
-   "revision": "550f7a719e1e60fa813c5681193ffa8fb478a924",
-   "files": {
-    "config.json": 1310,
-    "decoder_init.int4.onnx": 359023,
-    "decoder_step.int4.onnx": 358443,
-    "decoder_weights.int4.data": 2477658112,
-    "embed_tokens.bin": 622329856,
-    "encoder.int4.onnx": 1270241779,
-    "tokenizer.json": 11429377
-   },
-   "url": null,
-   "sha256": null,
-   "model_name": "Qwen3-ASR 1.7B (8bit 양자화, ONNX)",
-   "publisher": "Alibaba Qwen 팀",
-   "license": "Apache-2.0",
-   "converted_by": "Tractus (ONNX 변환본)",
-   "languages": "한국어·영어 등 30개 언어와 중국어 방언 22개",
-   "params": "1.7B",
-   "level_note": null,
-   "engine": "qwen3",
-   "source": "voyagar/Qwen3-ASR-1.7B-onnx-int8"
-  }
- ],
- "onnx_repos": [
-  "voyagar/Qwen3-ASR-1.7B-onnx-int8"
- ],
- "presets": [
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-lite"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "lite",
-   "ids": [
-    "vad",
-    "asr-lite",
-    "diarizer"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std",
-    "asr-lite",
-    "asr-ko-mix",
-    "asr-ko-univa",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-lite"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "lite",
-   "ids": [
-    "vad",
-    "asr-lite",
-    "diarizer"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std",
-    "asr-lite",
-    "asr-ko-mix",
-    "asr-ko-univa",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices",
-    "fluid"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "lite",
-   "ids": [
-    "vad",
-    "asr-lite",
-    "diarizer"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std",
-    "asr-lite",
-    "asr-ko-mix",
-    "asr-ko-univa",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "lite",
-   "ids": [
-    "vad",
-    "asr-lite",
-    "diarizer"
-   ]
-  },
-  {
-   "platform": "mac",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std",
-    "asr-lite",
-    "asr-ko-mix",
-    "asr-ko-univa",
-    "diarizer",
-    "aligner",
-    "embedding",
-    "voices",
-    "fluid"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "lite",
-   "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": false,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "lite",
-   "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
-  },
-  {
-   "platform": "windows",
-   "memory": 8589934592,
-   "helper": true,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "lite",
-   "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": false,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "required",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "standard",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "lite",
-   "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
-  },
-  {
-   "platform": "windows",
-   "memory": 17179869184,
-   "helper": true,
-   "preset": "all",
-   "ids": [
-    "vad",
-    "asr-std"
-   ]
-  }
- ],
- "custom_ids": [
-  {
-   "repo": "Owner/Repo",
-   "taken": [
-    "custom-owner-repo",
-    "custom-owner-repo-2"
-   ],
-   "expected": "custom-owner-repo-3"
-  },
-  {
-   "repo": "Org-Name/Very.Long_Model_Name_That_Exceeds_Limit_12345",
-   "taken": [],
-   "expected": "custom-org-name-very-long-model-name"
-  },
-  {
-   "repo": "voyagar/BuzzASR-korean-mlx-8bit",
-   "taken": [],
-   "expected": "custom-voyagar-buzzasr-korean-mlx-8bi"
-  }
- ],
- "missing_files": [
-  {
-   "engine": "qwen3",
-   "files": {
-    "config.json": 10
-   },
-   "expected": [
-    "vocab.json / tokenizer.json",
-    "preprocessor_config.json"
-   ]
-  },
-  {
-   "engine": "qwen3",
-   "files": {
-    "vocab.json": 1,
-    "preprocessor_config.json": 2
-   },
-   "expected": []
-  },
-  {
-   "engine": "whisper",
-   "files": {
-    "tokenizer.json": 1
-   },
-   "expected": [
-    "preprocessor_config.json"
-   ]
-  },
-  {
-   "engine": "whisper",
-   "files": {
-    "tokenizer.json": 1,
-    "preprocessor_config.json": 2
-   },
-   "expected": []
-  }
- ],
- "inspect": {
-  "vad_installed": {
-   "state": "installed",
-   "installed_bytes": 1238323,
-   "has_incomplete": false
-  },
-  "vad_stale": {
-   "state": "partial",
-   "installed_bytes": 1238323,
-   "has_incomplete": false
-  },
-  "std_cfg_only": {
-   "state": "corrupt",
-   "usable": true
-  },
-  "lite_part": {
-   "state": "partial",
-   "installed_bytes": 5,
-   "has_incomplete": true,
-   "usable": false
-  },
-  "voices_corrupt": {
-   "state": "corrupt",
-   "installed_bytes": 0
-  },
-  "win_cfg_only_usable": false
- },
- "pick_asr": {
-  "16g_only_std": "asr-std",
-  "8g_both": "asr-lite",
-  "16g_both": "asr-std"
- },
- "unregistered": {
-  "empty": [],
-  "populated": [
-   {
-    "name": "old-v1-model",
-    "bytes": 9
-   }
+  "mac_models": [
+    {
+      "id": "vad",
+      "name": "목소리 구간 감지",
+      "purpose": "녹음에서 사람이 말하는 구간을 찾습니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "silero-vad-v6",
+      "size_bytes": 1238323,
+      "repo": "mlx-community/silero-vad-v6",
+      "revision": "2ebf4a5e10726a2e78ddd4d70eedfb6f1c33eb06",
+      "files": {
+        "config.json": 463,
+        "model.safetensors": 1237860
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Silero VAD v6",
+      "publisher": "Silero",
+      "license": "MIT",
+      "converted_by": "mlx-community (MLX 변환본)",
+      "languages": null,
+      "params": "309K",
+      "level_note": null,
+      "engine": null,
+      "source": "mlx-community/silero-vad-v6"
+    },
+    {
+      "id": "asr-std",
+      "name": "변환 엔진 (표준)",
+      "purpose": "가장 정확합니다. 메모리 16GB 이상을 권합니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "qwen3-asr-1.7b-8bit",
+      "size_bytes": 2467856503,
+      "repo": "mlx-community/Qwen3-ASR-1.7B-8bit",
+      "revision": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
+      "files": {
+        "chat_template.json": 1161,
+        "config.json": 7188,
+        "generation_config.json": 142,
+        "merges.txt": 1671853,
+        "model.safetensors": 2463307541,
+        "model.safetensors.index.json": 78968,
+        "preprocessor_config.json": 330,
+        "tokenizer_config.json": 12487,
+        "vocab.json": 2776833
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Qwen3-ASR 1.7B (8bit 양자화)",
+      "publisher": "Alibaba Qwen 팀",
+      "license": "Apache-2.0",
+      "converted_by": "mlx-community (MLX 변환본)",
+      "languages": "한국어·영어 등 30개 언어와 중국어 방언 22개",
+      "params": "1.7B",
+      "level_note": "one_of",
+      "engine": "qwen3",
+      "source": "mlx-community/Qwen3-ASR-1.7B-8bit"
+    },
+    {
+      "id": "asr-lite",
+      "name": "변환 엔진 (가벼운 것)",
+      "purpose": "메모리를 덜 쓰는 가벼운 엔진입니다. 실시간 텍스트 변환에는 이 엔진이 따로 필요합니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "qwen3-asr-0.6b-8bit",
+      "size_bytes": 1010771234,
+      "repo": "mlx-community/Qwen3-ASR-0.6B-8bit",
+      "revision": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
+      "files": {
+        "chat_template.json": 1161,
+        "config.json": 7187,
+        "generation_config.json": 142,
+        "merges.txt": 1671853,
+        "model.safetensors": 1006229426,
+        "model.safetensors.index.json": 71815,
+        "preprocessor_config.json": 330,
+        "tokenizer_config.json": 12487,
+        "vocab.json": 2776833
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Qwen3-ASR 0.6B (8bit 양자화)",
+      "publisher": "Alibaba Qwen 팀",
+      "license": "Apache-2.0",
+      "converted_by": "mlx-community (MLX 변환본)",
+      "languages": "한국어·영어 등 30개 언어와 중국어 방언 22개",
+      "params": "0.6B",
+      "level_note": "one_of",
+      "engine": "qwen3",
+      "source": "mlx-community/Qwen3-ASR-0.6B-8bit"
+    },
+    {
+      "id": "asr-ko-mix",
+      "name": "변환 엔진 (영어 섞인 한국어)",
+      "purpose": "영어 용어가 많이 섞인 한국어 대화를 더 정확히 적습니다. 한국어만 쓰는 대화는 표준 엔진이 조금 더 정확하고, 사전 단어는 쓰지 않습니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "buzzasr-korean-mlx-8bit",
+      "size_bytes": 1650679458,
+      "repo": "voyagar/BuzzASR-korean-mlx-8bit",
+      "revision": "b73fdad446cfa19ad50dd919d06d7f96af1726ff",
+      "files": {
+        "added_tokens.json": 34648,
+        "config.json": 1490,
+        "generation_config.json": 3942,
+        "merges.txt": 493869,
+        "model.safetensors": 1644890110,
+        "model.safetensors.index.json": 151144,
+        "normalizer.json": 52666,
+        "preprocessor_config.json": 357,
+        "special_tokens_map.json": 2186,
+        "tokenizer.json": 3930645,
+        "tokenizer_config.json": 282873,
+        "vocab.json": 835528
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "BuzzASR Korean (8bit 양자화)",
+      "publisher": "BuzzASR",
+      "license": "MIT",
+      "converted_by": "Tractus (MLX 변환본)",
+      "languages": "한국어",
+      "params": "1.5B",
+      "level_note": "one_of",
+      "engine": "whisper",
+      "source": "voyagar/BuzzASR-korean-mlx-8bit"
+    },
+    {
+      "id": "asr-ko-univa",
+      "name": "변환 엔진 (한국어 파인튜닝)",
+      "purpose": "Qwen3-ASR 1.7B를 한국어로 더 학습한 엔진입니다. 간이 점검만 했습니다. 사전 단어를 쓸 수 있습니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "qwen3-asr-1.7b-ko-8bit",
+      "size_bytes": 2479288769,
+      "repo": "voyagar/Qwen3-ASR-1.7B-ko-mlx-8bit",
+      "revision": "8fcc32c42a93394b8c822487e2d595670edae23f",
+      "files": {
+        "added_tokens.json": 1566,
+        "chat_template.jinja": 1099,
+        "config.json": 7425,
+        "generation_config.json": 143,
+        "merges.txt": 1671853,
+        "model.safetensors": 2463307541,
+        "model.safetensors.index.json": 78928,
+        "preprocessor_config.json": 357,
+        "special_tokens_map.json": 1008,
+        "tokenizer.json": 11429499,
+        "tokenizer_config.json": 12517,
+        "vocab.json": 2776833
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Qwen3-ASR 1.7B 한국어 (8bit 양자화)",
+      "publisher": "TeamUNIVA",
+      "license": "Apache-2.0",
+      "converted_by": "Tractus (MLX 변환본)",
+      "languages": "한국어",
+      "params": "1.7B",
+      "level_note": "one_of",
+      "engine": "qwen3",
+      "source": "voyagar/Qwen3-ASR-1.7B-ko-mlx-8bit"
+    },
+    {
+      "id": "diarizer",
+      "name": "참석자 구분",
+      "purpose": "누가 말했는지 나눕니다. 8명까지 구분합니다.",
+      "level": "recommended",
+      "group": "speakers",
+      "kind": "hf",
+      "local_dir": "nemotron-3-diarization",
+      "size_bytes": 198633741,
+      "repo": "mlx-community/Nemotron-3-Diarization",
+      "revision": "59ed2dbfc1346dcea9d423c71306a3a2499c568f",
+      "files": {
+        "config.json": 1521,
+        "model.safetensors": 198632220
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Nemotron 3 Diarization",
+      "publisher": "NVIDIA",
+      "license": "OpenMDW-1.1",
+      "converted_by": "mlx-community (MLX 변환본)",
+      "languages": null,
+      "params": "100M",
+      "level_note": null,
+      "engine": null,
+      "source": "mlx-community/Nemotron-3-Diarization"
+    },
+    {
+      "id": "aligner",
+      "name": "단어 싱크",
+      "purpose": "단어마다 재생 시각을 맞춰, 듣는 곳의 단어를 강조합니다.",
+      "level": "optional",
+      "group": "words",
+      "kind": "hf",
+      "local_dir": "qwen3-forcedaligner-0.6b-8bit",
+      "size_bytes": 1276473392,
+      "repo": "mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
+      "revision": "0e1a68e91d815300c7c9754b2a7639378b23db15",
+      "files": {
+        "chat_template.json": 1161,
+        "config.json": 6940,
+        "generation_config.json": 115,
+        "merges.txt": 1671853,
+        "model.safetensors": 1271924386,
+        "model.safetensors.index.json": 79108,
+        "preprocessor_config.json": 330,
+        "tokenizer_config.json": 12666,
+        "vocab.json": 2776833
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Qwen3-ForcedAligner 0.6B (8bit 양자화)",
+      "publisher": "Alibaba Qwen 팀",
+      "license": "Apache-2.0",
+      "converted_by": "mlx-community (MLX 변환본)",
+      "languages": "한국어·영어 등 11개 언어",
+      "params": "0.6B",
+      "level_note": null,
+      "engine": null,
+      "source": "mlx-community/Qwen3-ForcedAligner-0.6B-8bit"
+    },
+    {
+      "converted_by": "Tractus (MLX 변환본)",
+      "engine": null,
+      "files": {
+        "LICENSE": 11358,
+        "LICENSE-OpenMDW-1.1": 2796,
+        "NOTICE": 1599,
+        "THIRD_PARTY_NOTICES.md": 24774,
+        "config.json": 1222,
+        "model.safetensors": 1212328483,
+        "tokenizer.json": 17077777,
+        "tokenizer_config.json": 21247
+      },
+      "group": "search",
+      "id": "embedding",
+      "kind": "hf",
+      "languages": "한국어·영어",
+      "level": "optional",
+      "level_note": null,
+      "license": "Apache-2.0 / OpenMDW-1.1",
+      "local_dir": "kure-v3-mlx-8bit",
+      "model_name": "KURE-v3 (8bit 양자화 · 1024차원)",
+      "name": "스마트 검색 (한국어 특화 · 추천)",
+      "params": "1.1B",
+      "publisher": "NLP&AI Lab (고려대)",
+      "purpose": "단어가 달라도 비슷한 뜻의 대화를 찾습니다. 한국어·한영 혼용 노트에 가장 정확합니다.",
+      "repo": "voyagar/KURE-v3-mlx-8bit",
+      "revision": "0e2a5e7c81982073c5c6274442d6e1e64eb9fda8",
+      "sha256": null,
+      "size_bytes": 1229469256,
+      "source": "voyagar/KURE-v3-mlx-8bit",
+      "url": null
+    },
+    {
+      "id": "embedding-qwen",
+      "name": "스마트 검색 (경량 · 다국어)",
+      "purpose": "용량이 작고 100개 이상의 언어를 지원합니다. 저장 공간을 아끼거나 다국어 노트를 찾을 때 고르세요.",
+      "level": "optional",
+      "group": "search",
+      "kind": "hf",
+      "local_dir": "qwen3-embedding-0.6b-8bit",
+      "size_bytes": 649032013,
+      "repo": "mlx-community/Qwen3-Embedding-0.6B-8bit",
+      "revision": "407ad2329cd30702720aafe83f74a1ba30fdfbca",
+      "files": {
+        "added_tokens.json": 707,
+        "config.json": 857,
+        "merges.txt": 1671853,
+        "model.safetensors": 633152041,
+        "special_tokens_map.json": 613,
+        "tokenizer.json": 11423705,
+        "tokenizer_config.json": 5404,
+        "vocab.json": 2776833
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Qwen3-Embedding 0.6B (8bit 양자화)",
+      "publisher": "Alibaba Qwen 팀",
+      "license": "Apache-2.0",
+      "converted_by": "mlx-community (MLX 변환본)",
+      "languages": "100개 이상의 언어",
+      "params": "0.6B",
+      "level_note": null,
+      "engine": null,
+      "source": "mlx-community/Qwen3-Embedding-0.6B-8bit"
+    },
+    {
+      "id": "voices",
+      "name": "참석자 목소리 프로필",
+      "purpose": "등록한 참석자의 목소리를 알아보고 이름을 제안합니다.",
+      "level": "optional",
+      "group": "speakers",
+      "kind": "url",
+      "local_dir": "3dspeaker-campplus-zh-en",
+      "size_bytes": 28281164,
+      "repo": null,
+      "revision": null,
+      "files": {
+        "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx": 28281164
+      },
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+      "sha256": "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+      "model_name": "3D-Speaker CAM++ (중국어·영어, 16kHz)",
+      "publisher": "3D-Speaker (Alibaba DAMO)",
+      "license": "Apache-2.0",
+      "converted_by": "k2-fsa sherpa-onnx (ONNX 변환본)",
+      "languages": "중국어·영어",
+      "params": null,
+      "level_note": null,
+      "engine": null,
+      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+    },
+    {
+      "id": "fluid",
+      "name": "참석자 구분 (9명 이상)",
+      "purpose": "9명 이상이 말한 노트에서 참석자를 더 정확히 나눕니다. 따로 빌드한 도우미 프로그램이 필요합니다.",
+      "level": "optional",
+      "group": "speakers",
+      "kind": "helper",
+      "local_dir": "speaker-diarization",
+      "size_bytes": 21800000,
+      "repo": "FluidInference/speaker-diarization-coreml",
+      "revision": null,
+      "files": {},
+      "url": null,
+      "sha256": null,
+      "model_name": "pyannote speaker-diarization community-1 (Core ML)",
+      "publisher": "pyannote",
+      "license": "CC-BY-4.0",
+      "converted_by": "FluidInference (Core ML 변환본)",
+      "languages": null,
+      "params": null,
+      "level_note": null,
+      "engine": null,
+      "source": "FluidInference/speaker-diarization-coreml"
+    }
   ],
-  "notes_home": []
- },
- "capabilities": {
-  "mac_8g": [
-   {
-    "id": "record",
-    "name": "녹음",
-    "ready": true,
-    "missing": [],
-    "hint": ""
-   },
-   {
-    "id": "convert",
-    "name": "텍스트로 변환",
-    "ready": true,
-    "missing": [],
-    "hint": ""
-   },
-   {
-    "id": "diarize",
-    "name": "참석자 구분",
-    "ready": false,
-    "missing": [
-     "diarizer"
-    ],
-    "hint": "tractus models download diarizer"
-   },
-   {
-    "id": "diarize-many",
-    "name": "참석자 구분 (9명 이상)",
-    "ready": false,
-    "missing": [
-     "fluid"
-    ],
-    "hint": "tractus models download fluid"
-   },
-   {
-    "id": "align",
-    "name": "단어 싱크",
-    "ready": false,
-    "missing": [
-     "aligner"
-    ],
-    "hint": "tractus models download aligner"
-   },
-   {
-    "id": "smart-search",
-    "name": "스마트 검색",
-    "ready": false,
-    "missing": [
-     "embedding"
-    ],
-    "hint": "tractus models download embedding"
-   },
-   {
-    "id": "live",
-    "name": "실시간 텍스트 변환",
-    "ready": false,
-    "missing": [
-     "asr-lite",
-     "memory"
-    ],
-    "hint": "tractus models download asr-lite; 메모리 16GB 이상인 Mac에서만 켤 수 있습니다"
-   },
-   {
-    "id": "voices",
-    "name": "참석자 목소리 인식",
-    "ready": false,
-    "missing": [
-     "voices"
-    ],
-    "hint": "tractus models download voices"
-   }
+  "windows_models": [
+    {
+      "id": "vad",
+      "name": "목소리 구간 감지",
+      "purpose": "녹음에서 사람이 말하는 구간을 찾습니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "silero-vad-v6-onnx",
+      "size_bytes": 1289603,
+      "repo": "istupakov/silero-vad-onnx",
+      "revision": "b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6",
+      "files": {
+        "silero_vad_16k_op15.onnx": 1289603
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Silero VAD v6",
+      "publisher": "Silero",
+      "license": "MIT",
+      "converted_by": "istupakov (ONNX 변환본)",
+      "languages": null,
+      "params": "309K",
+      "level_note": null,
+      "engine": null,
+      "source": "istupakov/silero-vad-onnx"
+    },
+    {
+      "id": "asr-std",
+      "name": "변환 엔진",
+      "purpose": "변환하는 동안 메모리를 많이 씁니다 (최대 약 7GB). 메모리 16GB 이상을 권합니다.",
+      "level": "required",
+      "group": "convert",
+      "kind": "hf",
+      "local_dir": "qwen3-asr-1.7b-onnx-int8",
+      "size_bytes": 4382377900,
+      "repo": "voyagar/Qwen3-ASR-1.7B-onnx-int8",
+      "revision": "550f7a719e1e60fa813c5681193ffa8fb478a924",
+      "files": {
+        "config.json": 1310,
+        "decoder_init.int4.onnx": 359023,
+        "decoder_step.int4.onnx": 358443,
+        "decoder_weights.int4.data": 2477658112,
+        "embed_tokens.bin": 622329856,
+        "encoder.int4.onnx": 1270241779,
+        "tokenizer.json": 11429377
+      },
+      "url": null,
+      "sha256": null,
+      "model_name": "Qwen3-ASR 1.7B (8bit 양자화, ONNX)",
+      "publisher": "Alibaba Qwen 팀",
+      "license": "Apache-2.0",
+      "converted_by": "Tractus (ONNX 변환본)",
+      "languages": "한국어·영어 등 30개 언어와 중국어 방언 22개",
+      "params": "1.7B",
+      "level_note": null,
+      "engine": "qwen3",
+      "source": "voyagar/Qwen3-ASR-1.7B-onnx-int8"
+    },
+    {
+      "converted_by": "Tractus (ONNX 변환본)",
+      "engine": null,
+      "files": {
+        "LICENSE": 11358,
+        "LICENSE-OpenMDW-1.1": 2796,
+        "NOTICE": 1599,
+        "THIRD_PARTY_NOTICES.md": 24774,
+        "config.json": 1093,
+        "model.int8.onnx": 1464463012,
+        "tokenizer.json": 17077777,
+        "tokenizer_config.json": 21247
+      },
+      "group": "search",
+      "id": "embedding",
+      "kind": "hf",
+      "languages": "한국어·영어",
+      "level": "optional",
+      "level_note": null,
+      "license": "Apache-2.0 / OpenMDW-1.1",
+      "local_dir": "kure-v3-onnx-int8",
+      "model_name": "KURE-v3 (INT8 양자화, ONNX · 1024차원)",
+      "name": "스마트 검색 (한국어 특화 · 추천)",
+      "params": "1.1B",
+      "publisher": "NLP&AI Lab (고려대)",
+      "purpose": "단어가 달라도 비슷한 뜻의 대화를 찾습니다. 한국어·한영 혼용 노트에 가장 정확합니다.",
+      "repo": "voyagar/KURE-v3-onnx-int8",
+      "revision": "1401ac801f2f8de9c589bdb4391d9cc2c5d4f9e7",
+      "sha256": null,
+      "size_bytes": 1481603656,
+      "source": "voyagar/KURE-v3-onnx-int8",
+      "url": null
+    }
   ],
-  "win_16g": [
-   {
-    "id": "record",
-    "name": "녹음",
-    "ready": true,
-    "missing": [],
-    "hint": ""
-   },
-   {
-    "id": "convert",
-    "name": "텍스트로 변환",
-    "ready": false,
-    "missing": [
-     "ffmpeg"
+  "onnx_repos": [
+    "voyagar/Qwen3-ASR-1.7B-onnx-int8"
+  ],
+  "presets": [
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-lite"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "voices"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "lite",
+      "ids": [
+        "vad",
+        "asr-lite",
+        "diarizer"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "asr-lite",
+        "asr-ko-mix",
+        "asr-ko-univa",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "embedding-qwen",
+        "voices"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-lite"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "voices"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "lite",
+      "ids": [
+        "vad",
+        "asr-lite",
+        "diarizer"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "asr-lite",
+        "asr-ko-mix",
+        "asr-ko-univa",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "embedding-qwen",
+        "voices",
+        "fluid"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-std"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "voices"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "lite",
+      "ids": [
+        "vad",
+        "asr-lite",
+        "diarizer"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "asr-lite",
+        "asr-ko-mix",
+        "asr-ko-univa",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "embedding-qwen",
+        "voices"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-std"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "voices"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "lite",
+      "ids": [
+        "vad",
+        "asr-lite",
+        "diarizer"
+      ]
+    },
+    {
+      "platform": "mac",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "asr-lite",
+        "asr-ko-mix",
+        "asr-ko-univa",
+        "diarizer",
+        "aligner",
+        "embedding",
+        "embedding-qwen",
+        "voices",
+        "fluid"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-std"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "lite",
+      "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": false,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-std"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "lite",
+      "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
+    },
+    {
+      "platform": "windows",
+      "memory": 8589934592,
+      "helper": true,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-std"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "lite",
+      "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": false,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "required",
+      "ids": [
+        "vad",
+        "asr-std"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "standard",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "lite",
+      "error": "저사양 구성(lite)은 Windows 미리보기에서 쓸 수 없습니다. required를 쓰세요"
+    },
+    {
+      "platform": "windows",
+      "memory": 17179869184,
+      "helper": true,
+      "preset": "all",
+      "ids": [
+        "vad",
+        "asr-std",
+        "embedding"
+      ]
+    }
+  ],
+  "custom_ids": [
+    {
+      "repo": "Owner/Repo",
+      "taken": [
+        "custom-owner-repo",
+        "custom-owner-repo-2"
+      ],
+      "expected": "custom-owner-repo-3"
+    },
+    {
+      "repo": "Org-Name/Very.Long_Model_Name_That_Exceeds_Limit_12345",
+      "taken": [],
+      "expected": "custom-org-name-very-long-model-name"
+    },
+    {
+      "repo": "voyagar/BuzzASR-korean-mlx-8bit",
+      "taken": [],
+      "expected": "custom-voyagar-buzzasr-korean-mlx-8bi"
+    }
+  ],
+  "missing_files": [
+    {
+      "engine": "qwen3",
+      "files": {
+        "config.json": 10
+      },
+      "expected": [
+        "vocab.json / tokenizer.json",
+        "preprocessor_config.json"
+      ]
+    },
+    {
+      "engine": "qwen3",
+      "files": {
+        "vocab.json": 1,
+        "preprocessor_config.json": 2
+      },
+      "expected": []
+    },
+    {
+      "engine": "whisper",
+      "files": {
+        "tokenizer.json": 1
+      },
+      "expected": [
+        "preprocessor_config.json"
+      ]
+    },
+    {
+      "engine": "whisper",
+      "files": {
+        "tokenizer.json": 1,
+        "preprocessor_config.json": 2
+      },
+      "expected": []
+    }
+  ],
+  "inspect": {
+    "vad_installed": {
+      "state": "installed",
+      "installed_bytes": 1238323,
+      "has_incomplete": false
+    },
+    "vad_stale": {
+      "state": "partial",
+      "installed_bytes": 1238323,
+      "has_incomplete": false
+    },
+    "std_cfg_only": {
+      "state": "corrupt",
+      "usable": true
+    },
+    "lite_part": {
+      "state": "partial",
+      "installed_bytes": 5,
+      "has_incomplete": true,
+      "usable": false
+    },
+    "voices_corrupt": {
+      "state": "corrupt",
+      "installed_bytes": 0
+    },
+    "win_cfg_only_usable": false
+  },
+  "pick_asr": {
+    "16g_only_std": "asr-std",
+    "8g_both": "asr-lite",
+    "16g_both": "asr-std"
+  },
+  "unregistered": {
+    "empty": [],
+    "populated": [
+      {
+        "name": "old-v1-model",
+        "bytes": 9
+      }
     ],
-    "hint": "winget install Gyan.FFmpeg"
-   },
-   {
-    "id": "diarize",
-    "name": "참석자 구분",
-    "ready": false,
-    "missing": [
-     "platform"
+    "notes_home": []
+  },
+  "capabilities": {
+    "mac_8g": [
+      {
+        "id": "record",
+        "name": "녹음",
+        "ready": true,
+        "missing": [],
+        "hint": ""
+      },
+      {
+        "id": "convert",
+        "name": "텍스트로 변환",
+        "ready": true,
+        "missing": [],
+        "hint": ""
+      },
+      {
+        "id": "diarize",
+        "name": "참석자 구분",
+        "ready": false,
+        "missing": [
+          "diarizer"
+        ],
+        "hint": "tractus models download diarizer"
+      },
+      {
+        "id": "diarize-many",
+        "name": "참석자 구분 (9명 이상)",
+        "ready": false,
+        "missing": [
+          "fluid"
+        ],
+        "hint": "tractus models download fluid"
+      },
+      {
+        "id": "align",
+        "name": "단어 싱크",
+        "ready": false,
+        "missing": [
+          "aligner"
+        ],
+        "hint": "tractus models download aligner"
+      },
+      {
+        "id": "smart-search",
+        "name": "스마트 검색",
+        "ready": false,
+        "missing": [
+          "embedding"
+        ],
+        "hint": "tractus models download embedding"
+      },
+      {
+        "id": "live",
+        "name": "실시간 텍스트 변환",
+        "ready": false,
+        "missing": [
+          "asr-lite",
+          "memory"
+        ],
+        "hint": "tractus models download asr-lite; 메모리 16GB 이상인 Mac에서만 켤 수 있습니다"
+      },
+      {
+        "id": "voices",
+        "name": "참석자 목소리 인식",
+        "ready": false,
+        "missing": [
+          "voices"
+        ],
+        "hint": "tractus models download voices"
+      }
     ],
-    "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
-   },
-   {
-    "id": "diarize-many",
-    "name": "참석자 구분 (9명 이상)",
-    "ready": false,
-    "missing": [
-     "platform"
-    ],
-    "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
-   },
-   {
-    "id": "align",
-    "name": "단어 싱크",
-    "ready": false,
-    "missing": [
-     "platform"
-    ],
-    "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
-   },
-   {
-    "id": "smart-search",
-    "name": "스마트 검색",
-    "ready": false,
-    "missing": [
-     "platform"
-    ],
-    "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
-   },
-   {
-    "id": "live",
-    "name": "실시간 텍스트 변환",
-    "ready": false,
-    "missing": [
-     "platform"
-    ],
-    "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
-   },
-   {
-    "id": "voices",
-    "name": "참석자 목소리 인식",
-    "ready": false,
-    "missing": [
-     "platform"
-    ],
-    "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
-   }
+    "win_16g": [
+      {
+        "id": "record",
+        "name": "녹음",
+        "ready": true,
+        "missing": [],
+        "hint": ""
+      },
+      {
+        "id": "convert",
+        "name": "텍스트로 변환",
+        "ready": false,
+        "missing": [
+          "ffmpeg"
+        ],
+        "hint": "winget install Gyan.FFmpeg"
+      },
+      {
+        "id": "diarize",
+        "name": "참석자 구분",
+        "ready": false,
+        "missing": [
+          "platform"
+        ],
+        "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
+      },
+      {
+        "id": "diarize-many",
+        "name": "참석자 구분 (9명 이상)",
+        "ready": false,
+        "missing": [
+          "platform"
+        ],
+        "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
+      },
+      {
+        "id": "align",
+        "name": "단어 싱크",
+        "ready": false,
+        "missing": [
+          "platform"
+        ],
+        "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
+      },
+      {
+        "id": "smart-search",
+        "name": "스마트 검색",
+        "ready": false,
+        "missing": [
+          "embedding"
+        ],
+        "hint": "tractus models download embedding"
+      },
+      {
+        "id": "live",
+        "name": "실시간 텍스트 변환",
+        "ready": false,
+        "missing": [
+          "platform"
+        ],
+        "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
+      },
+      {
+        "id": "voices",
+        "name": "참석자 목소리 인식",
+        "ready": false,
+        "missing": [
+          "platform"
+        ],
+        "hint": "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다."
+      }
+    ]
+  },
+  "mcp_cite": [
+    {
+      "title": "팀 [주간]  회의\n",
+      "where": "00:05:31",
+      "expected": "[팀 (주간) 회의 00:05:31]"
+    },
+    {
+      "title": "",
+      "where": "1번째 줄",
+      "expected": "[제목 없음 1번째 줄]"
+    }
   ]
- },
- "mcp_cite": [
-  {
-   "title": "팀 [주간]  회의\n",
-   "where": "00:05:31",
-   "expected": "[팀 (주간) 회의 00:05:31]"
-  },
-  {
-   "title": "",
-   "where": "1번째 줄",
-   "expected": "[제목 없음 1번째 줄]"
-  }
- ]
 }

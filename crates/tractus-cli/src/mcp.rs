@@ -8,7 +8,8 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tractus_core::ask::cite_label;
-use tractus_core::models_registry::{expand_user_path, user_home_dir};
+use tractus_core::embed::{embed_preference_from_env, resolve_local_embed, LocalEmbedKind};
+use tractus_core::models_registry::{expand_user_path, user_home_dir, Platform};
 use tractus_core::organize::{load_folders, matching_ids, meta_of};
 use tractus_core::store::{
     find_meeting_dir, is_recorded, is_sample, memo_segments, seg_text, speaker_name, stamp,
@@ -18,8 +19,7 @@ use tractus_core::summary_io::{
     write_summary, SummaryWords,
 };
 use tractus_index::{Embedder, Hit, Index, SearchFilter};
-use tractus_llm::embed::{embed_mode, resolve_upstage_embedder, EmbedWords, UpstageEmbedder};
-use tractus_llm::{resolve_all_env, LlmClient, LlmWords};
+use tractus_llm::resolve_all_env;
 
 pub const PROTOCOL_VERSION: &str = "2025-11-25";
 
@@ -88,59 +88,43 @@ struct CachedTodo {
     items: Option<Vec<ActionItemOut>>,
 }
 
-struct CliUpstageEmbedder {
-    inner: UpstageEmbedder,
-}
-
-impl CliUpstageEmbedder {
-    fn from_env(home: &Path, cwd: &Path) -> Option<Self> {
-        let env_map = resolve_all_env(&[cwd, home]);
-        if embed_mode(|k| env_map.get(k).cloned()) != "upstage" {
-            return None;
-        }
-        let ew = EmbedWords::korean();
-        let lw = LlmWords::korean();
-        let cfg = match resolve_upstage_embedder(|k| env_map.get(k).cloned(), &ew, &lw) {
-            Ok(Some(c)) => c,
-            Ok(None) | Err(_) => return None,
-        };
-        let client = LlmClient::new().ok()?;
-        Some(Self {
-            inner: UpstageEmbedder::new(client, cfg, ew),
-        })
-    }
-}
-
-impl Embedder for CliUpstageEmbedder {
-    fn model_id(&self) -> &str {
-        self.inner.model_id()
-    }
-
-    fn dim(&self) -> usize {
-        self.inner.dim()
-    }
-
-    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
-        self.inner.embed(texts, is_query, None).map_err(|e| e.message)
-    }
-}
-
 #[cfg(target_os = "macos")]
-struct CliMlxEmbedder {
-    inner: tractus_mlx::qwen3_embed::LazyMlxEmbedder,
-}
-
-#[cfg(target_os = "macos")]
-impl CliMlxEmbedder {
-    fn new(model_dir: PathBuf) -> Self {
-        Self {
-            inner: tractus_mlx::qwen3_embed::LazyMlxEmbedder::new(model_dir),
-        }
-    }
+enum CliMlxEmbedder {
+    Kure(tractus_mlx::kure_embed::LazyKureMlxEmbedder),
+    Qwen(tractus_mlx::qwen3_embed::LazyMlxEmbedder),
 }
 
 #[cfg(target_os = "macos")]
 impl Embedder for CliMlxEmbedder {
+    fn model_id(&self) -> &str {
+        match self {
+            Self::Kure(inner) => inner.model_id(),
+            Self::Qwen(inner) => inner.model_id(),
+        }
+    }
+
+    fn dim(&self) -> usize {
+        match self {
+            Self::Kure(inner) => inner.dim(),
+            Self::Qwen(inner) => inner.dim(),
+        }
+    }
+
+    fn embed(&mut self, texts: &[&str], is_query: bool) -> Result<Vec<Vec<f32>>, String> {
+        match self {
+            Self::Kure(inner) => inner.embed(texts, is_query).map_err(|e| e.to_string()),
+            Self::Qwen(inner) => inner.embed(texts, is_query).map_err(|e| e.to_string()),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct CliKureOnnxEmbedder {
+    inner: tractus_onnx::kure_embed::LazyKureOnnxEmbedder,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl Embedder for CliKureOnnxEmbedder {
     fn model_id(&self) -> &str {
         self.inner.model_id()
     }
@@ -160,24 +144,35 @@ pub(crate) fn open_embedder(
     home: &Path,
     cwd: &Path,
     models_dir: &Path,
-) -> (Option<Box<dyn Embedder>>, bool) {
+) -> Option<Box<dyn Embedder>> {
     let env_map = resolve_all_env(&[cwd, home]);
-    let is_upstage = embed_mode(|k| env_map.get(k).cloned()) == "upstage";
-    if is_upstage {
-        let emb = CliUpstageEmbedder::from_env(home, cwd)
-            .map(|e| Box::new(e) as Box<dyn Embedder>);
-        return (emb, true);
-    }
+    let pref = embed_preference_from_env(|k| env_map.get(k).cloned());
+    let resolved = resolve_local_embed(models_dir, pref, Platform::current())?;
+
     #[cfg(target_os = "macos")]
     {
-        let model_dir = models_dir.join(tractus_mlx::qwen3_embed::MODEL_DIR);
-        if model_dir.join("model.safetensors").is_file() && tractus_mlx::is_available() {
-            return (Some(Box::new(CliMlxEmbedder::new(model_dir))), false);
+        if !tractus_mlx::is_available() {
+            return None;
         }
+        let emb = match resolved.kind {
+            LocalEmbedKind::Kure => {
+                CliMlxEmbedder::Kure(tractus_mlx::kure_embed::LazyKureMlxEmbedder::new(resolved.dir))
+            }
+            LocalEmbedKind::Qwen => {
+                CliMlxEmbedder::Qwen(tractus_mlx::qwen3_embed::LazyMlxEmbedder::new(resolved.dir))
+            }
+        };
+        Some(Box::new(emb))
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = models_dir;
-    (None, false)
+    {
+        match resolved.kind {
+            LocalEmbedKind::Kure => Some(Box::new(CliKureOnnxEmbedder {
+                inner: tractus_onnx::kure_embed::LazyKureOnnxEmbedder::new(resolved.dir),
+            })),
+            LocalEmbedKind::Qwen => None,
+        }
+    }
 }
 
 struct ServerState {
@@ -189,12 +184,11 @@ struct ServerState {
     row_cache: HashMap<PathBuf, CachedRow>,
     todo_cache: HashMap<PathBuf, CachedTodo>,
     embedder: Option<Box<dyn Embedder>>,
-    is_upstage_mode: bool,
 }
 
 impl ServerState {
     fn new(home: PathBuf, cwd: PathBuf, models_dir: PathBuf) -> Self {
-        let (embedder, is_upstage_mode) = open_embedder(&home, &cwd, &models_dir);
+        let embedder = open_embedder(&home, &cwd, &models_dir);
         eprintln!(
             "tractus-mcp INFO home={} vector_search={}",
             home.display(),
@@ -215,7 +209,6 @@ impl ServerState {
             row_cache: HashMap::new(),
             todo_cache: HashMap::new(),
             embedder,
-            is_upstage_mode,
         }
     }
 
@@ -307,12 +300,7 @@ impl ServerState {
             return ToolResult::err(e);
         }
         if self.embedder.is_none() {
-            let (emb, is_upstage) = open_embedder(&self.home, &self.cwd, &self.models_dir);
-            self.embedder = emb;
-            self.is_upstage_mode = is_upstage;
-        } else {
-            let env_map = resolve_all_env(&[self.cwd.as_path(), self.home.as_path()]);
-            self.is_upstage_mode = embed_mode(|k| env_map.get(k).cloned()) == "upstage";
+            self.embedder = open_embedder(&self.home, &self.cwd, &self.models_dir);
         }
 
         let model_id = self.embedder.as_ref().map(|e| e.model_id().to_string());
@@ -322,9 +310,7 @@ impl ServerState {
         };
         let vector_search = model_id.is_some() && st.vectors > 0;
         let pending = st.chunks.saturating_sub(st.vectors);
-        let hint: Option<String> = if model_id.is_none() && self.is_upstage_mode {
-            Some("Upstage 임베딩을 쓸 수 없어 키워드 검색만 합니다 (UPSTAGE_API_KEY를 확인하세요)".into())
-        } else if model_id.is_none() {
+        let hint: Option<String> = if model_id.is_none() {
             Some("임베딩 모델이 없거나 올리지 못해 키워드 검색만 합니다 (터미널에서 `tractus models download embedding`)".into())
         } else if pending > 0 {
             Some(format!("벡터가 없는 청크 {pending}개: 터미널에서 `tractus index`를 실행하면 의미 검색에 포함됩니다"))

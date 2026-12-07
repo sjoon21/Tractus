@@ -87,17 +87,19 @@ export default {
   "API 키를 삭제할까요?": "Delete API key?",
   "이 Mac에 저장된 {name} 키를 지웁니다. 키를 다시 등록하기 전에는 이 공급자로 요약과 질문을 쓸 수 없습니다.": "This deletes the {name} key saved on this Mac. You cannot use this provider for summaries and questions until you add a key again.",
 
-  // 스마트 검색 방식
-  "스마트 검색 방식": "Smart search method",
-  "이 Mac(기본)": "This Mac (default)",
-  "로컬 전용 모드라 Upstage로 보내지 않고 단어 일치로만 찾습니다.": "Local-only mode is on, so nothing is sent to Upstage and search uses word match only.",
-  "Upstage API 키를 등록하면 고를 수 있습니다.": "Add an Upstage API key to choose this.",
-  "기본은 이 Mac에서 처리합니다. Upstage를 고르면 노트 내용과 검색어가 전송됩니다.": "By default this runs on this Mac. With Upstage, note content and search queries are sent to Upstage.",
-  "스마트 검색을 Upstage로 바꿀까요?": "Switch smart search to Upstage?",
-  "노트 내용과 검색어가 Upstage로 전송됩니다. Upstage의 데이터 보관 정책은 확인하지 못했습니다. 검색 정보를 새로 만드는 동안에는 단어 일치로만 찾습니다.": "Note content and search queries will be sent to Upstage. We have not verified Upstage’s data retention policy. Search uses word match only while search data is rebuilt.",
-  "Upstage로 바꾸기": "Switch to Upstage",
-  "스마트 검색을 이 Mac에서 처리합니다.": "Smart search now runs on this Mac.",
-  "스마트 검색을 Upstage로 처리합니다.": "Smart search now uses Upstage.",
+  // 스마트 검색 엔진
+  "스마트 검색 엔진": "Smart search engine",
+  "KURE-v3 (한국어 특화 · 추천)": "KURE-v3 (Korean-optimized, recommended)",
+  "Qwen3-Embedding 0.6B (경량 · 다국어)": "Qwen3-Embedding 0.6B (lightweight, multilingual)",
+  "미설치": "Not installed",
+  "이 Mac에서 처리합니다. 엔진을 바꾸면 기존 노트의 스마트 검색 정보를 새로 만듭니다.": "Runs locally on this Mac. Switching engines rebuilds smart search data for existing notes.",
+  "이 Mac에서 KURE-v3로 처리합니다.": "Runs locally on this Mac with KURE-v3.",
+  "설치된 스마트 검색 엔진이 없어 단어 일치로만 찾습니다.": "No smart search engine is installed, so search uses word match only.",
+  "스마트 검색 엔진을 바꿀까요?": "Switch smart search engine?",
+  "엔진을 바꾸면 기존 노트의 스마트 검색 정보를 새 엔진으로 다시 만듭니다. 다시 만드는 동안에는 단어 일치로만 찾습니다.": "Switching engines rebuilds smart search data for existing notes. Search uses word match only while search data is rebuilt.",
+  "엔진 바꾸기": "Switch engine",
+  "스마트 검색 엔진을 KURE-v3로 바꿨습니다. 검색 정보를 새로 만듭니다.": "Switched smart search engine to KURE-v3. Rebuilding search data.",
+  "스마트 검색 엔진을 Qwen3-Embedding 0.6B로 바꿨습니다. 검색 정보를 새로 만듭니다.": "Switched smart search engine to Qwen3-Embedding 0.6B. Rebuilding search data.",
 
   // 요약 템플릿
   "‘{name}’ 요약 유형을 저장했습니다.": "Saved summary type “{name}”.",

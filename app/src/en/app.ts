@@ -13,9 +13,9 @@ export default {
   // lib.ts: 검색
   "검색하지 못했습니다": "Search failed",
   "검색 결과를 읽지 못했습니다": "Couldn’t read the search results",
-  "스마트 검색 엔진(qwen3-embedding-0.6b-8bit)이 변환 엔진 위치에 없어 단어 일치로만 찾습니다 (노트 {n}개)": [
-    "The smart search engine (qwen3-embedding-0.6b-8bit) isn’t in the models folder, so only word match is used ({n} note)",
-    "The smart search engine (qwen3-embedding-0.6b-8bit) isn’t in the models folder, so only word match is used ({n} notes)",
+  "스마트 검색 엔진이 변환 엔진 위치에 없어 단어 일치로만 찾습니다 (노트 {n}개)": [
+    "The smart search engine isn’t in the models folder, so only word match is used ({n} note)",
+    "The smart search engine isn’t in the models folder, so only word match is used ({n} notes)",
   ],
   "일부 노트가 아직 스마트 검색에 포함되지 않았습니다. 터미널에서 tractus index를 실행하세요 (노트 {n}개)": [
     "Some notes aren’t in smart search yet. Run tractus index in Terminal ({n} note)",

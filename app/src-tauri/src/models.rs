@@ -346,24 +346,6 @@ pub struct DoctorReport {
     pub home_risk: Option<&'static str>,
 }
 
-/// 스마트 검색을 Upstage로 쓰면 이 Mac의 검색 모델은 필요 없다: Upstage 키가 있으면 준비됨, 없으면 `upstage-key` / `local-only`로 알린다.
-fn apply_embedding(d: &mut Doctor, s: &Settings, local_only: bool) {
-    if s.embedding_provider != "upstage" {
-        return;
-    }
-    let missing = if local_only {
-        Some("local-only")
-    } else if s.key_saved("upstage") {
-        None
-    } else {
-        Some("upstage-key")
-    };
-    for c in d.capabilities.iter_mut().filter(|c| c.id == "smart-search") {
-        c.ready = missing.is_none();
-        c.missing = missing.map(String::from).into_iter().collect();
-    }
-}
-
 fn doctor_report(s: &Settings) -> DoctorReport {
     let (core, rec) = (s.tractus_resolved(), s.rec_resolved());
     let (tractus_bin_exists, rec_bin_exists) = (core.source != "none", rec.source != "none");
@@ -371,7 +353,7 @@ fn doctor_report(s: &Settings) -> DoctorReport {
         .then(|| procs::cannot_run(&core.path, "No such file or directory"));
     let env = build_doctor_env(s);
     let raw = core_doctor_report(&env, &crate::i18n::model_words());
-    let mut d = Doctor {
+    let d = Doctor {
         system: System {
             arch: opt_str(raw.system.arch),
             macos_version: opt_str(raw.system.macos_version),
@@ -409,10 +391,6 @@ fn doctor_report(s: &Settings) -> DoctorReport {
             .collect(),
         recommended_track: opt_str(raw.recommended_track),
     };
-    let local_only =
-        crate::ask::llm_config(&[&s.tractus_cwd(), &s.home()], |k| std::env::var(k).ok())
-            .local_only;
-    apply_embedding(&mut d, s, local_only);
     let home = s.home();
     DoctorReport {
         doctor: Some(d),
@@ -687,7 +665,7 @@ pub async fn models_remove(state: State<'_, AppState>, id: String) -> Result<(),
         )?;
         let model_id = resolved.into_iter().next().unwrap_or_default();
         remove(&model_id, &root, Platform::current(), &words).map_err(|e| e.message)?;
-        if !s.has_local_embedding_model() {
+        if matches!(model_id.as_str(), "embedding" | "embedding-qwen") {
             local_embed.clear();
         }
         Ok(())
@@ -871,58 +849,36 @@ mod tests {
     }
 
     #[test]
-    fn upstage_search_needs_the_key_not_the_local_model() {
-        let cap = |ready| Capability {
-            id: "smart-search".into(),
-            name: "스마트 검색".into(),
-            ready,
-            missing: if ready {
-                vec![]
-            } else {
-                vec!["embedding".into()]
-            },
-            hint: String::new(),
-        };
-        let mut d = Doctor {
-            system: System {
-                arch: None,
-                macos_version: None,
-                memory_gb: None,
-                meets_min: None,
-                disk_free_bytes: None,
-                standard_recommended: None,
-                problems: vec![],
-            },
-            tools: Tools {
-                ffmpeg: Tool::default(),
-                recorder: Tool::default(),
-                diar_helper: Tool::default(),
-                brew: None,
-            },
-            models: vec![],
-            capabilities: vec![cap(false)],
-            recommended_track: None,
-        };
-        let d0 = std::env::temp_dir().join(format!("tractus-embcap-{}", std::process::id()));
-        let s = Settings {
-            embedding_provider: "upstage".into(),
-            config_dir: Some(d0.clone()),
-            ..Default::default()
-        };
-        apply_embedding(&mut d, &s, false);
-        assert_eq!(
-            (d.capabilities[0].ready, d.capabilities[0].missing.as_slice()),
-            (false, ["upstage-key".to_string()].as_slice())
+    fn smart_search_capability_accepts_either_local_embedding_model() {
+        let w = tractus_core::models_registry::ModelWords::korean();
+        let tools = std::collections::HashMap::from([
+            ("recorder".into(), true),
+            ("ffmpeg".into(), true),
+        ]);
+        let mem = 16 * 1024 * 1024 * 1024_u64;
+        for id in ["embedding", "embedding-qwen"] {
+            let states = std::collections::HashMap::from([(id.to_string(), "installed".to_string())]);
+            let caps = tractus_core::models_registry::capability_status(
+                &states,
+                &tools,
+                Platform::Mac,
+                mem,
+                None,
+                &w,
+            );
+            let smart = caps.iter().find(|c| c.id == "smart-search").unwrap();
+            assert!(smart.ready, "{id} should unlock smart-search");
+        }
+        let win_states = std::collections::HashMap::from([("embedding".to_string(), "installed".to_string())]);
+        let win_caps = tractus_core::models_registry::capability_status(
+            &win_states,
+            &tools,
+            Platform::Windows,
+            mem,
+            None,
+            &w,
         );
-        crate::llm_key::save(&d0, "upstage", "test-key-123").unwrap();
-        apply_embedding(&mut d, &s, false);
-        assert_eq!((d.capabilities[0].ready, d.capabilities[0].missing.len()), (true, 0));
-        apply_embedding(&mut d, &s, true);
-        assert_eq!(
-            (d.capabilities[0].ready, d.capabilities[0].missing.as_slice()),
-            (false, ["local-only".to_string()].as_slice())
-        );
-        let _ = std::fs::remove_dir_all(&d0);
+        assert!(win_caps.iter().find(|c| c.id == "smart-search").unwrap().ready);
     }
 
     #[test]
