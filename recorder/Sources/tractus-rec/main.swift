@@ -42,6 +42,8 @@ func runRecord(_ args: [String]) -> Never {
     // --fake는 AVAudioEngine을 쓰지 않으므로 --echo-cancel을 무시한다(echo_cancel: false).
     let recorder = Recorder(dir: URL(fileURLWithPath: options.out).standardizedFileURL, fake: options.fake, echoCancel: options.echoCancel && !options.fake)
     recorder.start(tracks)
+    // 녹음하는 동안 Mac이 유휴 잠자기에 들지 않게 한다(화면은 꺼져도 된다). 프로세스가 끝나면 풀린다.
+    let awake = options.fake ? nil : ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Tractus is recording")
 
     // SIGINT·SIGTERM도 stop과 같이 마무리한다.
     let signalSources = [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
@@ -56,7 +58,7 @@ func runRecord(_ args: [String]) -> Never {
         while let line = readLine() { recorder.q.async { recorder.handle(line) } }
         recorder.q.async { recorder.stop() }
     }
-    withExtendedLifetime(signalSources) { dispatchMain() }
+    withExtendedLifetime((signalSources, awake)) { dispatchMain() }
 }
 
 func runCheck() -> Never {

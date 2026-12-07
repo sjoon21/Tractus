@@ -52,6 +52,7 @@ Swift Package 실행 파일. 마이크는 AVAudioEngine, 시스템 오디오는 
   - `resume`: 일시정지를 풀고 이어서 녹음
   - `stop`: 녹음을 마무리하고 종료 (일시정지 중에도 된다)
 - **stdin이 닫히면(EOF) `stop`과 같이 처리한다.** 앱은 녹음 내내 stdin 파이프를 열어 둬야 한다.
+- 녹음하는 동안(일시정지 포함) 컴퓨터가 유휴 잠자기에 들지 않게 한다(2026-12-08). macOS는 `ProcessInfo.beginActivity(.idleSystemSleepDisabled)`, Windows는 `SetThreadExecutionState(ES_SYSTEM_REQUIRED)`이고 화면은 꺼져도 된다. 프로세스가 끝나면 풀린다. `--fake`는 걸지 않는다. 덮개를 닫는 잠자기는 막지 못한다.
 - SIGINT·SIGTERM을 받아도 `stop`과 같이 파일을 닫고 종료한다. 강제 종료돼도 WAV 헤더가 깨지지 않게 주기적으로 헤더를 갱신한다(또는 CAF로 쓰고 종료 시 변환).
 
 이벤트:
