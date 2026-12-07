@@ -7,7 +7,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
 # 기본: 컴파일 산출물. --all: 의존성 폴더까지 (다시 받아야 하므로 인터넷이 필요합니다)
 TARGETS=(app/src-tauri/target recorder/.build recorder/diar/.build)
-ALL_EXTRA=(app/node_modules bench/.venv)
+ALL_EXTRA=(app/node_modules)
 YES=0
 FORCE=0
 
@@ -17,12 +17,12 @@ usage() {
 
   (없음)    다시 만들 수 있는 빌드 산출물을 지웁니다:
             app/src-tauri/target, recorder/.build, recorder/diar/.build
-  --all     위에 더해 app/node_modules, bench/.venv 도 지웁니다 (다시 받아야 합니다)
+  --all     위에 더해 app/node_modules 도 지웁니다 (다시 받아야 합니다)
   --yes     확인 없이 지웁니다
   --force   이 저장소의 Tractus 앱·녹음 프로그램이 실행 중이어도 지웁니다
   -h, --help
 
-지우지 않는 것: .venv, models/, data/, 노트 폴더, 소스.
+지우지 않는 것: models/, data/, 노트 폴더, 소스.
 지운 뒤에는 scripts/install.sh 를 다시 실행하면 앱과 녹음 프로그램이 다시 만들어집니다.
 USAGE
 }

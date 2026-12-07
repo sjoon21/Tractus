@@ -44,6 +44,15 @@ impl DocWords {
             speaker: "참석자 {n}".to_string(),
         }
     }
+
+    pub fn english() -> Self {
+        Self {
+            not_converted: "Not transcribed yet.".to_string(),
+            memo: "Memo".to_string(),
+            bookmark: "Bookmark".to_string(),
+            speaker: "Speaker {n}".to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

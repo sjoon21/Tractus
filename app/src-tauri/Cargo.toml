@@ -1,9 +1,9 @@
 [package]
 name = "tractus-app"
 version = "0.7.0"
-description = "Tractus 데스크톱 앱"
-license = "Apache-2.0"
-edition = "2021"
+description = "Tractus desktop app"
+license.workspace = true
+edition.workspace = true
 
 [lib]
 name = "tractus_app_lib"
@@ -16,9 +16,9 @@ tauri-build = { version = "2", features = [] }
 # macos-private-api: 메뉴 막대 팝오버의 투명 창(둥근 카드 밖을 비운다). tray-icon: 메뉴 막대 아이콘(MIT/Apache-2.0, 이미 Cargo.lock에 있던 tray-icon 0.25), image-png: 아이콘 PNG를 Image::from_bytes로 읽는다
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 percent-encoding = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-ulid = "1"
+serde.workspace = true
+serde_json.workspace = true
+ulid.workspace = true
 # 휴지통으로 옮기기 (MIT). macOS는 NSFileManager를 쓴다: Finder 자동화 권한이 필요 없다
 trash = { version = "5", default-features = false }
 tauri-plugin-dialog = "2"
@@ -28,11 +28,11 @@ tauri-plugin-updater = "2"
 # 설치가 끝난 뒤 '다시 열기'(relaunch) 용 (MIT/Apache-2.0)
 tauri-plugin-process = "2"
 # 공용 코어 (docs/design/rust-core.md)
-tractus-core = { path = "../../crates/tractus-core" }
-tractus-index = { path = "../../crates/tractus-index" }
-tractus-llm = { path = "../../crates/tractus-llm" }
-tractus-mlx = { path = "../../crates/tractus-mlx" }
-tractus-onnx = { path = "../../crates/tractus-onnx" }
+tractus-core.workspace = true
+tractus-index.workspace = true
+tractus-llm.workspace = true
+tractus-mlx.workspace = true
+tractus-onnx.workspace = true
 
 [dev-dependencies]
 # 릴리스 서명 검증 테스트(tests/update_signature.rs): tauri-plugin-updater 가 쓰는 것과 같은 크레이트·버전 (둘 다 이미 Cargo.lock 에 있다)

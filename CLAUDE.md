@@ -96,58 +96,23 @@ Local-first 노트·녹음 도구(메모·노트가 본체이고, 녹음은 텍�
 
 ## 데이터와 저장소 규칙
 
-- **이미 있는 transcript.json을 고쳐 쓰는 코드는 모두 `store.note_lock(dir)`(`<노트>/.lock`, `fcntl.flock`) 안에서 읽고 쓴다.** 보통은 `store.edit_transcript(dir, fn)`을 쓴다(읽기→`fn`→바뀌었을 때만 쓰기). 오래 걸리는 계산(임베딩·정렬)은 잠금 밖에서 하고, 끝난 뒤 최신 노트를 다시 읽어 합친다. 새 노트의 첫 transcript.json(`write_transcript`)만 예외다. 앱은 transcript.json을 직접 쓰지 않고 CLI를 부른다.
-- **`crates/` (순수 Rust 워크스페이스 6크레이트, 설계 `docs/design/rust-core.md`)**: `tractus-core`·`tractus-index`·`tractus-llm`·`tractus-onnx`·`tractus-mlx`·`tractus-cli`. Python 레거시 코어(`src/tractus/`)와 파리티 규칙을 함께 고친 뒤에는 `scripts/gen_parity_fixtures.py`로 골든 픽스처를 다시 만들고 `cargo test --locked --workspace`로 검증한다.
+- **이미 있는 transcript.json을 고쳐 쓰는 코드는 모두 `store::note_lock(dir)`(`<노트>/.lock`, `File::lock`) 안에서 읽고 쓴다.** 오래 걸리는 계산(임베딩·정렬)은 잠금 밖에서 하고, 끝난 뒤 최신 노트를 다시 읽어 합친다. 새 노트의 첫 transcript.json만 예외다.
+- **`crates/` (순수 Rust 워크스페이스 6크레이트, 설계 `docs/design/rust-core.md`)**: `tractus-core`·`tractus-index`·`tractus-llm`·`tractus-onnx`·`tractus-mlx`·`tractus-cli`. 프롬프트·템플릿·예시 노트 정적 에셋은 `crates/tractus-core/assets/`에 두고 `cargo test --locked --workspace`로 검증한다.
 - 끝난 노트(transcript.json 있음)에 남은 `.job.json`·`.chunks.jsonl`은 transcript.json이 이긴다(`find_job`이 지운다). 앱의 삭제 검사도 같은 규칙이다.
 - 다음은 커밋하지 않는다(`.gitignore` 처리됨):
   - `models/`(가중치), `data/`(데이터셋)
-  - `bench/results/raw/`(전사 원문), `bench/cache/`
 - `data/aihub-meeting/`은 AI Hub 데이터다. 재배포가 금지되어 있다. 여기서 나온 전사 텍스트도 커밋하지 않는다.
-- 커밋해도 되는 벤치마크 산출물은 지표 요약(`bench/results/summary.jsonl`)과 리포트(`bench/results/REPORT.md`)뿐이다.
 
-## 코드 구조 (`src/tractus/`)
+## 코드 구조 (`crates/`)
 
-| 모듈 | 역할 |
+| 크레이트 | 역할 |
 | --- | --- |
-| `audio.py` | FFmpeg 외부 호출(디코딩, Opus 보관), SHA-256 |
-| `vad.py` | VAD 발화 구간 → 30초 이하 청크 |
-| `vad_onnx.py` | Windows VAD: Silero ONNX 판을 onnxruntime으로(`probabilities`, mlx-audio를 옮긴 구간 규칙 `timestamps`). 모델 폴더에 `silero_vad_16k_op15.onnx`가 있으면 `vad.find_chunks`가 고른다 |
-| `diarize.py` | 화자 분리(Nemotron 3 `Diarizer`, fluid `FluidDiarizer` = `tractus-diar` 헬퍼), 단일 화자 평활(`smooth`), turn 정리(`_tidy`), 화자 경계로 청크 나누기(`split_chunks`) |
-| `asr.py` | `Transcriber`: 청크 전사, 토큰 상한, 반복 루프 재시도·보정 |
-| `asr_onnx.py` | Windows 텍스트 변환: Qwen3-ASR ONNX 판을 onnxruntime(CPU)으로(`OnnxQwen3ASR`: 특징 추출·프롬프트·디코딩·언어 나누기는 mlx-audio를 옮긴 것). 모델 폴더에 `decoder_step.int4.onnx`가 있으면 `Transcriber.load`가 고르고, 안전장치는 `asr.Transcriber` 그대로 |
-| `itn.py` | 숫자 표기 바꾸기: 한자어 수 → 숫자(`korean_numbers`, 단위·조사 규칙, `이` 한 글자·고유어 수는 그대로). `asr.Transcriber.transcribe`와 회의록 숫자 대조가 쓴다 |
-| `polish.py` | AI 다듬기(docs/design/transcript-polish.md): 문장 단위 교정 제안 `suggest`(5천 자 창 + 문맥, 동시 4개, 거르기·표시), `polish.json`(`pending`·`resolve`). 받기는 `apply_text_edits`의 `by: "ai"` → `corrected_by` |
-| `align.py` | 단어 정렬(Qwen3-ForcedAligner): `tokenize`(soynlp 대체), `Aligner.align`, `align_segments`, 편집 뒤 시각 옮기기 `remap_words` |
-| `attach.py` | 글만 있는 노트에 녹음 덧붙이기(`transcribe --append-to`, `finish_append`): 메모 노트 → 녹음 노트 변환, 세그먼트 ID(`s####` → `m####`) 옮김표로 요약(`summary.json`·`summaries/*.json`)·질문 기록 근거 옮기기, 녹음 폴더 `attach.json` 읽기 |
-| `deferred.py` | 녹음과 변환 나누기(`tractus recording finish`, `transcribe --into`): 녹음 폴더 → "변환 전" 노트(`state: "recorded"`, `tracks/`·`audio.ogg`·`memos.json`, `.finish.json`으로 끊긴 저장 이어서 끝내기), 변환 전 노트의 입력 찾기(`note_tracks`)와 변환 결과 합치기(`finish_convert`) |
-| `notes.py` | 직접 쓴 메모 노트(`kind: "memo"`, 오디오 없음)와 녹음 노트의 메모(`"memo"` 블록): 본문 → 줄(`derive_lines`, ID 유지·재사용 금지, `s####`/`m####`), 제목 정리, 요약 파일 제목 바꾸기 |
-| `organize.py`, `organize_cli.py` | 노트 정리(즐겨찾기·태그·폴더, v3.20): 태그·폴더 규칙·한도, `note meta`·`folders`·`notes list`, `folders.json`(flock, 3단계), 목록 정렬·필터(`matching_ids` → 검색·MCP 필터) |
-| `store.py` | 회의 폴더, `.job.json`·`.chunks.jsonl`(이어하기, 목소리 제안 포함), transcript.json/md/vtt (schema_version 2: 화자), `apply_speaker_edit`(rename·set·merge·dismiss), `apply_suggestions`, `apply_text_edits`(words도 옮김), `seg_text`(표시 텍스트 = `corrected_text` 우선), `add_glossary_terms` |
-| `live.py` | 실시간 자막(미리보기): `WavTail`(커지는 WAV 꼬리 읽기), `Mixer`(트랙 합산·클립), `Resampler`(48k → 16k FIR), `Segmenter`(Silero feed, 0.5초 무음·8초 상한·3초 미리보기·쉼 미리 전사), `Live`(ASR·뒤처짐·정지), `SpeakerTrack`(선택) |
-| `voices.py` | 목소리 프로필: CAM++ 임베딩(`onnx_mlx` + kaldi-native-fbank), 화자 구간 고르기, `voices.json`(0600, 원자적 쓰기), `match`(헝가리안 + 임계값 + 2위와 차이) |
-| `onnx_mlx.py` | 작은 ONNX 실행기: protobuf에서 그래프·가중치를 직접 읽고(`onnx` 패키지 없음) 목소리 모델이 쓰는 연산만 MLX·numpy로 실행 |
-| `export.py` | 내보내기 txt·md·srt·vtt·csv(utf-8-sig)·docx(python-docx, `w:eastAsia`)·bundle(zip) |
-| `prompts/` | AI 프롬프트 문구(`<기능>.md`: summarize·summaries·minutes·enhance·ask·polish·common). `## 이름` 블록, `{{이름}}`은 같은 파일 블록으로 바뀐다(`prompts.load`). 조립·값 채우기는 각 기능 모듈 |
-| `llm.py` | 공급자 표(`PROVIDERS`: 공급자 주소·온도 정책 포함), `resolve_provider`(주소 덮어쓰기·호스트 기반 로컬 전용), `map_error`(SDK 오류 → `LLMError` 코드), `check_connection`(`tractus llm test`), `list_models`(`tractus llm models`), `complete_json`: strict JSON + Pydantic 검증 + 1회 재요청, `stream_chat`: 평문 스트리밍 |
-| `summarize.py` | 요약 스키마, segment_ids 검증, summary.md/json |
-| `summary_templates.py` | 요약 유형: 기본(`templates/*.md`)·내 유형(`$TRACTUS_HOME/templates/u-*.md`) 로더·CRUD·검증 |
-| `summaries.py` | 유형별 요약(스키마 v2, `summaries/<key>.json`), 시스템 프롬프트 + 지침 구분자, 근거·owner 검증, 목록·삭제 |
-| `enhance.py` | 노트 완성(`summarize --template enhanced`): 뼈대(메모 탭 `m####` → 녹음 중 메모·북마크 `r####`), 입력, 검증, 원문 덮어쓰기·정렬, `summaries/enhanced.json`(v2 + `kind`·`part`·`source`·`at`) |
-| `minutes.py` | 회의록(`summarize --template minutes`, `minutes show|save`, docs/design/meeting-minutes.md): 칸 스키마, 근거 대조(담당·팀·기한·다음에 볼 날·숫자), 위키용 Markdown·짧은 판 그리기, 칸 고치기 검사, `summaries/minutes.json`(v2 + `kind: minutes`) |
-| `obsidian.py` | Obsidian으로 보내기(`tractus obsidian`): 볼트/Tractus/<폴더…>/<날짜 제목>.md 하나, `.tractus.json`(경로·sha256)으로 고친 파일은 `--force` 없이 덮어쓰지 않음, 데이터 폴더와 겹치는 볼트 거부 |
-| `calendar_event.py` | 캘린더 일정으로 시작한 녹음(`event.json`, 녹음 폴더 → 노트 폴더) 또는 `note new`의 `event`로 준비한 메모(노트 폴더에 바로, v3.132): 검사(`clean_event`·`load_event`), 기본 제목·참석자 hotwords(그 노트만, glossary에 쓰지 않음) |
-| `sample_note.py` | 예시 노트(첫 사용자 온보딩, `tractus note sample`): `sample_note.json`(가상 회의) → 대화·참석자·메모·녹음 중 메모·회의록·완성된 노트. `"sample": true`는 색인·MCP 목록에서 뺀다 |
-| `ask.py` | 회의 질의: 근거 모으기(회의 전사 전체 / 검색 8개 + 앞뒤 이웃), 프롬프트, 인용 대조·정리(`finalize`), 대화 기록 자르기, `chat.json` |
-| `env.py` | `.env` / `.env.local` 로더 |
-| `paths.py` | `TRACTUS_HOME`, `TRACTUS_MODELS_DIR` 해석 (CLI·MCP 공용). 녹음·도우미 프로그램 위치 `tool_bin`(`TRACTUS_REC_BIN`·`TRACTUS_DIAR_BIN` → 앱 번들 `bin/` → 저장소에서 빌드한 것)과 빌드 안내 `build_hint`(저장소 배치일 때만 `swift build` 명령, 아니면 일반 안내). 모델 폴더 순서: `TRACTUS_MODELS_DIR` → 등록된 모델이 이미 있는 `$TRACTUS_HOME/models` → 앱 설정 폴더의 `models` |
-| `models_registry.py` | **모델·기능 목록의 원본**: 저장소·리비전·폴더·파일 크기, 기능(`CAPABILITIES`), 설치 상태(`inspect`), 프리셋, 받기 안내 문구 |
-| `models_install.py` | `models download`(잠금·이어받기·sha256·오류 코드)·`remove`, 변환 엔진 직접 추가 `add_custom`(`custom-models.json`, 허브에서 파일·크기·커밋 고정, 계열·필수 파일 검사)·`forget_custom` |
-| `doctor.py`, `models_cli.py` | `tractus doctor`, `tractus models list|download|remove|prune` (docs/desktop.md §2.15) |
-| `embed.py` | Qwen3-Embedding-0.6B 8bit (`mlx-community/Qwen3-Embedding-0.6B-8bit`, mlx-lm `load_model`), `LazyEmbedder`, 선택: `UpstageEmbedder`(solar-embedding-2, `TRACTUS_EMBED=upstage`), `load_embedder`가 고른다 |
-| `index.py` | SQLite FTS5 음절 bigram + sqlite-vec, 증분 동기화(`stats()['pending']` = 지금 모델로 벡터가 없는 청크), strict 우선 + 가중 RRF |
-| `mcp_server.py` | MCP 서버 7개 도구 (`build_server(home, embedder)`) |
-| `cli.py` | Typer 앱을 만들고 `commands/`의 모듈을 붙이는 것만 한다(명령 자체는 없다) |
-| `commands/` | **명령 모듈, 영역마다 한 파일**(v3.89). `common`(진행 이벤트·오류·노트 찾기·색인 갱신, 어떤 명령도 불러오지 않는다)·`engines`(변환 엔진·트랙 고르기)·`pipeline`(변환 파이프라인: VAD → 화자 분리 → ASR → 단어 시각 → 목소리 제안 → 저장), 명령: `transcribe`(transcribe·recording finish·live·align)·`ai`(summarize·ask·llm test\|models)·`search`(index·search)·`summary`(templates·summaries·minutes)·`note`(note·marks)·`transcript`(render·segments·polish)·`speakers`·`voiceprint`(voices, `list --json`은 `model_present` 포함)·`glossary`·`exports`(export·obsidian)·`mcp`. **새 명령은 영역에 맞는 모듈에 더하거나 새 모듈을 만들어 `cli.py`에 `app.add_typer`로 붙인다. 명령 모듈끼리 서로 불러오지 않는다(공용이 필요하면 `common`으로). 핵심 모듈과 같은 이름을 쓰지 않는다**(`voices`·`summaries`·`export` 대신 `voiceprint`·`summary`·`exports`). 테스트는 **쓰는 곳**의 이름을 바꿔 끼운다: `common.warn`·`common.sync_index_quietly`처럼 모듈 이름으로 부르므로 한 번 바꾸면 모든 명령에 먹고, 핵심 호출은 `llm.make_client`·`asr.Transcriber`·`align.load_aligner`·`diarize.load_diarizer`·`vad.find_chunks`·`registry.physical_memory`처럼 모듈 속성으로 부른다(`from x import y`로 가져온 이름은 따로 바꿔야 한다) |
+| `crates/tractus-core` | 저장소(`store`, `notes`, `organize`, `attach`, `deferred`), 음성 앞단(`audio`, `vad`, `diarize`, `asr`, `itn`, `mel`, `fbank`, `align`, `live`, `voices`), AI 스키마/프롬프트(`prompts`, `summary_templates`, `summary_io`, `minutes`, `polish`, `ask`, `assets/`), 내보내기(`export`, `docx`, `obsidian`), 모델 목록·점검(`models_registry`, `models_ops`, `doctor`) |
+| `crates/tractus-index` | SQLite FTS5 음절 bigram + `sqlite-vec` 하이브리드 검색·증분 색인·질의 근거 수집(`ask_search`) |
+| `crates/tractus-llm` | OpenAI 호환 HTTP/SSE LLM 클라이언트(`client`, `provider`, `workflows`), Upstage 임베딩(`embed`), 모델 다운로더(`models_download`) |
+| `crates/tractus-mlx` | macOS Apple Silicon MLX 런타임(`dlopen` `libmlxc.dylib`): Silero VAD, Qwen3-ASR/Embedding/ForcedAligner, Whisper, Nemotron-3-Diarization, CAM++ ONNX-on-MLX |
+| `crates/tractus-onnx` | ONNX Runtime 로컬 추론(Windows 및 크로스플랫폼): Silero VAD, Qwen3-ASR ONNX, CAM++ |
+| `crates/tractus-cli` | `tractus` 단일 바이너리 CLI (`transcribe`, `live`, `align`, `summarize`, `ask`, `search`, `index`, `models`, `doctor`, `voices`, `note`, `export`, `obsidian`, `mcp`) |
 
 환경변수는 `.env.example`에 모두 있다. 개발 중에는 저장소 루트의 `.env`(기본값)와 `.env.local`(API 키)을 CLI가 읽는다. 우선순위는 셸 > `.env.local` > `.env`.
 

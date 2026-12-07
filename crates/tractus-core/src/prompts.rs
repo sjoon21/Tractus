@@ -3,13 +3,13 @@
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-const COMMON_MD: &str = include_str!("../../../src/tractus/prompts/common.md");
-const SUMMARIZE_MD: &str = include_str!("../../../src/tractus/prompts/summarize.md");
-const SUMMARIES_MD: &str = include_str!("../../../src/tractus/prompts/summaries.md");
-const MINUTES_MD: &str = include_str!("../../../src/tractus/prompts/minutes.md");
-const ENHANCE_MD: &str = include_str!("../../../src/tractus/prompts/enhance.md");
-const POLISH_MD: &str = include_str!("../../../src/tractus/prompts/polish.md");
-const ASK_MD: &str = include_str!("../../../src/tractus/prompts/ask.md");
+const COMMON_MD: &str = include_str!("../assets/prompts/common.md");
+const SUMMARIZE_MD: &str = include_str!("../assets/prompts/summarize.md");
+const SUMMARIES_MD: &str = include_str!("../assets/prompts/summaries.md");
+const MINUTES_MD: &str = include_str!("../assets/prompts/minutes.md");
+const ENHANCE_MD: &str = include_str!("../assets/prompts/enhance.md");
+const POLISH_MD: &str = include_str!("../assets/prompts/polish.md");
+const ASK_MD: &str = include_str!("../assets/prompts/ask.md");
 
 fn raw_source(name: &str) -> Option<&'static str> {
     match name {

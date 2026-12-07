@@ -52,16 +52,19 @@ data/
 *.opus
 *.webm
 
-# Editor
+# Editor & AI tooling
 .idea/
 .vscode/
-
-# Phase 0 벤치마크
-bench/third_party/
-bench/results/raw/
-bench/cache/
-bench/results/*.log
+.claude/
+.cursor/
+*.swp
+*.swo
+coverage/
 
 # 내부 조사·검토 메모 (저장소에 포함하지 않음): 시험 스크립트와 결과, 배포 구조 검토 등
 docs/internal/
+docs/superpowers/
 _site/
+references/
+bot-lab/
+bench/

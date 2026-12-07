@@ -1,17 +1,17 @@
 [package]
 name = "tractus-mlx"
 version = "0.1.0"
-description = "Tractus macOS Apple Silicon MLX 로컬 추론 (dlopen mlx-c 0.8.0: Silero VAD · Qwen3-Embedding · CAM++ ONNX)"
-license = "Apache-2.0"
-edition = "2021"
-rust-version = "1.89"
+description = "Tractus macOS Apple Silicon MLX local inference runtime (dlopen mlx-c)"
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 [dependencies]
-tractus-core = { path = "../tractus-core" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+tractus-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokenizers.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-libc = "0.2"
+libc.workspace = true
