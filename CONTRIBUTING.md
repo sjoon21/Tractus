@@ -37,6 +37,8 @@ scripts/check_pr_title.sh "<title>"                        # PR title check (sam
 1. Branch from `main` (fork first if you are not a maintainer): `git checkout -b fix/recorder-track-end`.
    Branch names are `<type>/<short-kebab-name>` with a lowercase type from the table below.
 2. Write the change and its tests together. Run the checks above that touch your change.
+   In `.github/workflows`, pin every action to a full commit SHA with its version in a comment
+   (`uses: actions/checkout@<sha> # v7.0.1`); `tests/test_actions_pinned.py` checks this.
 3. Open a pull request. Fill in the template. CI runs on Apple Silicon macOS and must pass before merge:
    - repo scripts and plugin `unittest` checks
    - app `pnpm test`, `pnpm build`, `cargo test --locked --workspace`, `cargo clippy`, and the copyleft check
