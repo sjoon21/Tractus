@@ -357,7 +357,8 @@ pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job
             }
         };
 
-        let resolve_provider = || -> Result<(tractus_llm::Provider, String, String, LlmClient), (String, &'static str, i32)> {
+        type ResolvedLlm = (tractus_llm::Provider, String, String, LlmClient);
+        let resolve_provider = || -> Result<ResolvedLlm, (String, &'static str, i32)> {
             let (p, m, api_key) = llm_key::resolve_llm(&s, config_dir.as_deref(), provider.as_deref(), true, |k| std::env::var(k).ok())
                 .map_err(|r| match r {
                     Ok(e) => (e.message, e.code, 1),

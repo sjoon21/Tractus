@@ -389,7 +389,7 @@ fn summary_field_label(key: &str) -> Option<&'static str> {
     }
 }
 
-fn canonical_walk_keys<'a>(map: &'a serde_json::Map<String, Value>) -> Vec<&'a String> {
+fn canonical_walk_keys(map: &serde_json::Map<String, Value>) -> Vec<&String> {
     const ORDER: &[&str] = &[
         "schema_version",
         "kind",
@@ -748,10 +748,10 @@ pub fn finalize(answer: &str, sources: &[Value], scope: &str) -> (String, Vec<Va
             .to_string();
         note_set.insert(mid.clone());
         let key = (mid.clone(), sid.clone());
-        if !start_map.contains_key(&key) {
+        start_map.entry(key).or_insert_with(|| {
             by_seg.entry(sid).or_default().push(mid);
-            start_map.insert(key, s);
-        }
+            s
+        });
     }
     let notes = note_set.len();
 

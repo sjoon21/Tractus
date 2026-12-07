@@ -196,7 +196,7 @@ impl LlmClient {
     fn backoff_delay(&self, attempt: usize, retry_after: Option<&reqwest::header::HeaderValue>) -> Duration {
         if let Some(val) = retry_after.and_then(|v| v.to_str().ok()) {
             if let Ok(secs) = val.trim().parse::<f64>() {
-                if secs.is_finite() && secs >= 0.0 && secs <= 60.0 {
+                if secs.is_finite() && (0.0..=60.0).contains(&secs) {
                     return Duration::from_millis((secs * 1000.0) as u64);
                 }
             }
@@ -220,6 +220,7 @@ impl LlmClient {
         LlmError::new("llm_conn", msg)
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn send_json_raw_with_retries(
         &self,
         method: reqwest::Method,
@@ -305,6 +306,7 @@ impl LlmClient {
         unreachable!()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn post_json_raw_sync(
         &self,
         url: &str,

@@ -196,8 +196,10 @@ impl WavTail {
         let mut buf = Vec::with_capacity(2 * n);
         f.take((2 * n) as u64).read_to_end(&mut buf)?;
         Ok(buf
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| i16::from_le_bytes(*b))
             .collect())
     }
 
@@ -390,7 +392,7 @@ where
         let n = (combined.len() / FRAME) * FRAME;
         self.rest = combined[n..].to_vec();
         let mut out = Vec::new();
-        for chunk in combined[..n].chunks_exact(FRAME) {
+        for chunk in combined[..n].as_chunks::<FRAME>().0 {
             out.extend(self.step_frame(chunk)?);
         }
         Ok(out)

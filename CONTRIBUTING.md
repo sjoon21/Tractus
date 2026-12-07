@@ -21,7 +21,7 @@ plugins/tractus/  Claude Code plugin (MCP)
 
 ```bash
 cargo test --locked --workspace                            # Rust core crates and app backend
-cargo clippy --locked --workspace --all-targets -- -D clippy::correctness
+cargo clippy --locked --workspace --all-targets -- -D warnings
 python3 -m unittest discover -s tests -v                   # repo scripts and plugin checks
 cd app && pnpm install && pnpm test && pnpm build          # app frontend: vitest, tsc, vite
 (cd recorder && swift build -c release && swift test)      # recorder (Swift 5.10+)

@@ -408,11 +408,7 @@ impl ServerState {
             Err(e) => return ToolResult::err(e.to_string()),
         };
 
-        let hits: Vec<Value> = res
-            .hits
-            .iter()
-            .map(|h| hit_to_json(h))
-            .collect();
+        let hits: Vec<Value> = res.hits.iter().map(hit_to_json).collect();
         ToolResult::json(json!({
             "query": res.query,
             "vector_used": res.vector_used,

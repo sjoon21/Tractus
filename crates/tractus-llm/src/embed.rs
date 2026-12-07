@@ -52,7 +52,7 @@ impl EmbedWords {
 
 pub fn embed_mode(env_fn: impl Fn(&str) -> Option<String>) -> &'static str {
     let val = env_fn("TRACTUS_EMBED").unwrap_or_default();
-    if py_strip(&val).to_ascii_lowercase() == "upstage" {
+    if py_strip(&val).eq_ignore_ascii_case("upstage") {
         "upstage"
     } else {
         "local"

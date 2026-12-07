@@ -199,14 +199,14 @@ pub fn smooth(
             prefix[next_row + k] = prefix[prev_row + k] + inc;
         }
     }
-    for t in 0..n_frames {
+    for (t, slot) in frame.iter_mut().enumerate().take(n_frames) {
         let lo = t.saturating_sub(half);
         let hi = (t + half + 1).min(n_frames);
         let lo_off = lo * n_speakers;
         let hi_off = hi * n_speakers;
         for k in 0..n_speakers {
             if prefix[hi_off + k] - prefix[lo_off + k] > half {
-                frame[t] = k as isize;
+                *slot = k as isize;
                 break;
             }
         }

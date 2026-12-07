@@ -52,8 +52,8 @@ jobs:
       - name: Run Rust tests
         run: cargo test --locked --workspace
         working-directory: app/src-tauri
-      - name: Run Clippy correctness lints
-        run: cargo clippy --locked --workspace --all-targets -- -D clippy::correctness
+      - name: Run Clippy lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
         working-directory: app/src-tauri
       - name: Check npm & Rust licenses (no copyleft)
         working-directory: .

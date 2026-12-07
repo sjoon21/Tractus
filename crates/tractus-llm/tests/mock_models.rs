@@ -354,7 +354,7 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     let mut events = Vec::new();
     let cancel = CancelToken::new();
     let out = dl
-        .download(&[m.id.clone()], &d, &cfg, &cancel, &words, &mut |ev| {
+        .download(std::slice::from_ref(&m.id), &d, &cfg, &cancel, &words, &mut |ev| {
             events.push(ev);
         })
         .unwrap();
@@ -369,7 +369,7 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     // Already installed -> skipped on second download
     let mut events2 = Vec::new();
     let out2 = dl
-        .download(&[m.id.clone()], &d, &cfg, &cancel, &words, &mut |ev| {
+        .download(std::slice::from_ref(&m.id), &d, &cfg, &cancel, &words, &mut |ev| {
             events2.push(ev);
         })
         .unwrap();
@@ -379,7 +379,7 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     // Corrupt detection on download
     fs::write(model_dir.join("vocab.json"), b"wrong-size").unwrap();
     let corrupt_err = dl
-        .download(&[m.id.clone()], &d, &cfg, &cancel, &words, &mut |_| {})
+        .download(std::slice::from_ref(&m.id), &d, &cfg, &cancel, &words, &mut |_| {})
         .unwrap_err();
     assert_eq!(corrupt_err.code, "corrupt");
 
@@ -402,7 +402,7 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
         c2.cancel();
     });
     let slow_out = dl
-        .download(&[slow.id.clone()], &d, &cfg, &slow_cancel, &words, &mut |_| {})
+        .download(std::slice::from_ref(&slow.id), &d, &cfg, &slow_cancel, &words, &mut |_| {})
         .unwrap();
     assert_eq!(slow_out, DownloadOutcome::Cancelled);
     assert!(!d.join(&slow.local_dir).join(MARKER).exists());

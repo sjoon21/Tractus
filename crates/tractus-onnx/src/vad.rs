@@ -10,7 +10,7 @@ pub use tractus_core::vad::{
 };
 
 pub const MARKER: &str = "silero_vad_16k_op15.onnx";
-const STATE_LEN: usize = 2 * 1 * 128;
+const STATE_LEN: usize = 2 * 128;
 const WINDOW_LEN: usize = CONTEXT + CHUNK;
 static SR_SCALAR: [i64; 1] = [SR as i64];
 

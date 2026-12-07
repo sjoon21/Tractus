@@ -86,7 +86,8 @@ pub fn parse(run: &str) -> Option<Vec<(u64, Option<char>)>> {
             cur += digit.unwrap_or(1) * sm;
             digit = None;
             last_small = sm;
-        } else if let Some(bg) = big_val(ch) {
+        } else {
+            let bg = big_val(ch)?;
             let n = cur + digit.unwrap_or(0);
             if bg >= last_big || n == 0 {
                 return None;
@@ -96,8 +97,6 @@ pub fn parse(run: &str) -> Option<Vec<(u64, Option<char>)>> {
             digit = None;
             last_small = 10_000;
             last_big = bg;
-        } else {
-            return None;
         }
     }
 
