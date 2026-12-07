@@ -245,6 +245,7 @@ impl TextTokenizer for Tokenizer {
 
 /// 프롬프트 prefill 뒤 자기회귀 디코딩을 수행한다 (`src/tractus/asr_onnx.py::decode` 1:1).
 /// EOS 토큰은 반환에 포함하지 않고, `max_tokens`에 닿으면 정확히 `max_tokens`개를 반환한다.
+#[allow(clippy::too_many_arguments)]
 pub fn decode_loop<D: DecoderRunner>(
     dec: &mut D,
     emb: &mut EmbedTable,

@@ -104,8 +104,8 @@ pub fn derive_lines(
             let mut nxt = op.j1;
             for i in op.i1..op.i2 {
                 let mut best: Option<(f64, usize)> = None;
-                for j in nxt..op.j2 {
-                    let score = char_ratio(old_texts[i], new_texts[j], true);
+                for (j, new_text) in new_texts.iter().enumerate().take(op.j2).skip(nxt) {
+                    let score = char_ratio(old_texts[i], new_text, true);
                     if best.is_none_or(|(bscore, _)| score > bscore) {
                         best = Some((score, j));
                     }

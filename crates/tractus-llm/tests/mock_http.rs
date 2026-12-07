@@ -116,7 +116,7 @@ fn handle_conn(
     if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
         return;
     }
-    let parts: Vec<&str> = request_line.trim().split_whitespace().collect();
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
     let method = parts.first().copied().unwrap_or("").to_string();
     let path = parts.get(1).copied().unwrap_or("").to_string();
 

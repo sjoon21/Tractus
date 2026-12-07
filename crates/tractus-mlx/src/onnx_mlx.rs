@@ -393,7 +393,7 @@ fn normalize_axis(axis: i64, rank: usize) -> Result<usize> {
 fn broadcast_shapes(a: &[usize], b: &[usize]) -> Result<Vec<usize>> {
     let rank = a.len().max(b.len());
     let mut out = vec![1usize; rank];
-    for i in 0..rank {
+    for (i, slot) in out.iter_mut().enumerate() {
         let da = a
             .len()
             .checked_sub(rank - i)
@@ -402,7 +402,7 @@ fn broadcast_shapes(a: &[usize], b: &[usize]) -> Result<Vec<usize>> {
             .len()
             .checked_sub(rank - i)
             .map_or(1, |idx| b[idx]);
-        out[i] = if da == db {
+        *slot = if da == db {
             da
         } else if da == 1 {
             db
@@ -426,13 +426,9 @@ fn broadcast_index_map(src_shape: &[usize], out_shape: &[usize]) -> Vec<usize> {
     for flat in 0..total {
         let mut rem = flat;
         let mut s_idx = 0usize;
-        for ax in 0..out_shape.len() {
-            let coord = if out_strides[ax] == 0 {
-                0
-            } else {
-                rem / out_strides[ax]
-            };
-            rem %= out_strides[ax].max(1);
+        for (ax, &stride) in out_strides.iter().enumerate() {
+            let coord = rem.checked_div(stride).unwrap_or(0);
+            rem %= stride.max(1);
             if ax >= pad {
                 let sax = ax - pad;
                 let s_coord = if src_shape[sax] == 1 { 0 } else { coord };
@@ -476,7 +472,7 @@ fn resolve_reshape(in_shape: &[usize], raw_shape: &[i64]) -> Result<Vec<usize>> 
         }
     }
     if let Some(ix) = neg_idx {
-        if known_prod == 0 || total % known_prod != 0 {
+        if known_prod == 0 || !total.is_multiple_of(known_prod) {
             return Err(MlxError::Model(format!(
                 "Reshape 불가능: {in_shape:?} -> {raw_shape:?}"
             )));
@@ -805,9 +801,9 @@ fn host_reduce(x: &HostTensor, axes_raw: Option<&[i64]>, keepdims: bool, prod: b
         let mut rem = flat;
         let mut o_idx = 0usize;
         let mut k_pos = 0usize;
-        for ax in 0..rank {
-            let coord = rem / src_strides[ax];
-            rem %= src_strides[ax];
+        for (ax, &stride) in src_strides.iter().enumerate() {
+            let coord = rem / stride;
+            rem %= stride;
             if !reduce_set.contains(&ax) {
                 o_idx += coord * out_strides_kept[k_pos];
                 k_pos += 1;
@@ -2112,7 +2108,7 @@ mod tests {
         let got = run_graph(&g, None, &feeds, &stream).unwrap()[0].to_f32_vec();
 
         // CPU reference with explicit last-short-window AveragePool divisor (= 2)
-        let mut r = vec![0.0_f32; 3 * 10];
+        let mut r = [0.0_f32; 3 * 10];
         for o in 0..3 {
             for t in 0..10 {
                 let mut acc = b[o];

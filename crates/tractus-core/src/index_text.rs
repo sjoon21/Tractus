@@ -370,14 +370,14 @@ pub fn validate_transcript(tr: &Value) -> Result<String, String> {
         if !id_ok || !start_ok || !end_ok {
             return Err(format!("세그먼트 형식 오류: {s}"));
         }
-        let text_ok = match sobj.get("text") {
-            None | Some(Value::Null) | Some(Value::String(_)) => true,
-            _ => false,
-        };
-        let corr_ok = match sobj.get("corrected_text") {
-            None | Some(Value::Null) | Some(Value::String(_)) => true,
-            _ => false,
-        };
+        let text_ok = matches!(
+            sobj.get("text"),
+            None | Some(Value::Null) | Some(Value::String(_))
+        );
+        let corr_ok = matches!(
+            sobj.get("corrected_text"),
+            None | Some(Value::Null) | Some(Value::String(_))
+        );
         if !text_ok || !corr_ok {
             let sid = sobj.get("id").and_then(Value::as_str).unwrap_or("");
             return Err(format!("세그먼트 텍스트 형식 오류: {sid}"));

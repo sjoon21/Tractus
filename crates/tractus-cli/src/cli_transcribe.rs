@@ -32,6 +32,12 @@ use tractus_core::models_registry::{
     usable, ModelSpec, Platform, FLUID_DIR, STANDARD_MIN_MEMORY,
 };
 
+type CliErr = (String, &'static str, i32);
+type DiarizeOutcome = (Vec<diarize::LabeledChunk>, Option<Value>);
+type AlignOutcome = (Vec<Value>, usize, usize, usize);
+type RecordingTracks = (Vec<PathBuf>, String, String, String, Vec<Value>, Option<CalendarEvent>);
+type ModelSpecErr = (String, &'static str, Option<String>, Option<String>, i32);
+
 fn model_hint(env: &ResolvedEnv, id: &str) -> String {
     fix_command(
         id,
@@ -127,9 +133,7 @@ mod platform {
             .ok_or_else(|| "화자 목소리 모델이 없습니다".to_string())
     }
 
-    pub fn load_voice_embedder_trait<'a>(
-        emb: &'a PlatformVoiceEmbedder,
-    ) -> &'a dyn VoiceEmbedder {
+    pub fn load_voice_embedder_trait(emb: &PlatformVoiceEmbedder) -> &dyn VoiceEmbedder {
         emb
     }
 
@@ -149,7 +153,7 @@ mod platform {
         mode: &str,
         max_speakers: Option<usize>,
         events: bool,
-    ) -> Result<(Vec<diarize::LabeledChunk>, Option<Value>), (String, &'static str, i32)> {
+    ) -> Result<DiarizeOutcome, CliErr> {
         let doc = env.doctor_env();
         let dur = pcm.len() as f64 / SR as f64;
         let fluid_dir = env.models_dir.join(FLUID_DIR);
@@ -265,7 +269,7 @@ mod platform {
         pcm: &[f32],
         segs: &[Value],
         events: bool,
-    ) -> Result<Option<(Vec<Value>, usize, usize, usize)>, String> {
+    ) -> Result<Option<AlignOutcome>, String> {
         let Some(mut aligner) =
             ForcedAlignerMlx::load_optional(models_dir).map_err(|e| e.to_string())?
         else {
@@ -286,7 +290,7 @@ mod platform {
         pcm: &[f32],
         segs: &[Value],
         events: bool,
-    ) -> Result<(Vec<Value>, usize, usize, usize), (String, &'static str, i32)> {
+    ) -> Result<AlignOutcome, CliErr> {
         let mw = model_words(env.lang_en);
         let m = find_model("aligner", &env.models_dir, Platform::current(), &mw).ok_or_else(|| {
             (
@@ -316,6 +320,7 @@ mod platform {
         .map_err(|e| (e, "align_failed", 1))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn run_live_backend(
         env: &ResolvedEnv,
         rec_dir: &Path,
@@ -579,9 +584,7 @@ mod platform {
             .ok_or_else(|| "화자 목소리 모델이 없습니다".to_string())
     }
 
-    pub fn load_voice_embedder_trait<'a>(
-        emb: &'a PlatformVoiceEmbedder,
-    ) -> &'a dyn VoiceEmbedder {
+    pub fn load_voice_embedder_trait(emb: &PlatformVoiceEmbedder) -> &dyn VoiceEmbedder {
         emb
     }
 
@@ -636,6 +639,7 @@ mod platform {
         ))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn run_live_backend(
         _env: &ResolvedEnv,
         _rec_dir: &Path,
@@ -823,7 +827,7 @@ pub fn run_recording(env: &ResolvedEnv, args: &[String]) -> i32 {
     0
 }
 
-fn find_recording_tracks(rec: &Path) -> Result<(Vec<PathBuf>, String, String, String, Vec<Value>, Option<CalendarEvent>), String> {
+fn find_recording_tracks(rec: &Path) -> Result<RecordingTracks, String> {
     if !rec.is_dir() {
         return Err(format!("녹음 폴더가 없습니다: {}", rec.display()));
     }
@@ -862,7 +866,7 @@ fn resolve_asr_spec(
     engine_arg: Option<&str>,
     model_arg: Option<&str>,
     events: bool,
-) -> Result<ModelSpec, (String, &'static str, Option<String>, Option<String>, i32)> {
+) -> Result<ModelSpec, ModelSpecErr> {
     let mw = model_words(env.lang_en);
     let doc = env.doctor_env();
     let plat = Platform::current();

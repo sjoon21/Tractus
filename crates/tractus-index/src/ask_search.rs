@@ -123,7 +123,7 @@ pub fn search_sources<'e>(
 ) -> Result<Vec<Value>, IndexError> {
     let hits = search_hits(
         |q, limit| {
-            let emb = embedder.as_mut().map(|e| &mut **e);
+            let emb = embedder.as_deref_mut();
             idx.search_with_embedder(q, limit, filter, emb)
         },
         question,

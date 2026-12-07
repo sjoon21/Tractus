@@ -939,6 +939,7 @@ fn log_softmax_vec(logits: &[f32]) -> Vec<f64> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn apply_whisper_logit_filters(
     logits: &mut [f32],
     seq_after_prompt: &[u32],

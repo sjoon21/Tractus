@@ -132,7 +132,7 @@ fn kaldi_fbank_matches_python_fixture_within_1e4() {
     for case in &fx.fbank {
         let pcm = synth_mel_pcm(case.len, case.mode);
         let (frames, got) = kaldi_fbank(&pcm);
-        let bins = if frames == 0 { 80 } else { got.len() / frames };
+        let bins = got.len().checked_div(frames).unwrap_or(80);
         assert_eq!([frames, bins], case.shape, "shape mismatch in {}", case.name);
         assert_eq!(got.len(), case.fbank.len(), "len mismatch in {}", case.name);
         let mut max_diff = 0.0_f32;

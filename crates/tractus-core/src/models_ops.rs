@@ -479,6 +479,7 @@ pub fn missing_files(engine: &str, files: &BTreeMap<String, u64>) -> Vec<String>
     missing
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn register_custom_entry(
     repo: &str,
     revision: &str,

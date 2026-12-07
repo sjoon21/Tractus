@@ -84,7 +84,7 @@ fn parse_iso_date(raw: &str, flag: &str) -> Result<String, String> {
     let d: u32 = raw[8..10]
         .parse()
         .map_err(|_| format!("{flag} 값은 YYYY-MM-DD 형식이어야 합니다: {raw}"))?;
-    let leap = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+    let leap = (y.is_multiple_of(4) && !y.is_multiple_of(100)) || y.is_multiple_of(400);
     let max_d = match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
