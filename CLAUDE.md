@@ -2,6 +2,10 @@
 
 Local-first 노트·녹음 도구(메모·노트가 본체이고, 녹음은 텍스트 변환·요약·AI 질문·검색으로 확장하는 기능이다). ASR·저장·검색은 사용자 Mac에서 하고, LLM만 OpenAI 호환 API로 호출한다. 설계 결정은 `ARCHITECTURE.md`가 원본이다. 바꾸려면 그 문서부터 고친다.
 
+## 커밋·PR (2026-12-07, 소유자 결정)
+
+- **커밋 메시지·PR 제목·PR 본문은 영어로 쓴다**(전역 `type: 한국어` 규칙보다 이 저장소 규칙이 이긴다). 형식은 [CONTRIBUTING.md](CONTRIBUTING.md#commit-and-pr-titles)의 `[Type] scope: Summary`(예: `[Fix] recorder: Align track end with duration on stop`, 릴리스는 `[Release] vX.Y.Z`만)이고 CI(`.github/workflows/pr-title.yml` → `scripts/check_pr_title.sh`)가 검사한다. 브랜치는 `<type>/<짧은-이름>`. 릴리스 PR에 기능·수정을 섞지 않는다.
+
 ## 앱 화면 디자인
 
 - 앱 화면을 만들거나 고치기 전에 [app/DESIGN.md](app/DESIGN.md)를 읽는다(토큰·글자 크기·부품·규칙). 새 CSS 파일·색 상수를 만들지 않고 `app/src/theme.css` 토큰과 `app/src/components/ui/` 부품을 쓴다. 화면 확인은 `pnpm dev` 중 `/preview.html`(가짜 데이터)에서 라이트·다크, 폭 900·1280·1600으로 한다.

@@ -1,19 +1,31 @@
-## 요약
+<!--
+Title: [Type] scope: Summary  — e.g. [Fix] recorder: Align track end with duration on stop
+Types: Feat Fix Perf Refactor Doc Test CI Chore Revert, or [Release] vX.Y.Z. Optional [macOS]/[Windows] after the type.
+English only. The title becomes the squash commit subject. See CONTRIBUTING.md.
+-->
 
-<!-- 무엇을 왜 바꾸는지 한두 문장 -->
+## Motivation
 
-## 변경
+<!-- Why this change? Link the issue: Fixes #123 -->
+
+## Modifications
+
+-
+
+## Results
+
+<!-- Test output, bench/ numbers (metrics only), screenshots for UI changes (light + dark). -->
+
+## Known limitations
 
 -
 
-## 테스트 계획
+## Checklist
 
-- [ ] `uv run pytest` / `cd app && pnpm test && pnpm build` / `cargo test` / `swift test` (CI가 같은 것을 돈다)
-- [ ] 사용자 문구를 바꿨으면 `scripts/check_words.sh` (WORDS.md §5)
-- [ ] 새 의존성이 있으면 `uv run python scripts/check_licenses.py` (copyleft 금지)
-- [ ] 화면을 바꿨으면 `/preview.html`에서 라이트·다크, 폭 900·1280·1600
-- [ ] 프롬프트·스키마를 바꿨으면 `uv run pytest -m llm` (가상 회의만, CI에서는 돌지 않는다)
-
-## 알려진 한계
-
--
+- [ ] Tests pass: `uv run pytest` / `cargo test --locked --workspace` / `cd app && pnpm test && pnpm build` / `swift test` (CI runs the same)
+- [ ] User-facing text changed → `scripts/check_words.sh` prints nothing (WORDS.md §5), English added to `app/src/en/*.ts`
+- [ ] New dependency → `uv run python scripts/check_licenses.py` (no copyleft)
+- [ ] UI changed → checked `/preview.html` in light and dark at widths 900 · 1280 · 1600
+- [ ] Prompt or schema changed → `uv run pytest -m llm` (synthetic meetings only; not run in CI)
+- [ ] Model, VAD, diarization, search or live thresholds changed → the matching `bench/` run from CLAUDE.md, numbers above
+- [ ] AI-assisted → disclosed here and `Co-Authored-By:` trailer on commits
