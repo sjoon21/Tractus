@@ -26,12 +26,7 @@ use tractus_llm::resolve_all_env;
 
 pub(crate) fn doc_words(lang_en: bool) -> DocWords {
     if lang_en {
-        DocWords {
-            not_converted: "Not transcribed yet.".to_string(),
-            memo: "Memo".to_string(),
-            bookmark: "Bookmark".to_string(),
-            speaker: "Speaker {n}".to_string(),
-        }
+        DocWords::english()
     } else {
         DocWords::korean()
     }

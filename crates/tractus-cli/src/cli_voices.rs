@@ -1,15 +1,14 @@
 //! `tractus voices <list|enroll|forget|match>` CLI 구현 (`src/tractus/commands/voiceprint.py` 1:1 이식).
 
-use crate::ResolvedEnv;
+use crate::{doc_words, emit_json_line, ResolvedEnv};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
-use std::io::{self, Write};
 use std::path::PathBuf;
 use tractus_core::audio::{self, AudioError};
 use tractus_core::models_registry::{capability_locked, ModelWords, Platform};
 use tractus_core::store::{
     apply_speaker_edit, apply_suggestions, edit_transcript, find_meeting_dir, is_memo,
-    is_recorded, note_lock, read_transcript, save_transcript, DocWords, SpeakerEdit, StoreError,
+    is_recorded, note_lock, read_transcript, save_transcript, SpeakerEdit, StoreError,
 };
 use tractus_core::voices::{
     self, forget, forget_from_meetings, load_profiles, model_hint, model_present, needs_reenroll,
@@ -27,27 +26,6 @@ const CONSENT_KO: &str = "목소리는 생체정보(개인정보보호법 제23�
 
 const CONSENT_EN: &str = "Voices are biometric data (sensitive information under Article 23 of Korea’s Personal Information Protection Act). Register only yourself or people who consented to recording and registration.\n\
 If you have consent, run again with --consent. Registered voices are stored only in voices.json on this Mac and can be deleted with `tractus voices forget`.";
-
-fn doc_words(lang_en: bool) -> DocWords {
-    if lang_en {
-        DocWords {
-            not_converted: "Not transcribed yet.".to_string(),
-            memo: "Memo".to_string(),
-            bookmark: "Bookmark".to_string(),
-            speaker: "Speaker {n}".to_string(),
-        }
-    } else {
-        DocWords::korean()
-    }
-}
-
-fn emit_json_line(v: &Value) {
-    if let Ok(line) = serde_json::to_string(v) {
-        let mut out = io::stdout().lock();
-        let _ = writeln!(out, "{line}");
-        let _ = out.flush();
-    }
-}
 
 fn emit_stage(events: bool, stage: &str) {
     if events {

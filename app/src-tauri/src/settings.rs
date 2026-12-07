@@ -2,7 +2,7 @@
 //! 파일을 쓰는 곳은 모두 `patch_settings`를 거친다 (CLAUDE.md 경로 규칙).
 
 use crate::i18n::tv;
-use super::{ask, i18n, llm_key, mcp, models, paths, tray, AppState};
+use super::{i18n, llm_key, mcp, models, paths, tray, AppState};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -313,24 +313,6 @@ impl Settings {
         cmd
     }
 
-    /// 요약·질문처럼 AI 공급자를 부르는 실행만 쓴다 (녹음·변환은 `tractus`). provider: 이번에 고른 서비스 (없으면 기본). 그 서비스의 키를 환경변수로만 넘긴다 (llm_key.rs)
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn tractus_llm<S: AsRef<OsStr>>(&self, args: &[S], provider: Option<&str>) -> Result<Command, String> {
-        let mut cmd = self.tractus_llm_with(args, self.config_dir.as_deref(), provider, |k| std::env::var(k).ok())?;
-        cmd.envs(self.embed_key_env(|k| std::env::var(k).ok())); // 요약 뒤 색인·질문의 검색이 임베딩한다 (옵트인일 때만)
-        Ok(cmd)
-    }
-
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn tractus_llm_with<S: AsRef<OsStr>>(&self, args: &[S], config_dir: Option<&Path>, provider: Option<&str>, env: impl Fn(&str) -> Option<String>) -> Result<Command, String> {
-        let mut cmd = self.tractus(args);
-        let choice = self.llm_choice(provider)?;
-        let key = config_dir.and_then(|d| llm_key::load(d, choice.provider));
-        let set = ask::llm_config(&[&self.tractus_cwd(), &self.home()], &env);
-        cmd.envs(llm_key::env(&choice, key.as_deref(), &env, &set));
-        Ok(cmd)
-    }
-
     /// 이번에 고른 AI 공급자(없으면 기본 공급자)와 그 서비스에 저장한 주소·AI 모델. 모르는 서비스는 오류
     pub(crate) fn llm_choice(&self, provider: Option<&str>) -> Result<llm_key::Choice<'_>, String> {
         let provider = match provider {
@@ -470,6 +452,7 @@ pub fn set_checkup_done(state: State<'_, AppState>, done: bool) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::ask;
     use std::collections::HashMap;
 
     #[test]
@@ -487,8 +470,8 @@ mod tests {
         assert!(env.iter().any(|(k, v)| k == "TRACTUS_REC_BIN" && v.ends_with(if cfg!(windows) { "recorder/win/target/release/tractus-rec.exe" } else { "/recorder/.build/release/tractus-rec" })));
         // typer의 rich 오류 상자 대신 평문 "Error: …" 한 줄 (앱은 stderr 마지막 줄을 보여 준다)
         assert!(env.iter().any(|(k, v)| k == "TYPER_USE_RICH" && v == "0"));
-        // 저장소 .venv 실행 파일이면 저장소 루트에서 실행 (.env.local을 읽도록)
-        assert!(s.tractus_cwd().join("pyproject.toml").exists());
+        // 저장소 빌드 실행 파일이면 저장소 루트에서 실행 (.env.local을 읽도록)
+        assert!(s.tractus_cwd().join("Cargo.toml").exists());
         let partial: Settings = serde_json::from_str(r#"{"home":"/x"}"#).unwrap();
         assert_eq!(partial.home, "/x");
         assert!(partial.rec_bin.is_empty());
@@ -536,7 +519,12 @@ mod tests {
     }
 
     fn llm_env(s: &Settings, cfg: &Path, provider: Option<&str>, shell: impl Fn(&str) -> Option<String>) -> HashMap<String, String> {
-        envs(&s.tractus_llm_with(&["summarize"], Some(cfg), provider, shell).unwrap())
+        let mut cmd = s.tractus(&["summarize"]);
+        let choice = s.llm_choice(provider).unwrap();
+        let key = llm_key::load(cfg, choice.provider);
+        let set = ask::llm_config(&[&s.tractus_cwd(), &s.home()], &shell);
+        cmd.envs(llm_key::env(&choice, key.as_deref(), &shell, &set));
+        envs(&cmd)
     }
 
     fn profiles(items: &[(&str, &str, &str)]) -> BTreeMap<String, llm_key::Profile> {
@@ -606,8 +594,8 @@ mod tests {
         let secrets = |env: &[(String, String)]| env.iter().filter(|(k, v)| k.contains("API_KEY") || v.contains("key-for-")).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let cmd_env = |c: &Command| c.get_envs().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v?.to_str()?.to_string()))).collect::<Vec<_>>();
         assert!(secrets(&base.mcp_spawn().env).is_empty() && secrets(&base.child_env()).is_empty() && secrets(&cmd_env(&base.tractus_embed(&["index"]))).is_empty());
-        // 키가 가는 곳: 색인·변환·가져오기, 요약·질문(색인·검색), 상주 검색 프로세스
-        let keyed = [on.mcp_spawn().env, cmd_env(&on.tractus_embed(&["index"])), cmd_env(&on.tractus_llm(&["ask"], Some("upstage")).unwrap()), on.embed_key_env(|_| None)];
+        // 키가 가는 곳: 색인·변환·가져오기, 상주 검색 프로세스
+        let keyed = [on.mcp_spawn().env, cmd_env(&on.tractus_embed(&["index"])), on.embed_key_env(|_| None)];
         for env in keyed {
             assert_eq!(secrets(&env).iter().filter(|k| *k == "UPSTAGE_API_KEY").count(), 1);
             assert!(env.contains(&("UPSTAGE_API_KEY".into(), "key-for-upstage-0000".into())));
@@ -665,7 +653,7 @@ mod tests {
         let d = Settings { llm_default: "gemini".into(), ..s.clone() };
         assert_eq!(llm_env(&d, &cfg, None, none)["TRACTUS_LLM_PROVIDER"], "gemini");
         assert_eq!(d.registered(), all);
-        assert!(s.llm_choice(Some("../x")).is_err() && s.tractus_llm(&["x"], Some("gemma-local")).is_err());
+        assert!(s.llm_choice(Some("../x")).is_err() && s.llm_choice(Some("gemma-local")).is_err());
         // 기본 공급자가 등록돼 있지 않으면 등록된 첫 서비스
         llm_key::delete(&cfg, "gemini").unwrap();
         assert_eq!((d.default_provider(), d.registered().contains(&"gemini")), ("upstage", false));
