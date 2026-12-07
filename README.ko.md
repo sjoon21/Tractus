@@ -6,9 +6,9 @@
 
 # Tractus
 
-**녹음과 메모를 검색·인용 가능한 기억으로 바꾸는 로컬 우선 순수 Rust AI 노트 앱**
+**녹음과 메모를 검색·인용 가능한 노트로 바꾸는 로컬 AI 노트 앱**
 
-음성 인식, 의미 기반 검색, 노트 저장이 **macOS(Apple Silicon · MLX)**와 **Windows(x64 · ONNX Runtime)** 기기 안에서 순수 Rust로 직접 돕니다. Python 런타임이 없으며 오디오는 기기 밖으로 나가지 않습니다.
+음성 인식, 의미 기반 검색, 노트 저장이 **macOS(Apple Silicon · MLX)**와 **Windows(x64 · ONNX Runtime)** 기기 안에서만으로도 AI 기능을 탑재한 회의록을 녹음 및 작성이 가능합니다.
 
 [![Release][release-shield]][release-url] [![CI][ci-shield]][ci-url] [![License][license-shield]][license-url] [![Platform][platform-shield]][setup-url] [![Local-first][local-shield]][how-url]
 
@@ -26,20 +26,20 @@
 
 ## 왜 Tractus인가요
 
-- 🔒 **무거운 처리는 모두 로컬에서.** 녹음, 텍스트 변환, 스마트 검색(`KURE-v3` MLX/ONNX)이 로컬 기기에서 직접 돕니다. 오디오와 노트 원본을 외부로 보내지 않으며, API 키 없이도 녹음·변환·검색을 쓸 수 있습니다.
-- ⚡ **순수 Rust 코어, Python 런타임 없음.** 저장·색인·LLM 스트리밍·MCP 서버·로컬 ML 추론(`mlx-c` · `ort`)을 모두 Rust 네이티브로 처리합니다. 실행이 빠르고 macOS 설치 파일(DMG)도 약 70MB로 가볍습니다.
-- 🤖 **AI 에이전트를 위한 회의 기억.** 내장 stdio MCP 서버(`tractus mcp`)와 Claude Code 플러그인으로 Claude Code·Codex 같은 에이전트가 로컬 노트를 검색하고 `[주간 개발 회의 00:02:11]`처럼 근거 시각을 달아 답합니다.
-- 🧾 **모든 요약이 원본 오디오로 연결.** 요약 항목, 할 일, 택트(Tact)의 답변마다 근거 위치가 붙습니다. 누르면 해당 구간을 바로 다시 듣습니다.
-- 📁 **직접 소유하는 일반 파일.** 노트는 `~/Tractus/meetings/` 아래 압축 오디오·JSON·Markdown·자막 파일로 남습니다. Word·PDF·ZIP으로 내보내거나 클릭 한 번으로 Obsidian 볼트에 보냅니다.
-- 🎯 **추측이 아닌 실측 기반.** 실제 회의 녹음으로 측정한 결과, `Qwen3-ASR-1.7B`는 한국어 회의에서 Whisper-large-v3-turbo보다 글자 오류가 36% 적었습니다(CER 9.49 vs 14.92). 영어 회의에서도 오류가 더 적었고(AMI WER 9.50 vs 14.28), Apple M3에서 1시간 녹음을 8.2분에 변환했습니다([벤치마크](docs/benchmark.md)).
+- 🔒 **모두 로컬에서 작업 가능.** 녹음, 텍스트 변환, 스마트 검색(`KURE-v3` MLX/ONNX)이 기기에서 직접 돕니다. 오디오와 노트 원본을 외부로 보내지 않으며, API 키 없이도 녹음·변환·검색을 쓸 수 있습니다.
+- ⚡ **순수 Rust 코어.** 저장·색인·LLM 스트리밍·MCP 서버·로컬 ML 추론(`mlx-c` · `ort`)을 모두 Rust 네이티브로 처리합니다. 실행이 빠르고 macOS 설치 파일(DMG)도 약 70MB로 가볍습니다.
+- 🤖 **AI 에이전트를 위한 회의 기억 저장.** 내장 stdio MCP 서버(`tractus mcp`)와 Claude Code 플러그인으로 Claude Code·Codex 같은 에이전트가 로컬 노트를 검색하고 `[주간 개발 회의 00:02:11]`처럼 근거 시각을 달아 답합니다.
+- 🧾 **모든 요약이 원본 오디오로 연결.** 요약 항목, 할 일, 답변마다 근거 위치가 붙습니다. 누르면 해당 구간을 바로 다시 듣습니다.
+- 📁 **쉬운 파일 공유.** 노트는 `~/Tractus/meetings/` 아래 압축 오디오·JSON·Markdown·자막 파일로 남습니다. Word·PDF·ZIP으로 내보내거나 클릭 한 번으로 Obsidian 볼트에 보냅니다.
+- 🎯 **실측 기반.** 실제 회의 녹음으로 측정한 결과, `Qwen3-ASR-1.7B`는 한국어 회의에서 Whisper-large-v3-turbo보다 글자 오류가 36% 적었습니다(CER 9.49 vs 14.92). 영어 회의에서도 오류가 더 적었고(AMI WER 9.50 vs 14.28), Apple M3에서 1시간 녹음을 8.2분에 변환했습니다([벤치마크](docs/benchmark.md)).
 
 ## 주요 기능
 
-- **유연한 녹음** — 대면 회의(마이크)와 화상 통화(마이크 + 시스템 소리) 녹음, 일시정지·재개, 녹음 중 메모·북마크, 트레이 빠른 녹음
+- **녹음 기능** — 대면 회의(마이크)와 화상 통화(마이크 + 시스템 소리) 녹음, 일시정지·재개, 녹음 중 메모·북마크, 트레이 빠른 녹음
 - **온디바이스 텍스트 변환** — macOS MLX(`Qwen3-ASR` · 한국어 특화 모델 · Whisper)와 Windows ONNX Runtime(`Qwen3-ASR 1.7B ONNX INT4`) 지원, 언어 자동 감지, 사전 단어 보정, 오디오·동영상 파일 가져오기
 - **로컬 스마트 검색** — 한국어 음절 bigram 키워드 일치(`SQLite FTS5`)와 벡터 유사도(`sqlite-vec`) 결합 검색(`⌘K` / `Ctrl+K`). macOS·Windows 모두 로컬 `KURE-v3`(1024차원)를 기본으로 쓰며 macOS에서는 경량 `Qwen3-Embedding 0.6B`도 고를 수 있습니다
 - **노트 완성 및 유형별 요약** — 녹음 중 적은 짧은 메모를 뼈대로 대화 세부를 채우고, 회의록·핵심 요약·할 일·강의·인터뷰·아이디어·직접 입력한 지침으로 정리
-- **택트(Tact)** — 단일 노트 또는 전체 노트에 자연어로 질문하고, 근거 대화·메모 줄 링크 제공
+- **AI(LLM)** — 단일 노트 또는 전체 노트에 자연어로 질문하고, 근거 대화·메모 줄 링크 제공
 - **참석자 구분 및 단어 싱크 (macOS)** — 자동 참석자 구분(`Nemotron-3` 최대 8명 + `FluidAudio` 9명 이상), CAM++ 목소리 프로필 제안, 재생 단어 실시간 하이라이트(`Qwen3-ForcedAligner`)
 - **실시간 변환 및 캘린더 연동 (macOS)** — 녹음 중 실시간 텍스트 미리보기, macOS 캘린더 일정 연동, 통화 앱 자동 감지
 - **정리 및 내보내기** — 즐겨찾기·태그·폴더 정리, TXT·Markdown·SRT·VTT·CSV·DOCX·PDF·전체 백업(ZIP) 내보내기, Obsidian 보내기

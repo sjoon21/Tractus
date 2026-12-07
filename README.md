@@ -6,9 +6,9 @@
 
 # Tractus
 
-**A local-first, pure-Rust AI notes app for macOS and Windows that turns recordings and memos into searchable, citable memory — for you and your AI agents.**
+**A local AI notes app that turns recordings and memos into searchable, citable notes.**
 
-Speech recognition, semantic search, and local indexing run natively in pure Rust across **macOS (Apple Silicon · MLX)** and **Windows (x64 · ONNX Runtime)** — with zero bundled Python runtime. Audio never leaves your device, and every note is plain files you own.
+Record and write AI-powered meeting notes right on your device — with on-device speech recognition, semantic search, and local note storage across **macOS (Apple Silicon · MLX)** and **Windows (x64 · ONNX Runtime)**.
 
 [![Release][release-shield]][release-url] [![CI][ci-shield]][ci-url] [![License][license-shield]][license-url] [![Platform][platform-shield]][setup-url] [![Local-first][local-shield]][how-url]
 
@@ -26,20 +26,20 @@ Speech recognition, semantic search, and local indexing run natively in pure Rus
 
 ## Why Tractus
 
-- 🔒 **Everything heavy runs locally.** Audio capture, transcription, and semantic search (`KURE-v3` on MLX / ONNX Runtime) execute on-device without uploading audio or notes. Recording, transcription, and smart search work without any API key.
-- ⚡ **Pure-Rust core, zero Python runtime.** Note storage, hybrid SQLite indexing, LLM HTTP/SSE streaming, the MCP server, and local ML inference (`mlx-c` on macOS, `ort` on Windows) run in-process in Rust — fast startup and a ~70 MB macOS DMG.
-- 🤖 **Meeting memory for AI agents.** An in-process stdio MCP server (`tractus mcp`) and a one-line Claude Code plugin let Claude Code, Codex, and other MCP clients search notes and cite exact lines like `[Weekly dev sync 00:02:11]`.
-- 🧾 **Every claim links back to audio.** Every summary item, action item, and Tact answer carries line/timestamp citations so you can jump straight to that moment in the recording.
-- 📁 **Plain files you own.** Notes live in `~/Tractus/meetings/` as compressed audio, JSON transcripts, Markdown, subtitles, and summaries. Export to Word/PDF/ZIP or send to Obsidian in one click.
-- 🎯 **Benchmarked on real meetings.** Measured on Korean and English meeting recordings: `Qwen3-ASR-1.7B` achieved 36% lower character error rate than Whisper-large-v3-turbo on Korean meetings (CER 9.49 vs 14.92) and lower English WER (AMI 9.50 vs 14.28), processing 1 hour of audio in 8.2 minutes on Apple M3 ([benchmark](docs/benchmark.md)).
+- 🔒 **Everything runs locally.** Audio capture, transcription, and semantic search (`KURE-v3` on MLX / ONNX Runtime) execute on-device without uploading audio or notes. Recording, transcription, and smart search work without any API key.
+- ⚡ **Pure-Rust core.** Note storage, hybrid SQLite indexing, LLM HTTP/SSE streaming, the MCP server, and local ML inference (`mlx-c` on macOS, `ort` on Windows) run in-process in Rust — fast startup and a ~70 MB macOS DMG.
+- 🤖 **Meeting memory storage for AI agents.** An in-process stdio MCP server (`tractus mcp`) and a one-line Claude Code plugin let Claude Code, Codex, and other MCP clients search notes and cite exact lines like `[Weekly dev sync 00:02:11]`.
+- 🧾 **Every summary links back to audio.** Every summary item, action item, and answer carries line/timestamp citations so you can jump straight to that moment in the recording.
+- 📁 **Easy file sharing.** Notes live in `~/Tractus/meetings/` as compressed audio, JSON transcripts, Markdown, subtitles, and summaries. Export to Word/PDF/ZIP or send to Obsidian in one click.
+- 🎯 **Measured on real meetings.** Measured on Korean and English meeting recordings: `Qwen3-ASR-1.7B` achieved 36% lower character error rate than Whisper-large-v3-turbo on Korean meetings (CER 9.49 vs 14.92) and lower English WER (AMI 9.50 vs 14.28), processing 1 hour of audio in 8.2 minutes on Apple M3 ([benchmark](docs/benchmark.md)).
 
 ## Features
 
-- **Record anything** — in-person (microphone) or video calls (microphone + system audio), pause/resume, timestamped memos & bookmarks, tray quick recording
+- **Recording** — in-person (microphone) or video calls (microphone + system audio), pause/resume, timestamped memos & bookmarks, tray quick recording
 - **On-device speech-to-text** — `Qwen3-ASR` (and Whisper on macOS) with automatic language detection (Korean, English, mixed speech, and more), custom vocabulary boosting, plus drag-and-drop audio/video import
 - **Local semantic search** — hybrid keyword (`SQLite FTS5` syllable bigram) + vector similarity (`sqlite-vec`) powered on-device by `KURE-v3` (1024-dim, default on macOS & Windows) or `Qwen3-Embedding 0.6B` (macOS optional), accessed anytime via `⌘K` / `Ctrl+K`
 - **Enhanced notes & summaries** — turn rough memos into full notes grounded in the transcript; generate meeting minutes, briefs, to-dos, lecture notes, interviews, ideas, or custom instructions
-- **Tact** — ask questions across a single note or all notes; every answer links back to supporting transcript or memo lines
+- **AI (LLM)** — ask questions across a single note or all notes; every answer links back to supporting transcript or memo lines
 - **Speakers & word sync (macOS)** — automatic speaker diarization (`Nemotron-3` up to 8 speakers, `FluidAudio` 9+), CAM++ voice profile name suggestions, and word-level playback highlighting (`Qwen3-ForcedAligner`)
 - **Live preview & calendar (macOS)** — real-time transcript preview during recording, macOS Calendar upcoming events, and automatic call-app detection
 - **Organize & export** — favorites, tags, nested folders; TXT, Markdown, SRT, VTT, CSV, DOCX, PDF, full ZIP backup, and Send to Obsidian
