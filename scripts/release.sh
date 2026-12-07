@@ -116,7 +116,7 @@ ok "$TGZ ($(du -h "$TGZ" | awk '{print $1}'))"
 step "3. 서명 (tauri signer)"
 # 개인 키는 파일 경로(-f) 또는 TAURI_SIGNING_PRIVATE_KEY 로만 넘긴다. 비밀번호 없는 키라 -p "" 로 물어보지 않게 한다
 SIGN_KEY=(); [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || SIGN_KEY=(-f "$KEY")
-(cd "$REPO/app" && pnpm --silent tauri signer sign "${SIGN_KEY[@]}" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" --app-version "$VERSION" "$TGZ" >/dev/null)
+(cd "$REPO/app" && pnpm --silent tauri signer sign ${SIGN_KEY[@]+"${SIGN_KEY[@]}"} -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" --app-version "$VERSION" "$TGZ" >/dev/null)
 [ -s "$TGZ.sig" ] || { echo "서명 파일이 만들어지지 않았습니다: $TGZ.sig" >&2; exit 1; }
 ok "$TGZ.sig"
 

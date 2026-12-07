@@ -94,7 +94,7 @@ Python 코어(`src/tractus/`)·`uv`·`pytest`는 `v0.7.0`~`v0.7.1`에서 제거�
   - macOS (`scripts/build_app_bundle.sh`, `scripts/make_dmg.sh`): `Tractus.app/Contents/Resources/runtime/bin/tractus`, `runtime/lib/{libmlxc.dylib,libmlx.dylib,mlx.metallib}`, `bin/tractus-rec`(선택 `tractus-diar`). `install_name_tool`로 `@loader_path` 상대 경로만 남긴다(`otool -L` 외부 Homebrew 경로 금지).
   - Windows (`scripts/build_windows_bundle.sh`): `runtime/tractus.exe`, 고정 버전 `onnxruntime.dll`, `bin/tractus-rec.exe`(`recorder/win/`), LGPL `bin/ffmpeg.exe` + `licenses/ffmpeg/`.
   - 번들 변경 시 저장소 밖 `/tmp` 등에서 `env -i`로 실행 검증하고 CI `.github/workflows/{bundle-smoke,windows-bundle}.yml`을 확인한다.
-- **인앱 업데이트 및 릴리스:** macOS 번들에서만 `Tauri updater`를 켠다(자동 설치 금지, `scripts/release.sh` + `~/.tauri/tractus.key` 서명). 릴리스마다 `docs/releases/v<버전>.md`를 함께 올린다(`tests/test_releases_page.py` 검증).
+- **인앱 업데이트 및 릴리스:** macOS 번들에서만 `Tauri updater`를 켠다(자동 설치 금지, `scripts/release.sh` + `~/.tauri/tractus.key` 서명, 또는 손으로 돌리는 `.github/workflows/release.yml` + Secrets `TAURI_SIGNING_PRIVATE_KEY`). 릴리스마다 `docs/releases/v<버전>.md`를 함께 올린다(`tests/test_releases_page.py` 검증).
 - **Windows 지원 (`docs/windows/README.md`, `recorder/win/`):** `tractus-rec.exe`는 Swift `tractus-rec`과 `docs/desktop.md` §1 계약을 공유한다(`recorder/win/tests/contract.rs`). Windows ONNX는 `vad`, `asr-std`, `KURE-v3` 스마트 검색을 지원하며 macOS 동작에 회귀가 없어야 한다.
 
 ## 자주 쓰는 검증·빌드·CLI 명령
