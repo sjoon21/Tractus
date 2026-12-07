@@ -1,6 +1,6 @@
 [package]
 name = "tractus-app"
-version = "0.7.0"
+version = "0.7.1"
 description = "Tractus desktop app"
 license.workspace = true
 edition.workspace = true
