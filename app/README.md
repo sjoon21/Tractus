@@ -1,25 +1,24 @@
-# Tractus 데스크톱 앱 (B안)
+# Tractus 데스크톱 앱
 
-Tauri 2 + React + TypeScript + Vite로 만든 앱이다. 구성 요소 사이의 계약은 [`docs/desktop.md`](../docs/desktop.md) §3에 있다.
+Tauri 2 + React + TypeScript + 순수 Rust 워크스페이스로 만든 크로스플랫폼(macOS · Windows) 앱이다. 구성 요소 계약은 [`docs/desktop.md`](../docs/desktop.md)에 있다.
 
-- 노트 목록, 전사, 요약, 메모는 Rust가 `$TRACTUS_HOME/meetings/*`에서 직접 읽는다.
-- 검색만 상주하는 `tractus mcp`(stdio JSON-RPC)의 `search_meetings`로 한다.
-- 녹음은 `tractus-rec record`로, 전사·요약·단어 타이밍은 `tractus transcribe|summarize|align --progress-json`으로 한다. 셋 다 하위 프로세스로 띄우고, stdout의 JSON 이벤트를 화면에 그대로 전달한다.
+- 노트 목록·편집·내보내기·모델 관리·LLM 호출·스마트 검색 색인/추론(`tractus-core`·`tractus-index`·`tractus-llm`·`tractus-mlx`)은 `app/src-tauri` 프로세스 안에서 직접 실행한다(Python 런타임 없음).
+- 녹음(`tractus-rec` / `tractus-rec.exe`)과 장시간 변환·정렬·실시간 미리보기(`tractus transcribe|align|live --progress-json`)만 네이티브 바이너리 하위 프로세스로 실행해 stdout JSON Lines 이벤트를 전달한다.
 
 ## 개발 명령
 
 ```bash
 cd app
 pnpm install
-pnpm test                                   # vitest: 시각 → 세그먼트 찾기, 시간 형식, 메모 끼워 넣기, MCP 응답 해석, 속도·무음 건너뛰기·찾아 바꾸기·되돌리기·가져오기·내보내기 이름, 질의 이벤트·인용 파싱·대화 기록 자르기·전송 안내(ask.test.ts), PDF 인쇄 문서(print.test.ts), 단어 찾기·단어 타이밍 검사·단어 클릭 시각(Phase 6.1·6.2), 목소리 제안 표시·기억하기 동의 검사(Phase 7.1), 실시간 자막 상태(`liveReduce`, Phase 7.2), 화자 9명 이상 색 슬롯·속 빈 점 스타일(Phase 7.3), 기능 잠금 판단(`caps.test.ts`)·구성·받기 진행·오류 문장(`models.test.ts`)·시작 점검 행(`checkupRows.test.ts`), 메뉴 막대 상태·같은 값 다시 보내지 않기·동작 라우팅(`tray.test.ts`)
+pnpm test                                   # vitest: 프런트엔드 순수 함수·훅·다국어 검사
 pnpm build                                  # tsc + vite → dist/
-pnpm tauri dev                              # 개발 실행 (Vite 1420 포트)
+pnpm tauri dev                              # 개발 실행 (Vite 1420 포트, 미리보기 /preview.html)
 pnpm tauri build --debug --bundles app      # → src-tauri/target/debug/bundle/macos/Tractus.app
 
 cd src-tauri
-cargo test      # transcript/summary/memos 읽기, media 스킴 Range 응답, MCP 줄 단위 송수신(가짜 서버), 하위 프로세스 이벤트 전달·kill, ask 인수·stdin, chat.json, LLM 설정 읽기, words 너그럽게 읽기, 작업 인수(align 포함), 목소리 제안 너그럽게 읽기, voices 인수(동의 필수)·목록 읽기, live 인수(녹음 폴더만)·정지 명령 후 대기·시간 초과 kill
-cargo test -- --ignored real_live   # 실제 tractus live(.venv + 0.6B·VAD 모델)를 앱 명령 그대로 띄우고 stop → done + 종료 코드 0, 2초 이내
-TRACTUS_TEST_HOME=<합성 홈> cargo test meetings   # 다른 노트 폴더로 읽기 테스트 (기본: ../../tests/fixtures/eval)
+cargo test --locked --workspace             # 순수 Rust 코어·검색·LLM·MLX/ONNX·앱 백엔드 테스트
+cargo clippy --locked --workspace --all-targets -- -D warnings
+TRACTUS_TEST_HOME=<합성 홈> cargo test meetings   # 합성 노트 폴더 읽기 테스트 (기본: ../../tests/fixtures/eval)
 ```
 
 합성 데이터로 띄워 보려면 다음처럼 실행한다. 설정 파일이 아직 없으면 환경변수 값을 기본값으로 쓴다.
@@ -30,22 +29,22 @@ TRACTUS_HOME=/path/to/synthetic-home src-tauri/target/debug/bundle/macos/Tractus
 
 ## 설정
 
-설정은 `~/Library/Application Support/dev.tractus.app/settings.json`에 저장한다. 앱 왼쪽 아래 "설정"에서 바꾼다.
+설정은 macOS `~/Library/Application Support/dev.tractus.app/settings.json`(Windows `%APPDATA%\dev.tractus.app\settings.json`)에 저장한다.
 
 | 항목 | 기본값 | 설명 |
 | --- | --- | --- |
 | `home` | `$TRACTUS_HOME` 또는 `~/Tractus` | `meetings/`, `recordings/`가 들어 있는 폴더 |
-| `models_dir` | `$TRACTUS_MODELS_DIR` 또는 빈 값 | 비우면 tractus 기본값(`$TRACTUS_HOME/models`) |
-| `tractus_bin` | `<저장소>/.venv/bin/tractus` | 절대 경로로 둔다. GUI 앱은 셸 PATH를 물려받지 않는다 |
-| `rec_bin` | `<저장소>/recorder/.build/release/tractus-rec` | 녹음 헬퍼 경로 |
+| `models_dir` | `$TRACTUS_MODELS_DIR` 또는 빈 값 | 비우면 OS별 기본 모델 폴더(macOS `~/Library/Application Support/dev.tractus.app/models`, Windows `%LOCALAPPDATA%\dev.tractus.app\models`) |
+| `tractus_bin` | 자동 탐색 | 번들(`runtime/bin/tractus`·`tractus.exe`) 또는 저장소 빌드(`app/src-tauri/target/release/tractus`) |
+| `rec_bin` | 자동 탐색 | 번들(`bin/tractus-rec*`) 또는 저장소 빌드(`recorder/.build/release/tractus-rec` · `recorder/win/...`) |
 | `fake_recorder` | `false` | 개발용. `record --fake`로 띄워 권한 없이 녹음 흐름을 시험한다 |
-| `rec_mode` | `in_person` | 마지막으로 고른 녹음 방식. 사이드바 녹음 버튼 아래 스위치로 바꾸고, 바꿀 때마다 이 값만 저장한다(다른 값은 설정 화면에서 저장할 때만 파일에 쓴다) |
-| `live_captions` | `false` | 녹음 중 실시간 자막(미리보기, Phase 7.2). 녹음을 시작할 때의 값을 쓴다 |
-| `checkup_done` | `false` | 시작 점검(아래)을 한 번 보여 줬는가. 처음 실행에만 저절로 열리고, 닫으면 `true`로 저장한다 |
-| `tray_enabled` | `true` | 메뉴 막대에 Tractus 아이콘을 둔다(아래). 설정 화면의 스위치는 저장 단추 없이 바로 적용된다 |
-| `keep_in_tray` | `true` | 창을 닫아도 앱을 끝내지 않고 메뉴 막대에 남긴다. `tray_enabled`가 꺼져 있거나 아이콘을 만들지 못했으면 창을 닫을 때 앱이 끝난다 |
+| `rec_mode` | `in_person` | 마지막으로 고른 녹음 방식 (`in_person` \| `video`) |
+| `live_captions` | `false` | 녹음 중 실시간 텍스트 변환(미리보기, macOS) |
+| `checkup_done` | `false` | 시작 점검을 한 번 보여 주었는가 |
+| `tray_enabled` | `true` | 메뉴 막대/트레이 아이콘 표시 |
+| `keep_in_tray` | `true` | 창을 닫아도 트레이에 남기기 |
 
-AI 공급자 설정은 `settings.json`에 두고(`llm_default` = 기본 공급자, `llm_profiles` = 공급자마다 `{base_url, model}`(비어 있으면 공급자 기본값), `embedding_provider` = 스마트 검색 방식 `local`|`upstage`. 예전 `llm_provider`·`llm_base_url`·`llm_model`은 읽을 때 옮긴다), API 키는 공급자마다 같은 폴더의 파일(권한 0600)에 저장한다: Upstage는 `llm_key`, 나머지는 `llm_key.openai`·`llm_key.claude`·`llm_key.gemini`·`llm_key.custom`. 설정 › `AI 요약·질문`에서 고르고 등록·삭제·`연결 테스트`하며, 요약·AI 질문은 등록된 공급자 중에서 그때그때 고르고(요약 탭·질문 입력창의 `AI 공급자` 칸), 이번에 고른 공급자의 키만 요약·AI 질문·연결 테스트 프로세스에 그 공급자의 환경변수로 넘긴다. 스마트 검색을 Upstage로 고른 옵트인일 때만 Upstage 키 하나를 검색·색인 프로세스(상주 검색 포함)에도 넘긴다(docs/desktop.md §2.14).
+AI 공급자 설정은 `settings.json`에 둔다(`llm_default`, `llm_profiles`, `embedding_model` = `"kure"` | `"qwen"`). API 키는 공급자별 파일(`llm_key`, `llm_key.{openai,claude,gemini,custom}`, POSIX `0600`)에만 저장한다. Upstage 원격 임베딩(`embedding_provider: "upstage"`)은 `PR #163`에서 제거해 스마트 검색은 100% 로컬(`KURE-v3` 기본, macOS는 `Qwen3-Embedding 0.6B` 선택 가능)로만 동작한다. LLM API 키는 요약·택트·연결 테스트·모델 목록 호출에만 주입하며 검색·색인·MCP·녹음에는 넘기지 않는다(docs/desktop.md §2.14).
 
 9명 이상 화자 분리 헬퍼 `tractus-diar`(Phase 7.3)는 앱 설정이 없다. 앱은 `--diarizer`를 넘기지 않아 코어 기본값 auto가 쓰이고, 코어가 `$TRACTUS_DIAR_BIN` 또는 `<저장소>/recorder/diar/.build/release/tractus-diar`에서 헬퍼를 찾는다. 헬퍼나 모델이 없으면 8명까지로 전사하고 `diarizer_cap` 경고(빌드·받기 명령 포함)를 알림으로 보여 준다. 화자 색은 잉크 8개이고, 9–16번째 화자는 같은 잉크에 속 빈 점·빗금 막대로 구분한다.
 
@@ -68,7 +67,7 @@ AI 공급자 설정은 `settings.json`에 두고(`llm_default` = 기본 공급�
 | 시작 점검 | 처음 실행 때 한 번 저절로 열리고 설정·첫 화면에서 다시 연다. 시스템·도구·모델·권한 안내·AI 키 행과 고치는 길 | `tractus doctor --json` + 앱이 쓰는 실행 파일 경로 확인 |
 | 기능 잠금 | `useCapabilities()`의 `can(id)`가 `{ok}` 또는 `{ok: false, reason, fix}`를 준다. `GatedButton`(`aria-disabled` + 이유 팝오버)·`GateHint`(이유 한 줄)가 그린다. 점검을 못 읽으면 막지 않는다 | `doctor`의 `capabilities[].ready·missing` |
 
-- 새 기능이 모델을 쓰면 코어 `models_registry.py`에 선언하고 이 앱에서 `caps.ts`의 `decide`에 이유 문장을 더한 뒤 `GatedButton`·`GateHint`로 막는다(CLAUDE.md).
+- 새 기능이 모델을 쓰면 코어 `crates/tractus-core/src/models_registry.rs`에 선언하고 앱에서 `caps.ts`의 `decide`에 이유 문장을 더한 뒤 `GatedButton`·`GateHint`로 막는다(CLAUDE.md).
 - 개발 중에 Tauri 없이 화면을 보려면 `window.__TAURI_INTERNALS__.invoke`를 가짜로 채운 임시 HTML을 Vite로 띄워 Chrome 헤드리스로 찍는다(커밋하지 않는다). 받기는 가짜 `job` 이벤트를 `listen` 콜백에 흘려 확인한다.
 - Rust 테스트: `cargo test models`(인수 검증·느슨한 읽기·받기 한 번에 하나·SIGTERM 멈추기·실제 코어 출력 모양). 실제 코어를 띄우는 것은 `cargo test -- --ignored real_core`(임시 폴더만 쓴다), 작은 VAD(1.3 MB) 하나를 실제로 받는 것은 `cargo test -- --ignored real_core_download`(네트워크).
 
@@ -151,14 +150,13 @@ AI 공급자 설정은 `settings.json`에 두고(`llm_default` = 기본 공급�
 
 하위 프로세스에는 다음 환경변수를 명시적으로 넘긴다.
 
-- `TRACTUS_HOME`, `TRACTUS_MODELS_DIR`
-- `PATH`: ffmpeg를 찾도록 `/opt/homebrew/bin`을 포함한다.
-- `PYTHONUNBUFFERED=1`: 진행 이벤트가 버퍼에 묶이지 않게 한다.
+- `TRACTUS_HOME`, `TRACTUS_MODELS_DIR`, `TRACTUS_EMBED`
+- `PATH`: macOS에서 ffmpeg를 찾도록 `/opt/homebrew/bin`을 포함한다(Windows 설치본은 동봉 `bin\ffmpeg.exe` 우선).
 - [ ] **노트 삭제:** 노트를 열고 머리의 '삭제'를 누른다. 대화상자 제목이 `‘{제목}’ 노트를 삭제할까요?`이고, 처음 초점이 '취소'에 있어야 한다. Tab이 대화상자 안에서만 돈다. Esc로 닫으면 아무것도 지워지지 않는다. '휴지통으로 이동'을 누르면 노트 화면이 닫히고, 사이드바 목록·`노트 N개`가 줄고, `‘{제목}’ 노트를 휴지통으로 옮겼습니다` 알림이 뜬다. Finder 휴지통에 `<날짜>_<제목>_<ID>` 폴더가 있어야 한다. ⌘K 검색과 ⌘J 질문에 그 노트가 나오지 않아야 한다(색인은 다음 검색 때 정리돼도 결과에는 안 나온다). 휴지통에서 그 폴더를 `meetings/`에 다시 넣으면 노트가 목록에 돌아와야 한다. 목소리 프로필(설정)과 자주 쓰는 단어는 그대로여야 한다.
 - [ ] **삭제 거절:** '단어 싱크 맞추기'나 '요약 만들기'를 돌리는 동안 '삭제'가 비활성이어야 한다. 노트의 'AI 질문' 탭에서 답이 흘러나오는 동안 '삭제' → '휴지통으로 이동'을 누르면 `이 노트를 처리하는 중이라 지금은 삭제할 수 없습니다` 알림(자세히 없음)이 뜨고 노트가 그대로여야 한다. 노트 폴더를 Finder에서 먼저 옮긴 뒤 삭제하면 `노트를 찾을 수 없습니다`가 보여야 한다.
 - [ ] **녹음 삭제:** 앱을 녹음 중 ⌘Q로 끊어 '변환 대기 중인 녹음'을 만든다. 줄에 마우스를 올리면 '삭제'가 보이고, 누르면 `변환 대기 중인 녹음을 삭제할까요?` 대화상자가 뜬다. 이동하면 줄이 사라지고 휴지통에 `recordings/<ULID>` 폴더가 있어야 한다. 변환 중에는 '삭제'가 비활성이다.
 
-`tractus_bin`이 `<저장소>/.venv/bin/` 아래에 있으면 저장소 루트에서 실행한다. CLI가 현재 폴더의 `.env.local`(API 키)을 읽기 때문이다.
+`tractus_bin`이 저장소 빌드(`app/src-tauri/target/release/tractus`) 아래에 있으면 저장소 루트에서 실행한다. 개발용 `.env.local`(API 키)을 읽기 위함이다.
 
 ## 구조
 
@@ -263,6 +261,6 @@ AI 공급자 설정은 `settings.json`에 두고(`llm_default` = 기본 공급�
 - [ ] **AI 키 (설정):** 설정 › `AI 요약·질문`에서 공급자를 `Upstage`로 두고 가짜 키 `test-key-123`을 저장한다. 입력창이 비워지고 상태가 `키가 등록되어 있습니다`로 바뀌며 키가 어디에도 다시 보이지 않아야 한다. 터미널에서 `ls -l ~/Library/Application\ Support/dev.tractus.app/llm_key`가 `-rw-------`이고, `grep -c test-key ~/Library/Application\ Support/dev.tractus.app/settings.json`이 0이어야 한다. 한글 입력 상태에서도 Enter로 저장된다(조합 중 Enter는 무시). `삭제`는 앱 안 확인 대화상자가 뜨고 취소가 초점이며, 삭제하면 상태가 `등록된 키가 없습니다`가 되고 파일이 없어진다.
 - [ ] **공급자 고르기 (설정):** 공급자 목록은 Upstage·OpenAI·Claude·Gemini·직접 입력(OpenAI 호환) 다섯이다. 공급자를 바꾸면 주소 칸에 그 공급자의 기본 주소(직접 입력은 비어 있고 placeholder만)가 채워지고 AI 모델 칸은 비며 placeholder가 기본값을 보인다. OpenAI·직접 입력은 AI 모델 이름 없이 `저장`·`연결 테스트`가 `AI 모델 이름을 입력하세요.`로 막히고(`AI 모델 목록 불러오기`는 이름 없이도 된다), Gemini는 비워 두면 `gemini-flash-latest`를 쓴다. 공급자마다 키를 따로 저장해(`llm_key.claude` 등 0600) 공급자를 바꿔도 각자의 키가 남고 공급자 목록의 배지가 `등록됨`/`미등록`으로 보인다. 공급자마다 주소·AI 모델도 따로 저장된다(settings.json의 `llm_profiles`). 기본값과 같은 주소·AI 모델을 저장하면 그 공급자의 `base_url`·`model`이 `""`이다. 예전 형식(`llm_provider` 등)의 settings.json을 두고 앱을 띄우면 그 공급자의 프로필과 기본 공급자로 옮겨져 있어야 한다. 키는 5자부터 저장된다. 설정의 다른 항목을 저장해도 선택한 공급자가 되돌아가지 않는다. 가짜 키만 쓴다.
 - [ ] **요약·질문마다 공급자 고르기:** 가짜 키로 공급자 두 개 이상을 등록한다. 요약 탭의 `요약 유형` 옆과 AI 질문 입력창 아래(노트 안·⌘J 서랍)에 `AI 공급자` 칸이 보이고 등록된 공급자만 나와야 한다(하나뿐이면 칸이 없다). 고르면 보내기 전 안내의 공급자·호스트가 그 공급자로 바뀌고, 앱을 다시 켜도 기능마다 고른 값이 남는다. 설정에서 그 공급자의 키를 지우면 기본 공급자로 돌아간다. 요약 아래의 `요약: …` 줄과 답변 아래의 공급자 이름은 없어야 한다. `기본으로 사용`은 등록된 공급자만 되고 `기본` 배지가 옮겨 간다.
-- [ ] **AI 모델 목록·스마트 검색 방식:** 흉내 서버(`Fake`)의 `/models`가 없으면 `AI 모델 목록 불러오기`가 문장 + `자세히`로 실패해야 한다. 진짜 공급자(예: Gemini)에서는 이름 목록이 AI 모델 칸의 제안으로 나온다. `스마트 검색 방식`의 `Upstage solar-embedding-2`는 Upstage 키가 없으면 고를 수 없다. 키가 있으면 고를 때 전송 확인 창이 뜨고(취소가 초점), 바꾼 뒤 모델 화면의 이 Mac 검색 모델 줄이 `사용하지 않음`이어야 한다. 이 Mac으로 되돌릴 때는 묻지 않는다. 가상 노트만 쓴다.
-- [ ] **연결 테스트:** OpenAI 호환 흉내 서버(`tests/test_llm_providers.py`의 `Fake` 클래스를 `uv run python`에서 띄운 것, 주소는 `Fake().url`)를 `직접 입력`의 `http://127.0.0.1:<포트>/v1` + AI 모델 이름으로 입력하고 키는 비운다(이 Mac 주소라 허용). `연결 테스트`를 누르면 `연결되었습니다 (127.0.0.1:<포트>, NNms)`가 보여야 한다. 키가 필요한 공급자(예: Claude)에 가짜 키를 넣으면 `API 키가 맞지 않거나 사용 권한이 없습니다…`와 `자세히`가 보이고 키가 어디에도 보이면 안 된다. 직접 입력의 `https://` 주소에 키 없이 저장하면 `API 키를 입력하세요.`로 막히고, `http://gw.example.com/v1`처럼 이 Mac이 아닌 http 주소는 `https가 아닌 주소입니다…` 경고가 보인다. `https://user:pw@x.com`은 막힌다. 진짜 키(Claude 등)는 직접 입력해 확인한다.
+- [ ] **AI 모델 목록·스마트 검색 엔진:** 흉내 서버(`Fake`)의 `/models`가 없으면 `AI 모델 목록 불러오기`가 문장 + `자세히`로 실패해야 한다. 진짜 공급자(예: Gemini)에서는 이름 목록이 AI 모델 칸의 제안으로 나온다. 설정 › `스마트 검색 엔진`에서 macOS는 `KURE-v3 (한국어 특화 · 추천)`(기본)와 `Qwen3-Embedding 0.6B (경량 · 다국어)`를 전환할 때 확인 창(`엔진 바꾸기`)이 뜨고, 바꾼 뒤 기존 노트를 새 모델로 자동 재색인하는지 본다. 가상 노트만 쓴다.
+- [ ] **연결 테스트:** OpenAI 호환 흉내 서버를 `직접 입력`의 `http://127.0.0.1:<포트>/v1` + AI 모델 이름으로 입력하고 키는 비운다(로컬 주소라 허용). `연결 테스트`를 누르면 `연결되었습니다 (127.0.0.1:<포트>, NNms)`가 보여야 한다. 키가 필요한 공급자(예: Claude)에 가짜 키를 넣으면 `API 키가 맞지 않거나 사용 권한이 없습니다…`와 `자세히`가 보이고 키가 어디에도 보이면 안 된다. 직접 입력의 `https://` 주소에 키 없이 저장하면 `API 키를 입력하세요.`로 막히고, `http://gw.example.com/v1`처럼 로컬이 아닌 http 주소는 `https가 아닌 주소입니다…` 경고가 보인다. `https://user:pw@x.com`은 막힌다. 진짜 키(Claude 등)는 직접 입력해 확인한다.
 - [ ] **AI 키로 요약·질문 (`.env.local` 없이):** 저장소의 `.env`·`.env.local`을 쓰지 않도록 앱을 `tractus_bin`이 저장소 밖(예: 임시 폴더의 `tractus` 심볼릭 링크)인 설정으로 띄우고, 임시 `TRACTUS_HOME`(가상 노트 하나)과 `UPSTAGE_API_KEY`·`TRACTUS_LLM_PROVIDER`가 없는 환경에서 `open`으로 실행한다. 진짜 Upstage 키를 등록하면 요약(모든 유형·직접 프롬프트)과 AI 질문이 돌아야 하고, 질문 전송 안내가 `Upstage(solar-pro4)로 전송됩니다. 보내는 곳: api.upstage.ai`로 보여야 한다. 공급자를 Claude로 바꾸고 키를 저장하면 안내가 `Claude(claude-sonnet-5-5)로 전송됩니다. 보내는 곳: api.anthropic.com`으로 바뀌어야 한다. 키를 삭제한 뒤 요약하면 `AI 키가 없어 요약할 수 없습니다. 설정에서 API 키를 등록하세요.`와 `설정 열기`가 보이고, 누르면 설정이 열려야 한다(질문은 `…답변할 수 없습니다…`). 가상 노트만 쓴다: 실제 `~/Tractus` 노트를 보내지 않는다.

@@ -1,5 +1,7 @@
 # 설계: Obsidian으로 보내기
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 구현은 `crates/tractus-core/src/obsidian.rs`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 > 상태: 구현됨 (2026-10-16, v3.37, 브랜치 `feat/obsidian-export`). 계약은 docs/desktop.md §2.18, 문구는 WORDS.md §4.23.
 
 ## 한 줄 요약

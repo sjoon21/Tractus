@@ -1,5 +1,7 @@
 # 설계: 노트 완성 (내 메모 + 대화 내용 → 완성된 노트)
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 구현은 `crates/`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 > 상태: 구현됨 (2026-10-16, v3.36). 계약은 docs/desktop.md §2.17, 문구는 WORDS.md §4.22, 결정은 ARCHITECTURE.md 변경 이력 v3.36.
 
 ## 한 줄 요약

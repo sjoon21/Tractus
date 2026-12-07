@@ -2,31 +2,46 @@
 
 [한국어](../ai-services.md) · **English**
 
-Summaries and Tact need an LLM API. Without a key you can still record, transcribe, search and export.
+Summaries, Enhance, and Tact require an OpenAI-compatible LLM API. Recording, transcription, semantic smart search, and export work completely locally without any API key.
 
-- **App:** In Settings › `AI summaries and questions`, choose an AI provider (Upstage, OpenAI, Claude, Gemini or `Custom`), enter the provider URL, API key and AI model, then click `Test connection` (it saves what you entered first). Each provider's key is stored separately, only in the app's settings folder (`~/Library/Application Support/dev.tractus.app/`), never in your notes folder. The provider URL is filled in with a default. For OpenAI and `Custom` you need to type the AI model name yourself; for Gemini, leaving it empty always uses the latest Flash (`gemini-flash-latest`). `Custom` is for the URL and key of any OpenAI-compatible provider (OpenRouter, a company gateway, Ollama and so on); an address on this Mac (`localhost`) works without a key. The URL, AI model and key are saved per provider (`Added` / `Not added`). If you add more than one, pick a provider each time with the provider button (logo and name) in the Summary tab or the Tact input (the initial choice is the one set with `Use as default`). `Load AI models` lists the model names the provider knows as suggestions in the AI model field. API keys must be at least 5 characters. Under `Smart search method` you can switch smart search to Upstage (requires an Upstage key; note content and search queries are sent to Upstage) or back to `This Mac (default)`.
-- **Terminal:** Put keys in `.env.local` at the repository root (ignored by git). Precedence is shell environment variables > `.env.local` > `.env`. Test the connection with `uv run tractus llm test --provider claude`.
+- **App Settings:** Under Settings › `AI summaries and questions`, pick an AI provider (Upstage, OpenAI, Claude, Gemini, or `Custom`), enter its URL, API key, and AI model, and click `Test connection` (Settings saves your input first). Each provider's key is stored per-provider only in the app settings directory (macOS `~/Library/Application Support/dev.tractus.app/` `0600`, Windows `%APPDATA%\dev.tractus.app\`) and never in your notes folder.
+  - Default provider URLs are pre-filled. OpenAI and `Custom` require an AI model name; Gemini defaults to `gemini-flash-latest` when left empty.
+  - `Custom` accepts any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio, OpenRouter, or a company gateway); loopback addresses (`localhost`, `127.0.0.1`, `::1`) require no API key.
+  - When multiple providers are registered, you can switch providers per request from the Summary tab or Tact input (`Use as default` sets the initial choice). `Load AI models` populates suggestions from the provider's `/models` endpoint. API keys must be at least 5 characters.
+- **Terminal (CLI):** Put keys in `.env.local` at the repository root (gitignored). Precedence is shell environment > `.env.local` > `.env`. Verify connectivity with:
 
 ```bash
 # .env.local
 UPSTAGE_API_KEY=up_...
 ```
 
+```bash
+tractus llm test --provider claude
+```
+
 ### Summaries, decisions and to-dos
 
-Only OpenAI-compatible APIs with API keys are supported. Choose a provider with `TRACTUS_LLM_PROVIDER` or `--provider`, change the provider URL with `TRACTUS_LLM_BASE_URL` and the AI model with `TRACTUS_LLM_MODEL`. To set them per provider, use `UPSTAGE_`, `OPENAI_`, `ANTHROPIC_` or `GEMINI_` followed by `BASE_URL` or `MODEL` (see `.env.example`). Precedence is arguments > global values (only when `TRACTUS_LLM_PROVIDER` is that provider or empty) > per-provider values > defaults. To see the AI model IDs a provider offers, run `uv run tractus llm models --provider gemini`.
+Only OpenAI-compatible HTTP APIs with API keys are supported. Select a provider via `TRACTUS_LLM_PROVIDER` or `--provider`, override URL with `TRACTUS_LLM_BASE_URL`, and override model with `TRACTUS_LLM_MODEL`. Per-provider variables use `UPSTAGE_`, `OPENAI_`, `ANTHROPIC_`, or `GEMINI_` followed by `BASE_URL` or `MODEL` (see `.env.example`). Precedence is CLI flags > global `TRACTUS_LLM_*` (when provider matches or is unset) > per-provider variables > defaults. Query available models via `tractus llm models --provider gemini`.
 
-| Provider | Key | Default model | Status |
+| Provider | Key | Default model | Notes |
 | --- | --- | --- | --- |
-| `upstage` | `UPSTAGE_API_KEY` | `solar-pro4` | Verified |
-| `openai` | `OPENAI_API_KEY` | None (`--model` required) | Awaiting a key. Temperature isn't sent (gpt-5 and o-series reject it) |
-| `claude` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | Awaiting a key. Connects through the compatibility layer; temperature isn't sent |
-| `gemini` | `GEMINI_API_KEY` | `gemini-flash-latest` (an alias; `gemini-2.5-flash` returns 404 for new users) | Summaries verified. URL `https://generativelanguage.googleapis.com/v1beta/openai` |
-| `custom` | `TRACTUS_LLM_API_KEY` (not needed for a `localhost` URL) | None (`TRACTUS_LLM_BASE_URL` and `--model` required) | Any OpenAI-compatible provider |
-| `gemma-local` | None (`localhost:11434`) | `gemma4:31b` | Requires a local server |
+| `upstage` | `UPSTAGE_API_KEY` | `solar-pro4` | Verified for summaries & Tact |
+| `openai` | `OPENAI_API_KEY` | None (`--model` required) | Temperature omitted (`gpt-5` and o-series reject non-default temperature) |
+| `claude` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | Uses Anthropic OpenAI-compatibility endpoint; temperature omitted |
+| `gemini` | `GEMINI_API_KEY` | `gemini-flash-latest` (alias avoids `gemini-2.5-flash` 404s) | URL `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `custom` | `TRACTUS_LLM_API_KEY` (optional for `localhost`) | None (`TRACTUS_LLM_BASE_URL` and `--model` required) | Any OpenAI-compatible server |
+| `gemma-local` | None (`localhost:11434`) | `gemma4:31b` | Requires local server (e.g. Ollama) |
 
-In the app you can add keys per provider for Upstage, OpenAI, Claude, Gemini and `Custom` (`custom`). Only Upstage summaries, Gemini summaries, the connection test and the AI model list have been checked against real servers; OpenAI and Claude have only been tested against a fake server without a key. With `TRACTUS_LOCAL_ONLY=1`, any provider whose URL host isn't this Mac (`localhost`, `127.0.0.1`, `::1`) is blocked. Subscription CLIs (`claude -p`, `codex exec`, `agy`) aren't used as providers because of their terms of service ([ARCHITECTURE.md](../../ARCHITECTURE.md) §0, Korean).
+With `TRACTUS_LOCAL_ONLY=1`, any provider URL whose parsed host is not `localhost`, `127.0.0.1`, or `::1` is blocked. Subscription CLIs (`claude -p`, `codex exec`, `agy`) are excluded due to provider terms ([ARCHITECTURE.md](../../ARCHITECTURE.md) §0, Korean).
 
-### Search embeddings (optional)
+### Smart search embeddings (100% local)
 
-The default is Qwen3-Embedding on this Mac. Setting `TRACTUS_EMBED=upstage` (in the app, a setting) switches to Upstage `solar-embedding-2`. **Sentences from your notes (when indexing) and your search queries (when searching) are sent to Upstage.** The key is `UPSTAGE_API_KEY` (URL: `UPSTAGE_BASE_URL`), and switching rebuilds the vectors. If there's no key or a call fails, search falls back to word match. Search quality hasn't been measured with `bench/search_eval.py` yet.
+Smart search executes strictly on-device with no remote embedding API calls (the earlier Upstage `solar-embedding-2` remote search option was removed in `PR #163`). Semantic search works offline with zero API keys.
+
+| Model (`TRACTUS_EMBED`) | Default & platform | Dimensions | Highlights |
+| --- | --- | --- | --- |
+| **KURE-v3** (`kure`) | **Default on macOS (MLX 8-bit) & Windows (ONNX INT8)** | Matryoshka 1024-dim | Korean-first and bilingual meeting retrieval |
+| **Qwen3-Embedding 0.6B** (`qwen`) | Optional on macOS (MLX 8-bit) | 1024-dim | Smaller footprint (~650 MB) and broad multilingual coverage |
+
+- **Switching models:** Choose between `KURE-v3 (Recommended)` and `Qwen3-Embedding 0.6B (Lightweight / Multilingual)` (macOS) in Settings › `Smart search engine`, or pass `TRACTUS_EMBED=kure|qwen` on the CLI. When the active embedding model changes, `tractus-index` automatically clears stale vectors and re-embeds notes on-device.
+- If no embedding model is downloaded yet, search still works using Korean syllable-bigram keyword matching (`SQLite FTS5`); run `tractus index` after downloading a model to backfill missing vectors.

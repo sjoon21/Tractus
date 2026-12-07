@@ -1,5 +1,9 @@
 # 사용자 LLM 연결 — 도입 결정 메모 (2026-10-14)
 
+> **아카이브 참고 (2026-12 현행 기준):** 이 문서는 2026-10-14 Python 코어 시점에 OpenAI 호환 LLM 연동 방식을 정할 때 작성한 결정 메모입니다.
+> - **v0.7.0~v0.7.1:** Python `openai` SDK 대신 순수 Rust `crates/tractus-llm`(`reqwest` + `rustls`)가 HTTP/SSE 클라이언트를 담당합니다.
+> - **PR #163:** 아래 v3.33 메모에 있던 Upstage 원격 검색 임베딩(`solar-embedding-2`, `TRACTUS_EMBED=upstage`)은 제거했고, 스마트 검색은 100% 로컬(`KURE-v3` / `Qwen3-Embedding`)로만 동작합니다.
+>
 > **v3.33 (2026-10-15):** 서비스별 주소·AI 모델 변수(`<서비스>_BASE_URL`·`_MODEL`), Gemini 기본 AI 모델 `gemini-flash-latest`, 오류 코드 `llm_busy`, `tractus llm models`, 선택 검색 임베딩(Upstage solar-embedding-2, `TRACTUS_EMBED=upstage`)을 더했다(ARCHITECTURE.md v3.33).
 >
 > **구현 상태 (2026-10-15, v3.32):** §5의 1·2·4번(표 확장·온도 정책·자체 예외·오류 코드·호스트 기반 로컬 판정·`tractus llm test`)과 앱의 서비스 선택·서비스별 키·연결 테스트를 구현했다(docs/desktop.md §2.14). 이 메모의 키체인(`keyring`) 저장은 하지 않았다: 키는 앱 설정 폴더의 0600 파일이다. `tractus llm providers --json`(표를 코어가 내보내기)은 만들지 않았고 앱의 표(`ask.ts` `PROVIDERS`)는 코어 표와 따로 적는다. 리뷰 반영: OpenAI도 온도를 보내지 않는다(gpt-5·o 계열이 거절), 3xx는 따라가지 않는다, 연결 테스트는 총 30초 제한이다, 앱이 서비스를 정하면 기본 주소도 싣는다(노트 폴더 `.env` 주소로 키가 가지 않게). 6번 질문은 이렇게 정했다: 원격 http는 막지 않고 경고만 한다.

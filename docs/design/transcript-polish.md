@@ -1,5 +1,7 @@
 # 설계: 스마트 교정 (대화 내용 교정 제안, 코드 이름 polish)
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 구현은 `crates/tractus-core/src/polish.rs`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 > 상태: 0.4.3 출시(v1, ARCHITECTURE v3.65). v2 개발 중(2026-10-23, 브랜치 `feat/polish-v2`, ARCHITECTURE v3.68, 아래 "v2"). 코어 `src/tractus/polish.py`·`tractus polish`, 앱 `PolishControls.tsx`·`polish.ts`, 측정 `bench/polish_eval.py`.
 
 ## 한 줄 요약

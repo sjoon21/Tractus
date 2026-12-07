@@ -1,21 +1,22 @@
 # Windows 지원 — 진행 현황과 인수인계
 
-Mac에서 할 수 있는 준비(Stage 0)는 끝났고, 남은 일은 Windows 기기에서 한다. 이 문서는 Windows 기기에서 저장소를 받은 사람이 **여기만 보고 이어서 작업할 수 있게** 쓴다. 근거와 조사 기록은 [plan.md](plan.md)에 있다.
+> **현행 상태 (v0.7.0~v0.7.1 + PR #163, 2026-12):** Python 코어·런타임 번들(`python-build-standalone` · `windows-core.yml`)을 제거하고 **순수 Rust 코어(`runtime/tractus.exe` + `onnxruntime.dll`)**로 전환했습니다. 또한 `PR #163`에서 **`KURE-v3` ONNX INT8(`voyagar/KURE-v3-onnx-int8`)** 로컬 임베딩을 추가해 **Windows에서도 로컬 스마트 검색이 동작합니다.** 아래 §2 이하는 초기 Stage 0~0.6.0 구축 기록을 함께 보존합니다.
 
-- **소유자 결정 (2026-11-13):** Windows는 조금씩 시작한다. Mac에서 할 수 있는 데까지만 Mac에서 하고, 나머지는 소유자가 Windows 기기에서 진행한다.
-- **참고:** 경쟁 앱 Yogurt(FrigadeHQ/yogurt, MIT, Windows x64를 이미 배포)의 코드. 옮긴 코드는 파일 머리 주석과 [NOTICE](../../NOTICE) 12번에 출처를 남긴다.
-- **변하지 않는 규칙:** ASR·화자 분리·검색의 런타임과 모델은 `bench/` 측정 없이 바꾸지 않는다(CLAUDE.md). macOS 동작은 Windows 작업 때문에 바뀌면 안 된다.
+Mac에서 할 수 있는 준비(Stage 0)를 마쳤고, 실기기 장기 검증과 Stage 2(화자 분리·단어 싱크 등) 확장을 이어갑니다. 근거와 초기 조사 기록은 [plan.md](plan.md)에 있습니다.
+
+- **원칙:** 경쟁 앱 Yogurt(MIT) 참고 코드는 파일 머리 주석과 [NOTICE](../../NOTICE) 12번에 출처를 남긴다. macOS 동작은 Windows 작업 때문에 바뀌지 않는다.
 
 ## 1. 한눈에 보기
 
-| 구성 요소 | Mac에서 끝낸 것 (Stage 0) | Windows 기기에서 할 일 | 상태 |
+| 구성 요소 | 완료한 것 | 남은 일 | 상태 |
 | --- | --- | --- | --- |
-| 녹음 프로그램 | `recorder/win/` Rust `tractus-rec.exe`. Swift판과 같은 계약, `--fake` 계약 시험, Windows 대상 컴파일 검사, CI 빌드·시험 (#110) | 실제 마이크·시스템 소리 녹음 확인 (W1) | 코드 있음, 실기기 미확인 |
-| 코어 (Python) | 플랫폼 갈래 모듈로 `fcntl`·`fchmod`·`os.kill`·`sysconf` 정리, CI `windows-core.yml` (#109). W2: Windows CI 0 실패 (2.2) | 실제 기기에서 `uv run pytest`·`tractus doctor` 확인 (W2 남은 항목) | CI 통과, 실기기 미확인 |
-| 앱 (Tauri, Rust) | `cfg` 갈래로 경로·하위 프로세스·클립보드·권한·언어 감지 정리, CI `windows-app.yml` (#111) | `pnpm tauri dev`로 창 띄우기, 녹음 연결 (W3) | 진행 중 |
-| 텍스트 변환 (ASR) | Mac CPU에서 ONNX 판 측정. 1.7B int8 판(`voyagar/Qwen3-ASR-1.7B-onnx-int8`)이 품질 기준 통과 (설계 8.6절). 등록 목록 Windows 갈래·onnxruntime win32 의존성(v3.151)과 앱 쪽 반영(v3.153)을 0.6.0 2차 묶음에 합침(main에는 측정 관문 결정 뒤) | int8 판의 속도·메모리를 Windows CPU에서 재기 (W4) | Windows 측정 남음 |
-| VAD·화자 분리·단어 정렬·검색 임베딩·목소리·실시간 자막 | VAD는 Silero ONNX로 등록(필수). 나머지는 등록 목록에 없어 코어가 `platform`으로 잠근다: 변환은 그 단계를 건너뛰고 경고 하나, `align`·`voices`·`live`는 종료 코드 2 (v3.151) | Stage 2에서 하나씩 (W6) | 코어 잠금·앱 화면 이유 (2.7) |
-| 설치·업데이트 | `scripts/build_windows_bundle.sh`(NSIS currentUser, python-build-standalone + wheel + `tractus-rec.exe` + 직접 빌드한 LGPL `ffmpeg.exe`)와 CI 설치 스모크 `windows-bundle.yml` (2.9) | 실기기 설치·SmartScreen·Smart App Control 확인, 자동 업데이트는 다음 판 (W5) | CI 설치 스모크, 실기기 미확인 |
+| 녹음 프로그램 | `recorder/win/` Rust `tractus-rec.exe` (WASAPI 마이크 + loopback + 통신 장치 믹싱). 계약 시험·CI 통과 | 실제 장치별 장기 녹음 확인 (블루투스·핸즈프리) | 코드·CI 완료, 실기기 검증 남음 |
+| 순수 Rust 코어 & ONNX 추론 | `crates/tractus-{core,index,llm,onnx,cli}` + 단일 `tractus.exe` (Python 0개). `x86_64-pc-windows-msvc` 크로스 체크 | 실기기 전체 종단 실행 확인 | 완료 (Pure Rust 전환) |
+| 앱 (Tauri, Rust) | `cfg(windows)` 갈래·WebView2·단일 인스턴스·Job Object·컬러 트레이·`KURE-v3` 스마트 검색 연동 | 실기기 UI·클립보드·권한 세부 확인 (W3) | 동작, 실기기 세부 확인 남음 |
+| 텍스트 변환 (ASR) | `Silero VAD ONNX` + `Qwen3-ASR 1.7B ONNX INT4/INT8`(`voyagar/Qwen3-ASR-1.7B-onnx-int8`), x64 러너 CER 2.78 검증 | 실제 Windows 데스크톱/노트북 속도·메모리 측정 (W4) | 완료 (실기기 벤치 남음) |
+| 로컬 스마트 검색 | `KURE-v3 ONNX INT8`(`voyagar/KURE-v3-onnx-int8`, Matryoshka 1024차원) 등록 및 `tractus-onnx` 추론 연동 (PR #163) | 실기기 장기 검색 품질 확인 | **완료 (잠금 해제됨)** |
+| 화자 분리·단어 정렬·목소리·실시간 자막 | 미등록 기능은 `models_registry`가 `platform`으로 잠그고 UI 이유 표시 | Stage 2에서 하나씩 ONNX/네이티브로 확장 (W6) | 순차 지원 예정 |
+| 설치·업데이트 | `scripts/build_windows_bundle.sh`(NSIS currentUser, 순수 Rust `tractus.exe` + `onnxruntime.dll` + `tractus-rec.exe` + LGPL `ffmpeg.exe`) + `windows-bundle.yml` | 실기기 설치·SmartScreen·코드 서명·인앱 자동 업데이트 | CI 스모크 완료, 서명·업데이터 남음 |
 
 PR 번호는 이 문서를 쓸 때의 것이다. 합쳐졌는지는 `git log --oneline -- recorder/win src/tractus/platform_compat.py`로 본다.
 
@@ -268,11 +269,11 @@ pnpm tauri dev
 - [ ] 실기기: 설치 → SmartScreen → 첫 실행(Defender 첫 검사 시간) → 녹음·변환 → 제거·다시 설치(남은 python·tractus-rec 프로세스가 막지 않는지).
 - [ ] 업데이트 `latest.json`에 `windows-x86_64`를 넣을지는 미리보기 뒤에 정한다.
 
-미리보기 범위: 녹음 → 변환(W4 런타임 하나) → 요약·질문(원격 AI) → 키워드 검색 → 내보내기. 화자 분리·단어 싱크·목소리·실시간 자막·로컬 스마트 검색·캘린더·통화 감지는 기능 잠금으로 막고 이유를 보인다.
+지원 범위: 녹음 → 변환(`Qwen3-ASR 1.7B ONNX`) → **로컬 스마트 검색(`KURE-v3 ONNX INT8`, PR #163)** → 요약·질문(AI 공급자) → 내보내기·Obsidian·`tractus.exe mcp`. 화자 분리·단어 싱크·목소리·실시간 자막·캘린더·통화 감지는 기능 잠금으로 막고 이유를 보인다.
 
 ### W6. 그 뒤 (Stage 2)
 
-화자 분리 → 단어 정렬 → 로컬 검색 임베딩 → 목소리 → 실시간 자막 → 코드 서명 순서다. 하나씩 `bench/`로 다시 잰다(plan.md 7.3절).
+화자 분리 → 단어 정렬 → 목소리 → 실시간 자막 → 코드 서명·업데이터 순서로 확장한다(`KURE-v3` 로컬 검색 임베딩은 PR #163에서 완료).
 
 ## 5. 소유자가 정할 것
 
@@ -289,7 +290,7 @@ pnpm tauri dev
 ## 6. 작업 규칙
 
 - Windows 작업은 `windows/` 접두어 브랜치(예: `windows/w1-recorder-devices`)에서 하고 PR로 main에 합친다. macOS 동작이 바뀌는 변경은 macOS CI(`ci.yml`)가 통과해야 한다.
-- 플랫폼 갈래는 한 곳에 모은다. 코어는 `src/tractus/platform_compat.py`, 앱은 `cfg(windows)`/`cfg(target_os = "macos")`, 녹음 프로그램은 `recorder/win`과 `recorder/`(Swift)로 나눈다.
+- 플랫폼 갈래는 한 곳에 모은다. 코어 레지스트리·시스템 호출은 `crates/tractus-core/src/{models_registry,fs_compat}.rs` (`Platform::current()`), 앱은 `cfg(windows)`/`cfg(target_os = "macos")`, 녹음 프로그램은 `recorder/win`과 `recorder/`(Swift)로 나눈다.
 - 녹음 프로그램의 계약을 바꾸면 Swift판·Rust판·docs/desktop.md §1·계약 시험(`recorder/win/tests/contract.rs`)을 함께 고친다.
 - Yogurt에서 코드를 더 옮기면 파일 머리 주석과 NOTICE 12번에 파일을 적는다.
 - 결정과 측정 결과는 ARCHITECTURE.md 변경 기록과 이 문서의 1절 표에 남긴다.

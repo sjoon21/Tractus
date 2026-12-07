@@ -40,25 +40,29 @@
 - [x] 0.5.7: 복사 글에서 근거 시각 빼기·완성된 노트 복사, 스마트 교정 제안 종류별 한꺼번에 수락·키보드로 넘기기·확인할 제안 들려주기, 회의록 개요·안건 배경·덜 축약된 본문 (v3.115~v3.117)
 - [x] 0.5.8: 통화 감지(녹음할까요?·끝낼까요?), 녹음 미니 창, 서식 있는 복사, 마이크 권한 실제 점검, 여러 노트 질문의 결정·할 일 정리와 폴더 범위, 일정 전 메모 준비, 사이드바에서 노트 삭제, 녹음 시작 때 마이크 다시 열기·블루투스 헤드셋 속도 고침, Windows 지원 0단계(Mac에서 할 수 있는 준비) (v3.119~v3.132)
 - [x] 0.5.9: 스마트 교정 저절로 재생 없애고 `듣기`(R), 작은 녹음 창 이번 녹음 동안 숨기기 ⓧ, 살아 있는 녹음 파형, 디자인 점검 반영(초점 링·글자 대비·900 폭 겹침) (v3.134~v3.137)
-- [x] 0.6.0: 택트(AI 기능을 맡는 봇, 도구 막대 택트 메뉴·자리 옮기기·답하는 동안 한마디·변환 뒤 제안), `AI 공급자` 이름, 회사망 인증서, 녹음 중 종료 확인, Windows 미리보기 설치본(ONNX int8 변환, LGPL ffmpeg 포함, 참석자 구분·단어 싱크·목소리·실시간·스마트 검색·캘린더·통화 감지 잠김) (v3.139~v3.157)
-- [ ] Windows 지원 (MLX를 대신할 런타임, Windows 녹음 프로그램, 설치·서명). 2026-11-13 소유자 결정: 조금씩 시작한다(2026-10-22의 "최대한 미룬다"를 바꿈). 경쟁 제품 Yogurt(MIT, Electron, Windows·Linux 출시)의 WASAPI 녹음·NSIS 설치·named pipe MCP를 참고해 시행착오를 줄인다. 런타임 교체는 여전히 `bench/` 측정 뒤
+- [x] 0.6.0: 택트(AI 기능을 맡는 봇, 도구 막대 택트 메뉴·자리 옮기기·답하는 동안 한마디·변환 뒤 제안), `AI 공급자` 이름, 회사망 인증서, 녹음 중 종료 확인, Windows 미리보기 설치본(ONNX int8 변환, LGPL ffmpeg 포함) (v3.139~v3.157)
+- [x] 0.6.1~0.6.6: 홈 대형 택트, 상태 전환 애니메이션·동작 줄이기 대응, 작은 다듬기
+- [x] 0.7.0~0.7.1: **Pure Rust 전환** — Python 코어·런타임 완전 제거, 6크레이트 워크스페이스(`tractus-core`, `tractus-index`, `tractus-llm`, `tractus-mlx`, `tractus-onnx`, `tractus-cli`) 통합, macOS `.app` 211MB / `.dmg` 70MB 달성, Windows ONNX NSIS 번들(`tractus.exe` + `onnxruntime.dll`), Cargo 경고 0건 고정
+- [x] PR #163 (2026-12-07): **로컬 `KURE-v3` (Matryoshka 1024차원) 임베딩 전환** — macOS(`KURE-v3-mlx-8bit`) + 선택 `Qwen3-Embedding 0.6B`, Windows(`KURE-v3-onnx-int8`) 스마트 검색 잠금 해제, Upstage 원격 임베딩 제거
+- [ ] Windows 추가 기능 단계적 개방 (현재 녹음·ONNX ASR·`KURE-v3` 스마트 검색·요약·택트·내보내기·MCP 동작. 남은 항목: 참석자 구분, 단어 싱크, 목소리 프로필, 실시간 변환, 캘린더, 통화 감지, 실기기 장기 검증, 코드 서명, 인앱 자동 업데이트)
 - [ ] 영어 화면에서 실제 AI 요약·노트 완성 품질 확인
 - [ ] 깨끗한 Mac(새 계정)과 macOS 14.4~15에서 미리 만든 앱 실행, 내려받은 `.dmg`의 Gatekeeper 동작과 권한 이름 확인
 - [ ] 팬 없는 M3 Air에서 1시간 연속 녹음 + 실시간 텍스트 변환의 발열·지연 확인
 - [ ] 실제 대면 회의(원거리 마이크)의 단어 싱크·목소리 인식 정확도, 9명 이상 참석자 구분 측정
-- [ ] OpenAI·Claude·Gemini 공급자 검증 (지금은 키 대기, Upstage만 검증)
-- [ ] 서명·공증을 받은 설치 파일 (지금은 ad-hoc 서명이라 처음 열 때 경고가 나옵니다)
-- [ ] WKWebView에서 손으로 확인하지 못한 화면 점검 (노트 끌어 놓기, 요약 유형 메뉴). 단어 강조 등 WebKit 기능은 macOS 26.6에서만 확인했고 최소 버전 14.4에서는 확인하지 못했습니다
-- [ ] 키를 Keychain에 저장 (지금은 앱 설정 폴더의 0600 파일)
-- [ ] Windows 지원 (llama.cpp GGUF 경로, 필요가 확인될 때)
+- [ ] OpenAI·Claude·Gemini 공급자 실서버 검증 (Upstage·Gemini 요약은 확인, OpenAI·Claude는 추가 실측 필요)
+- [ ] 공식 코드 서명·공증 적용 (macOS Apple Notarization / Windows Authenticode)
+- [ ] WKWebView에서 손으로 확인하지 못한 화면 점검 (노트 끌어 놓기, 요약 유형 메뉴) 및 macOS 14.4 동작 확인
+- [ ] API 키 OS 보안 저장소 이관 (macOS Keychain / Windows DPAPI, 현재는 앱 설정 폴더 파일)
 
 **알려진 한계:** 여러 유형을 한 번에 만드는 요약은 중간에 취소할 수 없습니다. 목록은 [ARCHITECTURE.md](../ARCHITECTURE.md) 변경 이력과 [docs/desktop.md](desktop.md) 각 절의 `알려진 한계`가 원본입니다.
 
-전체 계획과 근거는 [docs/roadmap.md](roadmap.md)와 [ARCHITECTURE.md §8](../ARCHITECTURE.md)에 있습니다. 제안할 기능과 알려진 문제는 [이슈](https://github.com/sjoon21/Tractus/issues)에 남겨 주세요.
+전체 계획과 근거는 [ARCHITECTURE.md §8](../ARCHITECTURE.md)와 [docs/design/rust-core.md](design/rust-core.md)에 있습니다. 제안할 기능과 알려진 문제는 [이슈](https://github.com/sjoon21/Tractus/issues)에 남겨 주세요.
 
 ---
 
-## Tractus 로드맵 — 클로바노트 격차 해소 (Phase 5~7)
+> **아카이브 기록 (2026-10-06 초기 기획):** 아래 `클로바노트 격차 해소 (Phase 5~7)` 섹션은 초기 v3 Python 코어 시점에 Phase 5~7을 기획할 때 남긴 기록입니다. 나열된 기능은 모두 구현 완료했고, 현행 Pure Rust 구현은 `crates/`를 따릅니다.
+
+## Tractus 로드맵 — 클로바노트 격차 해소 (Phase 5~7) (아카이브)
 
 > 작성 2026-10-06. 클로바노트 공식 도움말·요금표·릴리스 노트와 웹 클라이언트 UI 문자열로 기능 유무를 확인했다. 참고 코드는 MIT·Apache-2.0·BSD만 가져다 고친다. AGPL·GPL·LGPL과 비OSI 라이선스는 **아이디어로만** 참고한다. 스타 수와 라이선스는 2026-10-06에 `gh api`로 확인했다.
 

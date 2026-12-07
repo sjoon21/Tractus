@@ -95,7 +95,6 @@ Revert "[Fix] app: Open the Dock menu on click"
 | `recorder` | `tractus-rec`, `tractus-diar`, `recorder/win/` |
 | `bundle` | App bundle, installer, updater, release scripts |
 | `plugin` | Claude Code plugin |
-| `bench` | Benchmarks and evaluations |
 | `deps` | Dependency updates |
 | `repo` | Repo-wide docs, templates, workflows |
 
@@ -120,7 +119,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 - Reference issues with `Fixes #N` / `Refs #N` in the body, not the title.
 - **AI-assisted changes are disclosed**: say so in the PR description and add a `Co-Authored-By:` trailer naming the tool.
-- Never commit secrets, API keys, `models/`, `data/` or `bench/results/raw/`.
+- Never commit secrets, API keys, `models/`, or `data/`.
 
 ## Pull request description
 
@@ -128,7 +127,7 @@ The template (`.github/pull_request_template.md`) has four sections and a checkl
 
 - **Motivation**: why the change is needed; link the issue.
 - **Modifications**: what changed, as a short list.
-- **Results**: test output, `bench/` numbers (metrics only), screenshots for UI changes in light and dark.
+- **Results**: test output (`cargo test`, `vitest`, `unittest`, etc.), benchmark metrics only where relevant, and screenshots for UI changes in light and dark mode.
 - **Known limitations**: what is not covered or still risky.
 
 ## Project rules
@@ -137,7 +136,7 @@ The full rules are in [CLAUDE.md](CLAUDE.md). The ones contributors hit most:
 
 - To change a design decision, update [ARCHITECTURE.md](ARCHITECTURE.md) first. Do not change or add a registered ASR model without benchmarking.
 - User-facing text follows [WORDS.md](WORDS.md) and goes through `t()` with an English entry in `app/src/en/*.ts`.
-- Display text is read with `store.seg_text(s)`. The original `text` is never changed.
+- Display text is read with `tractus_core::store::seg_text` (`corrected_text` first). The original `text` is never changed.
 - Do not commit `models/`, `data/` or API keys. AI Hub data and its transcripts must not be redistributed or sent to a remote LLM.
 - No copyleft dependencies (GPL, LGPL, AGPL). `scripts/check_licenses.py` checks npm and Rust.
 - Report security issues privately as described in [SECURITY.md](SECURITY.md), not in a public issue.

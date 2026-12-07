@@ -1,5 +1,7 @@
 # 설계: 회의록 (요약에서 꺼낸 별도 문서)
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 구현은 `crates/tractus-core/src/minutes.rs`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 > 상태: 코어 시안 (2026-10-20, `src/tractus/minutes.py`). 앱 화면은 아직. 결정은 끝의 "결정" 절, 남은 질문은 "열린 질문" 절.
 
 ## 한 줄 요약

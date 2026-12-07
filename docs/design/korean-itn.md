@@ -1,5 +1,7 @@
 # 설계: 한국어 숫자 표기 바꾸기 (ITN, 0.4.3 후보)
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 구현은 `crates/tractus-core/src/itn.rs`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 > 상태: 개발 (2026-10-22, 브랜치 `feat/korean-itn`). 모듈 `src/tractus/itn.py`, 측정 `bench/itn_eval.py`.
 
 ## 한 줄 요약

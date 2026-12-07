@@ -1,5 +1,7 @@
 # Windows 지원 계획 (조사·결정 기록)
 
+> **아카이브 문서 (Pure Rust 전환 이전 조사 기록):** v0.7.0~v0.7.1에서 Python 코어·런타임 번들을 제거했고 `PR #163`에서 로컬 `KURE-v3 ONNX INT8` 스마트 검색을 활성화했습니다. 현행 현황은 [README.md](README.md)와 [ARCHITECTURE.md](../../ARCHITECTURE.md)를 기준으로 합니다.
+
 > 진행 순서와 할 일 목록은 [README.md](README.md)가 원본이다. 이 문서는 그 근거다: 2026-10-20 저장소 전수 조사·외부 조사(1–6절)와
 > 2026-11-13 경쟁 앱 Yogurt(MIT) 코드 조사(7절). 원래 `docs/internal/windows-port.md`(커밋하지 않는 메모)였고, Windows 기기에서 이어서 작업할 수 있게
 > 2026-11-13에 저장소로 옮겼다. 외부 조사의 링크·수치는 정하기 전에 다시 확인한다. 1–6절의 onnxruntime 서술은 7.1절이 바로잡는다.

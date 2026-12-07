@@ -1,5 +1,7 @@
 # Rust 코어 전환 설계 (`crates/tractus-core`)
 
+> **전환 완료 (v0.7.0~v0.7.1 + PR #163, 2026-12):** 아래 1·2단계 순수 Rust 전환이 모두 완료되어 Python 코어·런타임 번들 없이 6크레이트 워크스페이스(`tractus-core`, `tractus-index`, `tractus-llm`, `tractus-mlx`, `tractus-onnx`, `tractus-cli`)로 동작합니다. `PR #163`에서 Upstage 원격 임베딩을 제거하고 `tractus-core::embed`(Matryoshka 1024d `KURE-v3` 기본 + macOS 선택 `Qwen3-Embedding 0.6B`), `tractus-mlx::kure_embed`, `tractus-onnx::kure_embed`를 추가해 macOS·Windows 모두 100% 로컬 스마트 검색을 제공합니다.
+
 ## 1. 목표와 범위
 
 Tractus는 이미 껍데기(`app/src-tauri`, 약 1.1만 줄)와 녹음기(`tractus-rec` Swift, `recorder/win` Rust)가 네이티브다. 그럼에도 일상 편집·검색이 한 박자 느리고 배포 번들이 무거운 이유는 두 가지다.
@@ -70,7 +72,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 | **1-A2** | `store` · `notes` · `align` · `polish` · `calendar_event` · `crates/tractus-index` · 앱 `edits.rs` 7종 직접 호출 | 완료 | `store_notes.json`·`index_text.json` 동등성 및 Python↔Rust `index.sqlite` FTS5·`chunks_vec` 상호운용 통과 |
 | **1-B** | `export` · `obsidian` · `organize` · `sample_note` · `deferred` · `attach` · 경량 OOXML `docx` · 앱 4모듈 직접 호출 | 완료 | `phase1b.json` 파리티 · `python-docx`/실제 `ffmpeg` 인터롭 통과 · `edits`/`obsidian`/`organize` `run_tractus` 0건 |
 | **1-C** | `prompts` · `summary_templates` · `summary_io` · `minutes` · `polish` · `crates/tractus-llm` · 앱 LLM·요약·회의록·노트완성·교정 직접 호출 | 완료 | `reqwest 0.13` + `rustls`(`ring`), `mock_http`·`phase1c.json`·`parity_llm` 통과 (`feat/rust-core-1c`) |
-| **1-D** | `ask` · `index` 검색 · Upstage 임베딩 · 색인 갱신 | 완료 | `tractus-core::ask` · `tractus-llm::embed`(`CancelToken`) · `tractus-index::ask_search` 구현 및 앱 프로세스 내 직결 (로컬 MLX 임베딩 설치 시 공존) |
+| **1-D** | `ask` · `index` 검색 · 색인 갱신 (당시 Upstage 임베딩 포함 → **PR #163에서 제거**) | 완료 | `tractus-core::ask` · `tractus-index::ask_search` 구현 및 앱 프로세스 내 직결. 원격 임베딩은 PR #163에서 제거하고 `KURE-v3` 로컬 임베딩(`tractus-core::embed`)으로 단일화 |
 | **1-E** | `tractus-cli` · MCP stdio · `models` · `doctor` | 완료 | `models_registry`·`models_ops`·`doctor`·`models_download`·`tractus-cli` 구현 및 앱 `models.rs` 100% 프로세스 내 직결 (`sensevoice` 제외, `feat/rust-core-1e`) |
 | **2-B** | 공통 FFmpeg · Kaldi fbank + `CAM++` 목소리 프로필 | 완료 | Kaldi fbank · `CAM++` ONNX(`ort`) · 헝가리안 매칭 · `voices.json`(`0600`) · `tractus voices` CLI · 앱 `voices.rs` 100% 직결 (실모델 코사인 ≥ `0.99999994`, `feat/rust-voices-2b`) |
 | **2-C1** | `tractus-mlx`(`dlopen` `mlx-c 0.8.0`) · `Silero VAD v6` · `Qwen3-Embedding` · `CAM++` ONNX-on-MLX · macOS 앱/CLI 직결 | 완료 | macOS 상주 `tractus mcp`·`tractus index` Python 하위 프로세스 및 macOS `libonnxruntime.dylib` 의존 제거 (VAD 0표본차 · Qwen3 ≥ `0.999987` & 누수 `0B` · CAM++ MLX `1.0`, `feat/rust-mlx-2c1`) |
@@ -130,13 +132,13 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
   - `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` 통과, `python3 scripts/check_licenses.py --only cargo` (패키지 `634개`, copyleft `0개`), `bash scripts/check_words.sh` 통과.
   - `.venv/bin/pytest -q tests/test_parity_phase1c.py tests/test_llm_providers.py tests/test_summarize.py tests/test_templates.py tests/test_prompts.py tests/test_llm.py tests/test_enhance.py tests/test_minutes.py tests/test_polish.py` (`202 passed`) 통과.
 
-## 11. 1-D 단계 구현 (검색 · Upstage 임베딩 · 스트리밍 AI 질문 · 색인 갱신)
+## 11. 1-D 단계 구현 (검색 · 스트리밍 AI 질문 · 색인 갱신, PR #163 로컬 `KURE-v3` 갱신)
 
 - **질의 규칙 이식 (`crates/tractus-core`):**
   - `store::stamp`와 `ask.rs`(`AskWords`·`AskError`·`ChatTurn`·`parse_request`·`trim_history`·`transcript_sources`·`memo_sources`·`with_neighbours`·`too_long`·`is_recap`·`summary_items`·`evidence`·`build_messages`·`finalize`·`turn_no_evidence`·`done_event`·`save_chat`·`cite_label`)를 순수 Rust로 구현했다(`Cargo.lock` 내 `regex 1`만 추가해 외부 의존성 변화 없음).
-- **취소 가능 스트리밍 및 Upstage 임베딩 (`crates/tractus-llm`):**
+- **취소 가능 스트리밍 (`crates/tractus-llm`):**
   - `CancelToken`(`AtomicBool` + `tokio::sync::Notify`)과 `stream_chat_cancellable`(`futures_util::future::select` 사용, `tokio` 기능 확장 없음)을 추가했다.
-  - `embed.rs`(`UPSTAGE_MODEL_ID`·`UPSTAGE_QUERY`·`UPSTAGE_PASSAGE`·`UPSTAGE_BATCH=100`·`UPSTAGE_MAX_CHARS=3500`·`UPSTAGE_DIM=1024`·`embed_mode`·`resolve_upstage_embedder`·`UpstageEmbedder`)를 구현했고, 임베딩 호출은 `TRACTUS_LLM_BASE_URL`을 무시하며 오류 본문과 키를 마스킹한다.
+  - *(PR #163 갱신)* 1-D 단계에 구현했던 `tractus-llm::embed`(Upstage `solar-embedding-2`)는 `PR #163`에서 완전히 제거했다. 대신 `crates/tractus-core::embed`(로컬 모델 규약 `LocalEmbedKind::Kure|Qwen`, `EMBED_DIM=1024`), `crates/tractus-mlx::kure_embed`(macOS `KURE-v3-mlx-8bit` + 기존 `qwen3_embed`), `crates/tractus-onnx::kure_embed`(Windows `KURE-v3-onnx-int8` MatMulNBits)로 macOS·Windows 모두 완전 로컬 스마트 검색을 제공한다.
 - **검색·색인 갱신 및 파리티 (`crates/tractus-index`):**
   - 60초 벡터 검색 쿨다운(`vector_off_until`), `Index::sync_cancellable`, `Index::search_with_embedder`, `ask_search.rs`(`search_hits`·`sources_from_hits`·`search_sources`·`recap_sources`·`global_sources`)를 구현하고, `tests/fixtures/parity/phase1d.json` · `crates/tractus-index/tests/parity_phase1d.rs` · `tests/test_parity_phase1d.py`로 Python 동등성을 고정했다.
 - **앱 프로세스 내 직결 및 플랫폼 분리 (`app/src-tauri/src/`):**
@@ -151,7 +153,7 @@ Rust 표준 라이브러리와 Python `str`의 미묘한 차이가 파일 경계
 
 - **레지스트리·로컬 관리·점검 (`crates/tractus-core`):**
   - `fs_compat.rs`에 비차단 PID 잠금(`try_lock_exclusive_pid`), `pid_alive`, `lock_held`, `disk_free`, `physical_memory`, `same_volume`, `macos_version`/`windows_build`(`#[cfg(unix)]` `libc 0.2`, `#[cfg(windows)]` raw `kernel32`/`ntdll` FFI)를 추가해 Windows 크로스 체크(`x86_64-pc-windows-msvc`)를 유지했다.
-  - `models_registry.rs`(Mac 10종·Windows 2종 카탈로그, 프리셋, `inspect`, `usable`, 기능 매트릭스, `resolve_models_dir`), `models_ops.rs`(`plan`, `check_disk_space`, `unregistered`, `prune`, `remove`, `move_models`, `register_custom_entry`, `custom_id`, `missing_files`), `doctor.rs`(`DoctorEnv`, `tools_info`, `system_info`, `models_list`, `report`)를 구현했다. 사용자 결정에 따라 `engine_of_config`는 `qwen3` · `whisper`만 지원하며 `sensevoice`는 제외한다.
+  - `models_registry.rs`(Mac 11종·Windows 3종 카탈로그 — PR #163에서 Windows `KURE-v3` 추가, 프리셋, `inspect`, `usable`, 기능 매트릭스, `resolve_models_dir`), `models_ops.rs`(`plan`, `check_disk_space`, `unregistered`, `prune`, `remove`, `move_models`, `register_custom_entry`, `custom_id`, `missing_files`), `doctor.rs`(`DoctorEnv`, `tools_info`, `system_info`, `models_list`, `report`)를 구현했다. 사용자 결정에 따라 `engine_of_config`는 `qwen3` · `whisper`만 지원하며 `sensevoice`는 제외한다.
 - **모델 다운로더 및 커스텀 엔진 (`crates/tractus-llm`):**
   - `resolve_all_env`(`provider.rs`): process env > cwd `.env.local`/`.env` > home `.env.local`/`.env` 우선순위로 전체 환경변수를 해석한다.
   - `models_download.rs`(`ModelDownloader`, `DownloadConfig`): 리다이렉트 추적(최대 10회)과 루프백 `.no_proxy()` 분리를 적용해 `HF` 206 이어받기(`.part`), `CancelToken` 중단 및 `.tractus-model.json` 마지막 기록, `URL`(`voices`) SHA-256 검증 및 완성 `.part` 재요청 생략, `tractus-diar` 도우미 실행/중단, `add_custom` API 조회를 구현했고 `tests/mock_models.rs`(4건)로 검증했다.
