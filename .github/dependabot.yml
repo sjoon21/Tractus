@@ -7,7 +7,7 @@ updates:
     schedule:
       interval: weekly
     commit-message:
-      prefix: ci
+      prefix: "[CI] deps" # → "[CI] deps: bump …" (pr-title.yml skips Dependabot)
     groups:
       actions:
         patterns: ["*"]

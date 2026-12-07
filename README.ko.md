@@ -209,7 +209,7 @@
 | [아키텍처](ARCHITECTURE.md) | 설계 결정 사유, 변경 이력, 벤치마크 결과 |
 | [앱 계약](docs/desktop.md) · [디자인 지침](app/DESIGN.md) | 데스크톱 앱과 코어 간 인터페이스 계약, 화면 UI/UX 규칙 |
 | [로드맵](docs/roadmap.md) | 개발 로드맵, 진행 현황 및 알려진 한계점 |
-| [기여 안내](CONTRIBUTING.md) | 개발 환경 구축, 테스트 실행, 커밋 및 기여 규칙 |
+| [기여 안내](CONTRIBUTING.md) (영어) | 개발 환경 구축, 테스트 실행, 커밋 및 기여 규칙 |
 
 ## 기술 스택 (Tech Stack)
 

@@ -212,7 +212,7 @@ User guides are in English; the developer docs (CLI, models, benchmark, architec
 | [How it works](docs/en/how-it-works.md) | Architecture, what stays local and what leaves your Mac |
 | [Architecture](ARCHITECTURE.md) (Korean) | Design decisions, change log, benchmark results |
 | [Roadmap](docs/roadmap.md) (Korean) | What's done, what's next, known limits |
-| [Contributing](CONTRIBUTING.md) (Korean) | Dev setup, tests, commit rules |
+| [Contributing](CONTRIBUTING.md) | Dev setup, tests, commit and PR rules |
 
 ## Tech stack
 
