@@ -80,7 +80,7 @@ fn read_wav_pcm16_16k_mono(path: &PathBuf) -> Result<Vec<f32>, String> {
     }
     let raw = data_slice.ok_or_else(|| "missing data chunk".to_string())?;
     Ok(raw
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
         .collect())
 }

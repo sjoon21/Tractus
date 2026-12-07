@@ -1734,8 +1734,8 @@ mod tests {
             // 1. Bool 마스크 포함 single-window sdpa_masked 검증
             let x_data = f32_bytes(feat_in * 7, 1.5);
             let x_f32: Vec<f32> = x_data
-                .chunks_exact(4)
-                .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                .as_chunks::<4>().0.iter()
+                .map(|c| f32::from_le_bytes(*c))
                 .collect();
             let feat_mx = MlxArray::from_f32(&x_f32, &[1, feat_in as i32, 7]).unwrap();
             let sw = model.forward_single_window(&feat_mx, 5).unwrap();

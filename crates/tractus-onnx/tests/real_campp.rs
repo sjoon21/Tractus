@@ -28,7 +28,7 @@ fn read_wav_16k_mono_f32(path: &Path) -> Vec<f32> {
         let data_end = (data_start + size).min(bytes.len());
         if id == b"data" {
             return bytes[data_start..data_end]
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.0)
                 .collect();
         }
