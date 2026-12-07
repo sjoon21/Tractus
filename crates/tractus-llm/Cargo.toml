@@ -1,18 +1,19 @@
 [package]
 name = "tractus-llm"
 version = "0.1.0"
-description = "Tractus OpenAI 호환 HTTP/SSE LLM 클라이언트 및 요약·회의록·교정 워크플로"
-license = "Apache-2.0"
-edition = "2021"
+description = "Tractus OpenAI-compatible HTTP/SSE LLM client and AI workflows"
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 [dependencies]
-tractus-core = { path = "../tractus-core" }
+tractus-core.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "net", "io-util", "sync"] }
 futures-util = "0.3"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde.workspace = true
+serde_json.workspace = true
 url = "2"
-regex = "1"
+regex.workspace = true

@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 pub const SAMPLE_KEY: &str = "sample";
 pub const LOCK: &str = ".sample.lock";
 
-const SAMPLE_KO_JSON: &str = include_str!("../../../src/tractus/sample_note.json");
-const SAMPLE_EN_JSON: &str = include_str!("../../../src/tractus/sample_note_en.json");
+const SAMPLE_KO_JSON: &str = include_str!("../assets/sample_note.json");
+const SAMPLE_EN_JSON: &str = include_str!("../assets/sample_note_en.json");
 
 pub fn find(home: &Path) -> Option<PathBuf> {
     iter_notes(home, |raw| raw.contains("\"sample\""))

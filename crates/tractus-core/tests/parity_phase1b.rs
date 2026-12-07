@@ -526,8 +526,8 @@ fn attach_sample_and_deferred_match_python_golden_fixture() {
 
     // Sample note + enhance hash
     let fx_smp = &doc["sample_note"];
-    let ko_raw: Value = serde_json::from_str(include_str!("../../../src/tractus/sample_note.json")).unwrap();
-    let en_raw: Value = serde_json::from_str(include_str!("../../../src/tractus/sample_note_en.json")).unwrap();
+    let ko_raw: Value = serde_json::from_str(include_str!("../assets/sample_note.json")).unwrap();
+    let en_raw: Value = serde_json::from_str(include_str!("../assets/sample_note_en.json")).unwrap();
     let ko_t = sample_build(&ko_raw, "01SAMPLEKO0000000000000000", "2026-12-04T10:00:00+09:00").unwrap();
     let en_t = sample_build(&en_raw, "01SAMPLEEN0000000000000000", "2026-12-04T10:00:00+09:00").unwrap();
     assert_eq!(ko_t, fx_smp["ko_built"]);

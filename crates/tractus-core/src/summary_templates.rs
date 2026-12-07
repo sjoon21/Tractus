@@ -16,12 +16,12 @@ pub const MAX_PROMPT: usize = 4000;
 pub const MAX_USER_TEMPLATES: usize = 50;
 
 const BUILTINS: [(&str, &str); 6] = [
-    ("meeting", include_str!("../../../src/tractus/templates/meeting.md")),
-    ("brief", include_str!("../../../src/tractus/templates/brief.md")),
-    ("todo", include_str!("../../../src/tractus/templates/todo.md")),
-    ("ideas", include_str!("../../../src/tractus/templates/ideas.md")),
-    ("interview", include_str!("../../../src/tractus/templates/interview.md")),
-    ("lecture", include_str!("../../../src/tractus/templates/lecture.md")),
+    ("meeting", include_str!("../assets/templates/meeting.md")),
+    ("brief", include_str!("../assets/templates/brief.md")),
+    ("todo", include_str!("../assets/templates/todo.md")),
+    ("ideas", include_str!("../assets/templates/ideas.md")),
+    ("interview", include_str!("../assets/templates/interview.md")),
+    ("lecture", include_str!("../assets/templates/lecture.md")),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

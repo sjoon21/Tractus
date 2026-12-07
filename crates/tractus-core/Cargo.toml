@@ -1,22 +1,22 @@
 [package]
 name = "tractus-core"
-version = "0.1.0"        # 내부 크레이트: 릴리스 버전 맞추기(test_every_manifest_has_the_same_version) 대상이 아니다
-description = "Tractus 공용 코어 (Python 코어에서 옮겨 오는 중)"
-license = "Apache-2.0"
-edition = "2021"
-rust-version = "1.89"    # std File::lock
+version = "0.1.0"
+description = "Tractus core library"
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-regex = "1"
-rustfft = "6"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+regex.workspace = true
+rustfft.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 sha2 = "0.10"
-ulid = "1"
+ulid.workspace = true
 unicode-normalization = "0.1"
 zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc.workspace = true
