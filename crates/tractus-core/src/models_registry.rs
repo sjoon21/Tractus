@@ -187,7 +187,13 @@ pub struct ModelWords {
     pub embedding_name: String,
     pub embedding_purpose: String,
     pub embedding_model_name: String,
+    pub embedding_win_model_name: String,
     pub embedding_languages: String,
+    pub embedding_qwen_name: String,
+    pub embedding_qwen_purpose: String,
+    pub embedding_qwen_model_name: String,
+    pub embedding_qwen_languages: String,
+    pub kure_publisher: String,
     pub voices_name: String,
     pub voices_purpose: String,
     pub voices_model_name: String,
@@ -273,10 +279,16 @@ impl ModelWords {
             aligner_purpose: "단어마다 재생 시각을 맞춰, 듣는 곳의 단어를 강조합니다.".into(),
             aligner_model_name: "Qwen3-ForcedAligner 0.6B (8bit 양자화)".into(),
             aligner_languages: "한국어·영어 등 11개 언어".into(),
-            embedding_name: "스마트 검색".into(),
-            embedding_purpose: "단어가 달라도 비슷한 뜻의 대화를 찾습니다.".into(),
-            embedding_model_name: "Qwen3-Embedding 0.6B (8bit 양자화)".into(),
-            embedding_languages: "100개 이상의 언어".into(),
+            embedding_name: "스마트 검색 (한국어 특화 · 추천)".into(),
+            embedding_purpose: "단어가 달라도 비슷한 뜻의 대화를 찾습니다. 한국어·한영 혼용 노트에 가장 정확합니다.".into(),
+            embedding_model_name: "KURE-v3 (8bit 양자화 · 1024차원)".into(),
+            embedding_win_model_name: "KURE-v3 (INT8 양자화, ONNX · 1024차원)".into(),
+            embedding_languages: "한국어·영어".into(),
+            embedding_qwen_name: "스마트 검색 (경량 · 다국어)".into(),
+            embedding_qwen_purpose: "용량이 작고 100개 이상의 언어를 지원합니다. 저장 공간을 아끼거나 다국어 노트를 찾을 때 고르세요.".into(),
+            embedding_qwen_model_name: "Qwen3-Embedding 0.6B (8bit 양자화)".into(),
+            embedding_qwen_languages: "100개 이상의 언어".into(),
+            kure_publisher: "NLP&AI Lab (고려대)".into(),
             voices_name: "참석자 목소리 프로필".into(),
             voices_purpose: "등록한 참석자의 목소리를 알아보고 이름을 제안합니다.".into(),
             voices_model_name: "3D-Speaker CAM++ (중국어·영어, 16kHz)".into(),
@@ -362,10 +374,16 @@ impl ModelWords {
             aligner_purpose: "Times each word to playback and highlights the word being heard.".into(),
             aligner_model_name: "Qwen3-ForcedAligner 0.6B (8-bit quantized)".into(),
             aligner_languages: "11 languages including Korean and English".into(),
-            embedding_name: "Smart search".into(),
-            embedding_purpose: "Finds lines with a similar meaning, even when the words differ.".into(),
-            embedding_model_name: "Qwen3-Embedding 0.6B (8-bit quantized)".into(),
-            embedding_languages: "100+ languages".into(),
+            embedding_name: "Smart search (Korean-optimized, recommended)".into(),
+            embedding_purpose: "Finds lines with a similar meaning, even when the words differ. Best accuracy for Korean and Korean-English notes.".into(),
+            embedding_model_name: "KURE-v3 (8-bit quantized, 1024-dim)".into(),
+            embedding_win_model_name: "KURE-v3 (INT8 quantized, ONNX, 1024-dim)".into(),
+            embedding_languages: "Korean and English".into(),
+            embedding_qwen_name: "Smart search (lightweight, multilingual)".into(),
+            embedding_qwen_purpose: "Smaller download with 100+ language support. Choose this to save space or search multilingual notes.".into(),
+            embedding_qwen_model_name: "Qwen3-Embedding 0.6B (8-bit quantized)".into(),
+            embedding_qwen_languages: "100+ languages".into(),
+            kure_publisher: "Korea Univ. NLP&AI Lab".into(),
             voices_name: "Speaker voice profiles".into(),
             voices_purpose: "Recognizes registered speakers’ voices and suggests names.".into(),
             voices_model_name: "3D-Speaker CAM++ (Chinese and English, 16 kHz)".into(),
@@ -676,6 +694,34 @@ pub fn mac_models(w: &ModelWords) -> Vec<ModelSpec> {
             purpose: &w.embedding_purpose,
             level: "optional",
             group: "search",
+            repo: "voyagar/KURE-v3-mlx-8bit",
+            revision: "0e2a5e7c81982073c5c6274442d6e1e64eb9fda8",
+            local_dir: "kure-v3-mlx-8bit",
+            files: BTreeMap::from([
+                ("LICENSE".into(), 11358),
+                ("LICENSE-OpenMDW-1.1".into(), 2796),
+                ("NOTICE".into(), 1599),
+                ("THIRD_PARTY_NOTICES.md".into(), 24774),
+                ("config.json".into(), 1222),
+                ("model.safetensors".into(), 1212328483),
+                ("tokenizer.json".into(), 17077777),
+                ("tokenizer_config.json".into(), 21247),
+            ]),
+            model_name: &w.embedding_model_name,
+            publisher: &w.kure_publisher,
+            license: "Apache-2.0 / OpenMDW-1.1",
+            converted_by: Some(&w.tractus_mlx_converted_by),
+            languages: Some(&w.embedding_languages),
+            params: Some("1.1B"),
+            level_note: None,
+            engine: None,
+        }),
+        hf(HfSpecArgs {
+            id: "embedding-qwen",
+            name: &w.embedding_qwen_name,
+            purpose: &w.embedding_qwen_purpose,
+            level: "optional",
+            group: "search",
             repo: "mlx-community/Qwen3-Embedding-0.6B-8bit",
             revision: "407ad2329cd30702720aafe83f74a1ba30fdfbca",
             local_dir: "qwen3-embedding-0.6b-8bit",
@@ -689,11 +735,11 @@ pub fn mac_models(w: &ModelWords) -> Vec<ModelSpec> {
                 ("tokenizer_config.json".into(), 5404),
                 ("vocab.json".into(), 2776833),
             ]),
-            model_name: &w.embedding_model_name,
+            model_name: &w.embedding_qwen_model_name,
             publisher: &w.alibaba_qwen,
             license: "Apache-2.0",
             converted_by: Some(&w.mlx_converted_by),
-            languages: Some(&w.embedding_languages),
+            languages: Some(&w.embedding_qwen_languages),
             params: Some("0.6B"),
             level_note: None,
             engine: None,
@@ -798,6 +844,34 @@ pub fn windows_models(w: &ModelWords) -> Vec<ModelSpec> {
             level_note: None,
             engine: Some("qwen3"),
         }),
+        hf(HfSpecArgs {
+            id: "embedding",
+            name: &w.embedding_name,
+            purpose: &w.embedding_purpose,
+            level: "optional",
+            group: "search",
+            repo: "voyagar/KURE-v3-onnx-int8",
+            revision: "1401ac801f2f8de9c589bdb4391d9cc2c5d4f9e7",
+            local_dir: "kure-v3-onnx-int8",
+            files: BTreeMap::from([
+                ("LICENSE".into(), 11358),
+                ("LICENSE-OpenMDW-1.1".into(), 2796),
+                ("NOTICE".into(), 1599),
+                ("THIRD_PARTY_NOTICES.md".into(), 24774),
+                ("config.json".into(), 1093),
+                ("model.int8.onnx".into(), 1464463012),
+                ("tokenizer.json".into(), 17077777),
+                ("tokenizer_config.json".into(), 21247),
+            ]),
+            model_name: &w.embedding_win_model_name,
+            publisher: &w.kure_publisher,
+            license: "Apache-2.0 / OpenMDW-1.1",
+            converted_by: Some(&w.tractus_onnx_converted_by),
+            languages: Some(&w.embedding_languages),
+            params: Some("1.1B"),
+            level_note: None,
+            engine: None,
+        }),
     ]
 }
 
@@ -827,6 +901,11 @@ pub fn capabilities(models: &[ModelSpec], w: &ModelWords) -> Vec<CapabilitySpec>
     let asr_group: Vec<String> = models
         .iter()
         .filter(|m| m.engine.is_some())
+        .map(|m| m.id.clone())
+        .collect();
+    let embed_group: Vec<String> = models
+        .iter()
+        .filter(|m| m.group == "search")
         .map(|m| m.id.clone())
         .collect();
     vec![
@@ -868,7 +947,7 @@ pub fn capabilities(models: &[ModelSpec], w: &ModelWords) -> Vec<CapabilitySpec>
         CapabilitySpec {
             id: "smart-search".into(),
             name: w.cap_smart_search.clone(),
-            models: vec![vec!["embedding".into()]],
+            models: vec![embed_group],
             tools: vec![],
             min_memory: 0,
         },
@@ -1504,7 +1583,7 @@ mod tests {
     fn mac_and_windows_catalogs_match_expected_ids_and_sizes() {
         let w = ModelWords::korean();
         let mac = mac_models(&w);
-        assert_eq!(mac.len(), 10);
+        assert_eq!(mac.len(), 11);
         assert_eq!(
             mac.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
             [
@@ -1516,6 +1595,7 @@ mod tests {
                 "diarizer",
                 "aligner",
                 "embedding",
+                "embedding-qwen",
                 "voices",
                 "fluid",
             ]
@@ -1527,10 +1607,13 @@ mod tests {
                 assert_eq!(m.size_bytes, sum, "size mismatch for {}", m.id);
             }
         }
-        assert_eq!(mac[7].converted_by.as_deref(), Some(w.mlx_converted_by.as_str()));
+        assert_eq!(mac[7].converted_by.as_deref(), Some(w.tractus_mlx_converted_by.as_str()));
+        assert_eq!(mac[8].converted_by.as_deref(), Some(w.mlx_converted_by.as_str()));
         let win = windows_models(&w);
-        assert_eq!(win.len(), 2);
+        assert_eq!(win.len(), 3);
         assert_eq!(win[1].level_note, None);
+        assert_eq!(win[2].id, "embedding");
+        assert_eq!(win[2].size_bytes, win[2].files.values().copied().sum::<u64>());
     }
 
     #[test]

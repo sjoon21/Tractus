@@ -44,7 +44,7 @@ pub fn run_index(env: &ResolvedEnv, args: &[String]) -> i32 {
             return 1;
         }
     };
-    let (mut embedder, is_upstage) = open_embedder(&env.home, &env.cwd, &env.models_dir);
+    let mut embedder = open_embedder(&env.home, &env.cwd, &env.models_dir);
     let model_id = embedder.as_ref().map(|e| e.model_id().to_string());
     let has_embedder = embedder.is_some();
     let rep = {
@@ -83,16 +83,7 @@ pub fn run_index(env: &ResolvedEnv, args: &[String]) -> i32 {
         );
     }
 
-    if !has_embedder && is_upstage {
-        println!(
-            "{}",
-            if env.lang_en {
-                "Upstage embeddings aren’t available, so only keyword search will work. Check UPSTAGE_API_KEY and the skipped items above."
-            } else {
-                "Upstage 임베딩을 쓸 수 없어 키워드 검색만 됩니다. UPSTAGE_API_KEY와 위의 건너뜀 줄을 확인하세요."
-            }
-        );
-    } else if !has_embedder {
+    if !has_embedder {
         println!(
             "{}",
             if env.lang_en {

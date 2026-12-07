@@ -1,7 +1,6 @@
 //! Tractus OpenAI 호환 HTTP/SSE LLM 클라이언트 및 요약·회의록·노트 완성·교정 워크플로.
 
 pub mod client;
-pub mod embed;
 pub mod models_download;
 pub mod provider;
 pub mod workflows;

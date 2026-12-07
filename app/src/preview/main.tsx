@@ -139,7 +139,10 @@ const llm = {
   registered: ["upstage", "claude"],
   env_override: false,
   provider_fixed: false,
-  embedding_provider: "local",
+  embedding_model: "kure" as const,
+  embedding_active: "kure" as const,
+  embedding_installed: ["kure", "qwen"] as const,
+  embedding_available: ["kure", "qwen"] as const,
   local_only: false,
 };
 

@@ -3,7 +3,7 @@
 
 use crate::applog;
 use crate::i18n::{ask_words, doc_words, llm_words, t, tv};
-use super::{ask, attach, blocking, cancel_index, hold, is_busy, is_meeting_id, last_error_line, llm_key, meetings, procs, release, search, AppState, BusyGuard, Cancellable};
+use super::{ask, attach, blocking, cancel_index, hold, is_busy, is_meeting_id, llm_key, meetings, procs, release, search, AppState, BusyGuard, Cancellable};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -57,10 +57,7 @@ pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, targe
     }
     let s = state.settings();
     let args = s.with_asr_engine(attach::with_target(job_args(&s.home(), &kind, &target)?, &kind, append_to.as_deref(), &s.home(), |t| is_busy(&state.busy, t))?);
-    let cmd = match kind.as_str() {
-        "transcribe" | "import" => s.tractus_embed(&args), // 끝나면 색인한다
-        _ => s.tractus(&args),
-    };
+    let cmd = s.tractus(&args);
     let tag = json!({"job": job, "kind": kind}).as_object().unwrap().clone();
     // 노트·녹음을 쓰는 동안은 삭제를 거절한다. 가져오기는 대상이 아직 없어 IMPORT_TARGET으로 표시만 한다 (백그라운드 검색 정보 갱신이 비켜 간다)
     let held = if kind == "import" { IMPORT_TARGET } else { target.as_str() };
@@ -138,8 +135,6 @@ pub fn ask_start(
         .unwrap()
         .insert(job.clone(), Cancellable::Token(cancel.clone()));
 
-    #[cfg(not(target_os = "macos"))]
-    let mcp = state.mcp.clone();
     let local_embed = state.local_embed.clone();
     let aw = ask_words();
     let lw = llm_words();
@@ -282,35 +277,18 @@ pub fn ask_start(
                 meeting_id: scoped_mid,
                 meeting_ids: allowed_ids.as_ref(),
             };
-            #[cfg(not(target_os = "macos"))]
-            {
-                let use_local_mcp = s.embedding_provider == "local"
-                    && s.has_local_embedding_model()
-                    && !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
-                if use_local_mcp {
-                    let mut mcp_args = json!({"query": &q_trimmed, "limit": tractus_core::ask::GLOBAL_HITS});
-                    if let Some(ref f) = from_s {
-                        mcp_args["date_from"] = json!(f);
-                    }
-                    if let Some(ref t) = to_s {
-                        mcp_args["date_to"] = json!(t);
-                    }
-                    if let Some(ref fld) = folder_s {
-                        mcp_args["folder"] = json!(fld);
-                    }
-                    if let Some(mid) = scoped_mid {
-                        mcp_args["meeting_id"] = json!(mid);
-                    }
-                    if let Ok(res) = mcp.call_tool("search_meetings", mcp_args) {
-                        if let Ok(hits) = search::hits_from_mcp_result(&res) {
-                            return tractus_index::ask_search::sources_from_hits(&idx, &hits, &dw.speaker);
-                        }
-                    }
-                }
-            }
-            let allow_vector = s.embedding_provider == "upstage"
-                || !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
-            search::ask_indexed_sources(&mut idx, &s, &local_embed, &cancel, &q_trimmed, &hist_turns, &filter, &dw.speaker, allow_vector)
+            let allow_vector =
+                !tractus_core::ask::is_recap(&q_trimmed, from_s.is_some() || to_s.is_some());
+            search::ask_indexed_sources(
+                &mut idx,
+                &s,
+                &local_embed,
+                &q_trimmed,
+                &hist_turns,
+                &filter,
+                &dw.speaker,
+                allow_vector,
+            )
         };
 
         let (sources, note_mid) = if let Some(ref dir) = meeting_dir {
@@ -438,36 +416,13 @@ pub fn ask_cancel(state: State<'_, AppState>, job: String) {
     }
 }
 
-/// 수정한 문장을 검색에 반영한다: macOS에서는 Upstage·로컬 MLX 모두 프로세스 내에서 직접 동기화한다.
-/// 비-macOS는 로컬 MLX 모델이 있으면 `tractus index`, 그 외는 `tractus-index` 직접 동기화.
+/// 수정한 문장을 검색에 반영한다: macOS(MLX)·Windows(ONNX)·키워드 모두 프로세스 내에서 직접 동기화한다.
 /// 다른 작업이 하나라도 돌고 있거나 이미 갱신 중이면 하지 않고 false를 돌려준다.
 #[tauri::command]
 pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     let s = state.settings();
     let Some(guard) = BusyGuard::new_if_idle(&state.busy, INDEX_TARGET) else { return Ok(false) };
     let (busy, slot) = (state.busy.clone(), state.index.clone());
-    #[cfg(not(target_os = "macos"))]
-    if s.embedding_provider == "local" && s.has_local_embedding_model() {
-        return blocking(move || {
-            let _guard = guard;
-            let (tx, rx) = std::sync::mpsc::channel();
-            let (stdin, child) = procs::spawn_streaming(s.tractus_embed(&["index".to_string()]), serde_json::Map::new(), move |ev| {
-                if ev["event"] == "exit" {
-                    let _ = tx.send(ev);
-                }
-            })?;
-            drop(stdin);
-            *slot.lock().unwrap() = Some(Cancellable::Child(child));
-            if busy.lock().unwrap().len() > 1 {
-                cancel_index(&slot);
-            }
-            let exit = rx.recv().map_err(|e| e.to_string());
-            *slot.lock().unwrap() = None;
-            index_outcome(&exit?)
-        })
-        .await;
-    }
-
     let local_embed = state.local_embed.clone();
     blocking(move || {
         let _guard = guard;
@@ -476,21 +431,11 @@ pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
         if busy.lock().unwrap().len() > 1 {
             cancel_index(&slot);
         }
-        let res = search::refresh_in_process(&s, &local_embed, &cancel, |k| std::env::var(k).ok());
+        let res = search::refresh_in_process(&s, &local_embed, &cancel);
         *slot.lock().unwrap() = None;
         res
     })
     .await
-}
-
-/// 검색 정보 갱신 프로세스의 exit 이벤트 → 했으면 true, 다른 작업에 밀려 멈췄으면 false(신호로 끝나 종료 코드가 없다), 실패는 오류 문장
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn index_outcome(exit: &Value) -> Result<bool, String> {
-    match exit["code"].as_i64() {
-        Some(0) => Ok(true),
-        None => Ok(false),
-        Some(code) => Err(last_error_line(exit["stderr"].as_str().unwrap_or("")).unwrap_or_else(|| tv("스마트 검색 정보를 갱신하지 못했습니다 (종료 코드 {code})", &[("code", code.to_string())]))),
-    }
 }
 
 /// 가져올 수 있는 파일 (lib.ts IMPORT_EXTS와 같다). 대소문자 무시
@@ -556,14 +501,6 @@ mod tests {
         // 갱신 표시는 어느 노트의 삭제도 막지 않는다
         let _g = BusyGuard::new(&busy, INDEX_TARGET);
         assert!(!is_busy(&busy, "01AAA"));
-    }
-
-    #[test]
-    fn index_outcome_maps_exit_events() {
-        assert_eq!(index_outcome(&json!({"code": 0, "stderr": ""})), Ok(true));
-        assert_eq!(index_outcome(&json!({"code": null, "stderr": ""})), Ok(false)); // kill로 비켜 줬다
-        assert_eq!(index_outcome(&json!({"code": 1, "stderr": "log\nError: 디스크가 가득 찼습니다"})), Err("디스크가 가득 찼습니다".into()));
-        assert!(index_outcome(&json!({"code": 2, "stderr": ""})).unwrap_err().contains("종료 코드 2"));
     }
 
     #[test]

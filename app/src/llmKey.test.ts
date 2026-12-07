@@ -239,11 +239,11 @@ describe("요약·질문마다 서비스 고르기", () => {
   });
 });
 
-describe("스마트 검색 방식", () => {
-  it("states what is sent before switching to Upstage, in product words", () => {
-    expect(EMBED_CONFIRM.body).toContain("노트 내용과 검색어가 Upstage로 전송됩니다");
-    expect(EMBED_CONFIRM.body).toContain("Upstage의 데이터 보관 정책은 확인하지 못했습니다");
-    expect(EMBED_LABEL).toBe("스마트 검색 방식");
-    expect(EMBED_OPTIONS.local).toContain("이 Mac");
+describe("스마트 검색 엔진", () => {
+  it("explains reindexing before switching local embedding engines, in product words", () => {
+    expect(EMBED_CONFIRM.body).toContain("스마트 검색 정보를 새 엔진으로 다시 만듭니다");
+    expect(EMBED_LABEL).toBe("스마트 검색 엔진");
+    expect(EMBED_OPTIONS.kure).toContain("KURE-v3");
+    expect(EMBED_OPTIONS.qwen).toContain("Qwen3-Embedding");
   });
 });

@@ -28,9 +28,6 @@ export default {
     "The helper for 9+ speakers is missing, so up to 8 speakers are detected. See Models for instructions.",
   "단어 싱크 모델이 없어 단어 싱크를 맞출 수 없습니다. 모델 화면에서 설치하세요.": "The word sync model is missing, so word sync isn’t available. Install it in Models.",
   "스마트 검색 모델이 없어 단어 일치로만 찾습니다. 모델 화면에서 설치하세요.": "The smart search model is missing, so search uses word match only. Install it in Models.",
-  "스마트 검색에 쓸 Upstage API 키가 없어 단어 일치로만 찾습니다. 설정에서 API 키를 등록하세요.": "No Upstage API key for smart search, so search uses word match only. Add the API key in Settings.",
-  "로컬 전용 모드라 Upstage를 쓰지 않고 단어 일치로만 찾습니다. 설정에서 스마트 검색 방식을 바꾸세요.":
-    "Local-only mode is on, so Upstage isn’t used and search uses word match only. Change the smart search method in Settings.",
   "실시간 텍스트 변환에는 작은 변환 엔진(0.6B)이 따로 필요합니다. 표준 변환 엔진을 설치했어도 마찬가지입니다. 모델 화면에서 설치하세요.":
     "Live transcription needs the small transcription engine (0.6B), even if the standard engine is installed. Install it in Models.",
   "실시간 텍스트 변환에 필요한 파일(목소리 구간 감지)이 없습니다. 모델 화면에서 설치하세요.": "Files needed for live transcription (voice activity detection) are missing. Install them in Models.",
@@ -224,7 +221,6 @@ export default {
   "모델 받기 진행률": "Model download progress",
   멈추기: "Stop",
   "{name} 자세히": "{name} details",
-  "사용하지 않음": "Not in use",
   "‘{name}’을(를) 삭제했습니다.": "Deleted “{name}”.",
   "모델 폴더": "Models folder",
   "디스크 여유 {size}": "{size} free on disk",

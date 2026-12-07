@@ -84,7 +84,7 @@ pub fn run_search(env: &ResolvedEnv, args: &[String]) -> i32 {
         Ok(ix) => ix,
         Err(e) => return fail_cli(false, &format!("색인 열기 오류: {e}"), None, None, None, 1),
     };
-    let (mut embedder, _) = open_embedder(&env.home, &env.cwd, &env.models_dir);
+    let mut embedder = open_embedder(&env.home, &env.cwd, &env.models_dir);
     {
         let emb_opt = embedder.as_mut().map(|e| e.as_mut() as &mut dyn Embedder);
         let _ = idx.sync(emb_opt);

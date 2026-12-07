@@ -148,10 +148,10 @@ export interface Settings {
   call_autostop?: boolean;
   /** 녹음을 끝내면: "ask" | "convert" | "later". 없거나 모르는 값이면 매번 묻는다 (afterRecord.afterRecord) */
   after_record?: string;
-  /** AI 공급자·스마트 검색 방식은 llm_* 명령으로 따로 저장한다 (여기 값은 저장 때 무시된다) */
+  /** AI 공급자·스마트 검색 엔진은 llm_* 명령으로 따로 저장한다 (여기 값은 저장 때 무시된다) */
   llm_default?: string;
   llm_profiles?: Record<string, LlmProfile>;
-  embedding_provider?: string;
+  embedding_model?: string;
   /** Obsidian으로 보내기의 볼트 (비면 아직 안 고름). set_obsidian으로 바로 저장한다 */
   obsidian_vault?: string;
   /** 오디오도 볼트에 복사한다. 없으면 꺼짐 */
@@ -186,9 +186,15 @@ export interface LlmSettings {
   env_override: boolean;
   /** 그중 서비스 자체를 환경이 정하는가 (그러면 요약·질문에서 서비스를 고를 수 없다) */
   provider_fixed: boolean;
-  /** 스마트 검색 방식 */
-  embedding_provider: "local" | "upstage";
-  /** 로컬 전용 모드(TRACTUS_LOCAL_ONLY): Upstage로 보내지 않는다 */
+  /** 스마트 검색 로컬 엔진 선호 ("kure" | "qwen") */
+  embedding_model: "kure" | "qwen";
+  /** 실제로 활성화된 로컬 스마트 검색 엔진 (미설치 시 null) */
+  embedding_active: "kure" | "qwen" | null;
+  /** 현재 기기에 설치된 스마트 검색 엔진 목록 */
+  embedding_installed: ("kure" | "qwen")[];
+  /** 현재 OS에서 지원하는 스마트 검색 엔진 목록 */
+  embedding_available: ("kure" | "qwen")[];
+  /** 로컬 전용 모드(TRACTUS_LOCAL_ONLY) */
   local_only: boolean;
 }
 
@@ -368,7 +374,7 @@ export const api = {
   /** 요약·질문에서 서비스를 따로 고르지 않을 때 쓰는 서비스 */
   llmDefaultSave: (provider: string) => invoke<void>("llm_default_save", { provider }),
   /** 스마트 검색 방식. upstage는 Upstage 키가 있어야 한다. 바꾸면 검색 정보를 새로 만든다 (indexer.touch) */
-  embeddingProviderSave: (provider: "local" | "upstage") => invoke<void>("embedding_provider_save", { provider }),
+  embeddingModelSave: (model: "kure" | "qwen") => invoke<void>("embedding_model_save", { model }),
   /** 저장된 선택과 키로 `tractus llm test` (provider 없으면 기본 공급자). 실패해도 reject하지 않고 {ok: false, code, message}를 돌려준다 (실행하지 못했을 때만 reject) */
   llmTest: (provider?: string | null) => invoke<LlmTestResult>("llm_test", { provider: provider ?? null }),
   /** 서비스가 아는 AI 모델 이름 (`tractus llm models`). 실패해도 reject하지 않고 {models: [], code, message} */

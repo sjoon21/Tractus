@@ -79,8 +79,8 @@ struct AppState {
     index: IndexSlot,
     /// Upstage 질의 임베딩 연속 실패 시 60초 키워드 폴백 쿨다운 상태
     search_vector_off_until: Arc<Mutex<Option<Instant>>>,
-    /// macOS 프로세스 내 로컬 MLX 임베딩(`Qwen3-Embedding-0.6B-8bit`) 지연 캐시
-    local_embed: Arc<search::LocalMlxCache>,
+    /// 프로세스 내 로컬 임베딩 지연 캐시 (macOS MLX KURE-v3/Qwen3 · Windows ONNX KURE-v3)
+    local_embed: Arc<search::LocalEmbedCache>,
 }
 
 type IndexSlot = Arc<Mutex<Option<Cancellable>>>;
@@ -223,21 +223,15 @@ async fn load_meeting(state: State<'_, AppState>, id: String) -> Result<meetings
     blocking(move || meetings::load(&home, &id)).await
 }
 
-/// 검색 요청 처리: macOS는 로컬 MLX·Upstage·키워드 모두 프로세스 안에서 직접 실행한다(상주 `tractus mcp` 불필요).
-/// 비-macOS는 로컬 MLX 임베딩 모델이 실제로 설치되어 있고 로컬 모드일 때만 상주 `tractus mcp`를 쓴다.
+/// 검색 요청 처리: macOS(MLX)·Windows(ONNX)·키워드 모두 프로세스 안에서 직접 실행한다(상주 `tractus mcp` 불필요).
 #[tauri::command]
 async fn mcp_call(state: State<'_, AppState>, name: String, arguments: Value) -> Result<Value, String> {
     if !matches!(name.as_str(), "search_meetings" | "status") {
         return Err(tv("허용하지 않는 검색 요청입니다: {name}", &[("name", name.to_string())]));
     }
     let s = state.settings();
-    #[cfg(not(target_os = "macos"))]
-    if s.embedding_provider == "local" && s.has_local_embedding_model() {
-        let client = state.mcp.clone();
-        return blocking(move || client.call_tool(&name, arguments)).await;
-    }
     let (local_embed, cooldown) = (state.local_embed.clone(), state.search_vector_off_until.clone());
-    blocking(move || search::in_process_mcp_call(&s, &local_embed, &cooldown, |k| std::env::var(k).ok(), &name, arguments)).await
+    blocking(move || search::in_process_mcp_call(&s, &local_embed, &cooldown, &name, arguments)).await
 }
 
 /// 회의의 질문 기록 (chat.json)
@@ -295,6 +289,7 @@ fn is_tagged(s: &str, prefix: char) -> bool {
 
 /// stderr 마지막 줄 (코어가 WORDS.md 문장으로 쓴다). typer 접두어 `Error: `·`Error: Invalid value for MEETING: `는 뗀다
 /// (param_hint를 문자열로 주면 click은 따옴표 없이 찍는다. 자동 이름이면 `'--x'`처럼 따옴표가 붙는다)
+#[cfg(test)]
 fn last_error_line(stderr: &str) -> Option<String> {
     let line = stderr.trim().lines().last()?.trim();
     let line = line.strip_prefix("Error: ").unwrap_or(line);
@@ -352,16 +347,6 @@ pub fn run() {
             applog::write(&format!("app start {} ({} {})", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
             i18n::set(i18n::resolve(&settings.ui_lang, i18n::system_lang().as_deref()));
             let mcp = Arc::new(mcp::McpClient::new(settings.mcp_spawn()));
-            // 비-macOS에서 로컬 임베딩 모델이 설치돼 있고 로컬 모드일 때만 상주 MCP 프로세스를 예열한다 (words-ok)
-            #[cfg(not(target_os = "macos"))]
-            if settings.embedding_provider != "upstage" && settings.has_local_embedding_model() {
-                let warm = mcp.clone();
-                std::thread::spawn(move || {
-                    if let Err(e) = warm.call_tool("status", serde_json::json!({})) {
-                        log_eprintln!("MCP 예열 실패: {e}");
-                    }
-                });
-            }
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
                 config_path,
@@ -482,7 +467,7 @@ pub fn run() {
             llm_key::llm_settings,
             llm_key::llm_settings_save,
             llm_key::llm_default_save,
-            llm_key::embedding_provider_save,
+            llm_key::embedding_model_save,
             llm_key::llm_test,
             llm_key::llm_models,
             voices::voices_list,

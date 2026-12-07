@@ -307,29 +307,6 @@ impl LlmClient {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn post_json_raw_sync(
-        &self,
-        url: &str,
-        body: &Value,
-        provider: &Provider,
-        api_key: &str,
-        total_timeout: Duration,
-        max_retries: usize,
-        cancel: Option<&CancelToken>,
-    ) -> Result<Value, RawHttpError> {
-        self.rt.block_on(self.send_json_raw_with_retries(
-            reqwest::Method::POST,
-            url,
-            Some(body),
-            provider,
-            api_key,
-            total_timeout,
-            max_retries,
-            cancel,
-        ))
-    }
-
-    #[allow(clippy::too_many_arguments)]
     async fn send_json_with_retries(
         &self,
         method: reqwest::Method,

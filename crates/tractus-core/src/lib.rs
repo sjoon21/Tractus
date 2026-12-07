@@ -12,6 +12,7 @@ pub mod diarize;
 pub mod difflib;
 pub mod doctor;
 pub mod docx;
+pub mod embed;
 pub mod export;
 pub mod fbank;
 pub mod fs_compat;
