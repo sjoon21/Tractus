@@ -134,7 +134,7 @@ fn read_floats(fv: &FieldValue<'_>, dst: &mut Vec<f32>) -> Result<()> {
             if b.len() % 4 != 0 {
                 return Err(MlxError::Model("packed floats 길이 오류".into()));
             }
-            for ch in b.chunks_exact(4) {
+            for ch in b.as_chunks::<4>().0.iter() {
                 dst.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
             }
         }
@@ -178,14 +178,14 @@ fn parse_tensor(b: &[u8]) -> Result<(String, HostTensor)> {
         match dt {
             DType::F32 => {
                 let mut v = Vec::with_capacity(rb.len() / 4);
-                for ch in rb.chunks_exact(4) {
+                for ch in rb.as_chunks::<4>().0.iter() {
                     v.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
                 }
                 HostData::F32(v)
             }
             DType::F64 => {
                 let mut v = Vec::with_capacity(rb.len() / 8);
-                for ch in rb.chunks_exact(8) {
+                for ch in rb.as_chunks::<8>().0.iter() {
                     let mut a = [0u8; 8];
                     a.copy_from_slice(ch);
                     v.push(f64::from_le_bytes(a));
@@ -194,14 +194,14 @@ fn parse_tensor(b: &[u8]) -> Result<(String, HostTensor)> {
             }
             DType::I32 => {
                 let mut v = Vec::with_capacity(rb.len() / 4);
-                for ch in rb.chunks_exact(4) {
+                for ch in rb.as_chunks::<4>().0.iter() {
                     v.push(i32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
                 }
                 HostData::I32(v)
             }
             DType::I64 => {
                 let mut v = Vec::with_capacity(rb.len() / 8);
-                for ch in rb.chunks_exact(8) {
+                for ch in rb.as_chunks::<8>().0.iter() {
                     let mut a = [0u8; 8];
                     a.copy_from_slice(ch);
                     v.push(i64::from_le_bytes(a));
