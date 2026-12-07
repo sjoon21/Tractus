@@ -11,29 +11,25 @@ ARCHITECTURE.md   Design backbone (decisions, change log, roadmap, Phase 0 resul
 CLAUDE.md         Working rules for agents and contributors (model and pipeline defaults, data rules)
 WORDS.md          Glossary for user-facing text and the banned-word check
 crates/           Pure Rust core: tractus-core, -index, -llm, -onnx, -mlx, -cli (docs/design/rust-core.md)
-src/tractus/      Legacy Python core, kept for parity fixtures (scripts/gen_parity_fixtures.py)
 app/              Tauri 2 desktop app (Rust + React + TypeScript + Tailwind v4). UI rules: app/DESIGN.md
 recorder/         Swift recorder tractus-rec (diar/: helper tractus-diar); recorder/win/: Windows recorder (Rust)
 scripts/          bootstrap.sh, install.sh, update.sh, clean.sh, build_app_bundle.sh, make_dmg.sh, release.sh
 docs/             setup, usage, cli, mcp, how-it-works, models, ai-services, desktop contract, roadmap, releases/
-tests/            pytest (synthetic meeting fixtures)
-bench/            Benchmarks and evaluations (only metric summaries and reports are committed)
+tests/            Repo script/plugin unittest suite and shared synthetic fixtures (tests/fixtures/)
 plugins/tractus/  Claude Code plugin (MCP)
 ```
 
 ```bash
-uv run pytest                          # unit and CLI tests (no models or API keys)
-cargo test --locked --workspace        # Rust core crates
-uv run pytest -m slow                  # real-model tests (needs models/)
-uv run pytest -m llm                   # real LLM API smoke tests (providers with a key only)
-cd app && pnpm install && pnpm test && pnpm build   # app: vitest, tsc, vite
-cd app/src-tauri && cargo test                      # app Rust tests
-(cd recorder && swift build -c release && swift test)       # recorder (Swift 5.10+)
-(cd recorder/diar && swift build -c release && swift test)  # 9+ speaker helper (Swift 6.2+)
-cd app && pnpm tauri dev               # run the app (browser preview: http://localhost:1420/preview.html, fake data)
-scripts/check_words.sh                 # banned-word check for user-facing text (no output = pass)
-uv run python scripts/check_licenses.py   # copyleft check (Python, npm, Rust)
-scripts/check_pr_title.sh "<title>"    # PR title check (same as CI)
+cargo test --locked --workspace                            # Rust core crates and app backend
+cargo clippy --locked --workspace --all-targets -- -D clippy::correctness
+python3 -m unittest discover -s tests -v                   # repo scripts and plugin checks
+cd app && pnpm install && pnpm test && pnpm build          # app frontend: vitest, tsc, vite
+(cd recorder && swift build -c release && swift test)      # recorder (Swift 5.10+)
+(cd recorder/diar && swift build -c release && swift test) # 9+ speaker helper (Swift 6.2+)
+cd app && pnpm tauri dev                                   # run the app (browser preview: http://localhost:1420/preview.html)
+scripts/check_words.sh                                     # banned-word check for user-facing text (no output = pass)
+python3 scripts/check_licenses.py                          # copyleft check (npm, Rust)
+scripts/check_pr_title.sh "<title>"                        # PR title check (same as CI)
 ```
 
 ## Workflow
@@ -42,8 +38,8 @@ scripts/check_pr_title.sh "<title>"    # PR title check (same as CI)
    Branch names are `<type>/<short-kebab-name>` with a lowercase type from the table below.
 2. Write the change and its tests together. Run the checks above that touch your change.
 3. Open a pull request. Fill in the template. CI runs on Apple Silicon macOS and must pass before merge:
-   - core `pytest` (no slow, llm or network tests) and the copyleft check
-   - app `pnpm test`, `pnpm build`, `cargo test`
+   - repo scripts and plugin `unittest` checks
+   - app `pnpm test`, `pnpm build`, `cargo test --locked --workspace`, `cargo clippy`, and the copyleft check
    - recorder `swift test`
    - banned-word check `scripts/check_words.sh`
    - PR title check (`.github/workflows/pr-title.yml`)
@@ -89,7 +85,7 @@ Revert "[Fix] app: Open the Dock menu on click"
 
 | Scope | Area |
 | --- | --- |
-| `core` | Core crates and shared core code (`crates/`, `src/tractus/`) |
+| `core` | Core crates (`crates/`) |
 | `asr`, `vad`, `diar`, `align`, `voices`, `live`, `itn` | Speech pipeline stages |
 | `search`, `mcp` | Index, embeddings, MCP server |
 | `llm`, `summary`, `minutes`, `ask`, `polish` | AI features and providers |
@@ -139,9 +135,9 @@ The template (`.github/pull_request_template.md`) has four sections and a checkl
 
 The full rules are in [CLAUDE.md](CLAUDE.md). The ones contributors hit most:
 
-- To change a design decision, update [ARCHITECTURE.md](ARCHITECTURE.md) first. Do not change or add a registered ASR model without a new benchmark (`bench/`).
+- To change a design decision, update [ARCHITECTURE.md](ARCHITECTURE.md) first. Do not change or add a registered ASR model without benchmarking.
 - User-facing text follows [WORDS.md](WORDS.md) and goes through `t()` with an English entry in `app/src/en/*.ts`.
 - Display text is read with `store.seg_text(s)`. The original `text` is never changed.
-- Do not commit `models/`, `data/`, `bench/results/raw/` or API keys. AI Hub data and its transcripts must not be redistributed or sent to a remote LLM.
-- No copyleft dependencies (GPL, LGPL, AGPL). `scripts/check_licenses.py` checks Python, npm and Rust.
+- Do not commit `models/`, `data/` or API keys. AI Hub data and its transcripts must not be redistributed or sent to a remote LLM.
+- No copyleft dependencies (GPL, LGPL, AGPL). `scripts/check_licenses.py` checks npm and Rust.
 - Report security issues privately as described in [SECURITY.md](SECURITY.md), not in a public issue.

@@ -8,7 +8,7 @@ OUT="$REPO/dist/windows"
 FFMPEG_DIR=""
 CHECK_ONLY=0
 
-# uv.lock에 고정된 onnxruntime Windows x64 wheel(순수 C API DLL만 추출, Python 런타임 미포함)
+# 고정된 onnxruntime Windows x64 wheel(순수 C API DLL만 추출, Python 런타임 미포함)
 ORT_WHL_URL="https://files.pythonhosted.org/packages/a9/3e/27039badc39a1b01628b6b40b1ff1bf4a886e6dfb2f311c483606b7c86f7/onnxruntime-1.32.0-cp312-cp312-win_amd64.whl"
 ORT_WHL_FILE="onnxruntime-1.32.0-cp312-cp312-win_amd64.whl"
 ORT_WHL_SHA256="efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40"

@@ -16,24 +16,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Core (pytest)
+  scripts:
+    name: Scripts & plugin tests
     runs-on: macos-latest
-    timeout-minutes: 30
-    env:
-      UV_PYTHON_PREFERENCE: only-managed # uv가 받은 파이썬만 (Homebrew 파이썬의 sqlite3는 확장(sqlite-vec)을 못 불러온다)
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Install ffmpeg
-        run: brew install ffmpeg
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          python-version: "3.12" # 번들과 같은 계열 (러너의 Homebrew 파이썬은 3.15라 onnxruntime 휠이 없다)
-      - run: uv sync --locked
-      - run: uv run pytest -q
-      - name: Check Python licenses (no copyleft)
-        run: uv run python scripts/check_licenses.py --only py
+      - name: Run repo script and plugin tests
+        run: python3 -m unittest discover -s tests -v
 
   app:
     name: App & Rust workspace

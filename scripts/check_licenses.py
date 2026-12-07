@@ -1,7 +1,7 @@
 """copyleft 의존성 검사 (CLAUDE.md: GPL·LGPL·AGPL 금지). CI와 손으로 같은 명령을 쓴다.
 
-    uv run python scripts/check_licenses.py            # Python(지금 환경) + npm(app/) + Rust(app/src-tauri, recorder/win)
-    uv run python scripts/check_licenses.py --only py  # 하나만: py | npm | cargo
+    python3 scripts/check_licenses.py              # npm(app/) + Rust(app/src-tauri, recorder/win)
+    python3 scripts/check_licenses.py --only cargo # 하나만: npm | cargo
 
 라이선스 식에 GPL 계열이 아닌 선택지가 하나라도 있으면(`MIT OR GPL-2.0`) 통과다. MPL-2.0 같은 파일 단위 copyleft는 막지 않는다.
 알려진 예외는 ALLOW에 이유와 함께 적는다. 문제가 있으면 종료 코드 1과 목록.
@@ -12,7 +12,6 @@ import json
 import re
 import subprocess
 import sys
-from importlib.metadata import distributions
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,16 +24,6 @@ def bad(expr: str) -> bool:
     """식의 모든 선택지가 GPL 계열이면 True. 빈 식(모름)은 통과시키고 따로 보이지 않는다."""
     alts = [a for a in re.split(r"\s+OR\s+|\s*/\s*|\s*\|\|\s*", expr.strip("() "), flags=re.IGNORECASE) if a.strip()]
     return bool(alts) and all(COPYLEFT.search(a) for a in alts)
-
-
-def python_pkgs() -> list[tuple[str, str]]:
-    out = []
-    for d in distributions():
-        m = d.metadata
-        classifiers = [c.split("::")[-1].strip() for c in m.get_all("Classifier") or [] if c.startswith("License ::")]
-        expr = m.get("License-Expression") or (" OR ".join(classifiers) if classifiers else (m.get("License") or "").splitlines()[0][:200] if m.get("License") else "")
-        out.append((m["Name"], expr))
-    return out
 
 
 def npm_pkgs() -> list[tuple[str, str]]:
@@ -53,9 +42,9 @@ def cargo_pkgs() -> list[tuple[str, str]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", choices=["py", "npm", "cargo"])
+    ap.add_argument("--only", choices=["npm", "cargo"])
     a = ap.parse_args()
-    sources = {"py": python_pkgs, "npm": npm_pkgs, "cargo": cargo_pkgs}
+    sources = {"npm": npm_pkgs, "cargo": cargo_pkgs}
     problems = []
     for key, fn in sources.items():
         if a.only and a.only != key:
