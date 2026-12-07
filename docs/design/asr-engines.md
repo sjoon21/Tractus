@@ -1,5 +1,7 @@
 # 설계: 변환 엔진 고르기·바꾸기·직접 추가 (0.4.2)
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 구현은 `crates/`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 > 상태: 0.4.2에 들어감 (2026-10-21). 목록은 Qwen3-ASR 둘, Whisper·SenseVoice 계열은 직접 추가. 후보 측정은 BuzzASR까지 하고 멈춤.
 > 2026-10-22: BuzzASR을 목록에 넣었다(`asr-ko-mix`, 아래 "BuzzASR 등록").
 

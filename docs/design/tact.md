@@ -1,5 +1,7 @@
 # 택트(Tact): 앱 AI 기능을 맡는 봇 캐릭터
 
+> **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어를 제거했으며 현행 코어·앱 구현은 `crates/`·`app/src/tact/`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
+
 2026-11-30 소유자와 브레인스토밍으로 정함. 이 문서만 보고 계획을 세울 수 있도록 썼다.
 
 **상태: 구현됨** (2026-11-30, 브랜치 `feat/tact`, ARCHITECTURE.md v3.156). 사용자 동작은 [docs/desktop.md §3.11](../desktop.md)이다.

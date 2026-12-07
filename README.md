@@ -6,11 +6,11 @@
 
 # Tractus
 
-**A local-first, pure-Rust AI notes app for macOS that turns recordings and memos into searchable, citable memory — for you and for your AI agents.**
+**A local AI notes app that turns recordings and memos into searchable, citable notes.**
 
-Speech recognition, speaker detection, and search run natively on your Mac (Rust + Apple Silicon MLX, no bundled Python). Audio never leaves the device, and every note is a plain file you own.
+Record and write AI-powered meeting notes right on your device — with on-device speech recognition, semantic search, and local note storage across **macOS (Apple Silicon · MLX)** and **Windows (x64 · ONNX Runtime)**.
 
-[![Release][release-shield]][release-url] [![CI][ci-shield]][ci-url] [![License][license-shield]][license-url] [![macOS][macos-shield]][setup-url] [![Local-first][local-shield]][how-url]
+[![Release][release-shield]][release-url] [![CI][ci-shield]][ci-url] [![License][license-shield]][license-url] [![Platform][platform-shield]][setup-url] [![Local-first][local-shield]][how-url]
 
 **English** · [한국어](README.ko.md)
 
@@ -18,34 +18,44 @@ Speech recognition, speaker detection, and search run natively on your Mac (Rust
 
 <br>
 
-<img src="docs/images/demo-en.gif" alt="Demo: in a recorded note, Enhance turns my rough memo into a full note backed by the transcript; then Claude Code answers a question about the same meeting, citing the note title and time" width="100%">
+<img src="docs/images/demo-en.gif" alt="Demo: in a recorded note, Enhance turns a rough memo into a full note backed by the transcript; then Claude Code answers a question about the same meeting, citing the note title and timestamp" width="100%">
 
-<sub>Recorded note → <b>Enhance</b> (my memo + transcript) → <b>ask Claude Code about the meeting</b> (sample data)</sub>
+<sub>Recorded note → <b>Enhance</b> (memo + transcript) → <b>Ask Claude Code about the meeting</b> (sample data)</sub>
 
 </div>
 
 ## Why Tractus
 
-- 🔒 **Everything heavy runs locally.** Recording, transcription, speaker detection, and smart search run natively on-device with Rust and Apple MLX. No audio is uploaded, and recording, transcription, and search work without any API key.
-- ⚡ **Native Rust core, zero Python runtime.** Core storage, indexing, LLM streaming, MCP server, and local ML inference (`mlx-c` on macOS, `ort` on Windows) run in-process in Rust — fast startup and a ~70 MB DMG.
-- 🤖 **Meeting memory for AI agents.** A built-in MCP server and a one-line Claude Code plugin let Claude Code, Codex, and other agents search your notes and answer with citations like `[Weekly dev sync 00:02:11]`.
-- 🧾 **Every claim points back to the audio.** Each summary item, to-do, and AI answer links to the exact moment in the recording — click to listen.
-- 📁 **Plain files you own.** Notes live in `~/Tractus/meetings/` as audio, JSON, Markdown, and subtitles. Send any note to Obsidian with one click.
-- 🎯 **Measured, not guessed.** Benchmarked on real meetings: Qwen3-ASR-1.7B made 36% fewer character errors than Whisper-large-v3-turbo on Korean meetings (CER 9.49 vs 14.92) and fewer word errors on English meetings (AMI WER 9.50 vs 14.28), transcribing an hour of audio in 8.2 minutes on an M3 ([benchmark](docs/benchmark.md)).
+- 🔒 **Everything runs locally.** Audio capture, transcription, and semantic search (`KURE-v3` on MLX / ONNX Runtime) execute on-device without uploading audio or notes. Recording, transcription, and smart search work without any API key.
+- ⚡ **Pure-Rust core.** Note storage, hybrid SQLite indexing, LLM HTTP/SSE streaming, the MCP server, and local ML inference (`mlx-c` on macOS, `ort` on Windows) run in-process in Rust — fast startup and a ~70 MB macOS DMG.
+- 🤖 **Meeting memory storage for AI agents.** An in-process stdio MCP server (`tractus mcp`) and a one-line Claude Code plugin let Claude Code, Codex, and other MCP clients search notes and cite exact lines like `[Weekly dev sync 00:02:11]`.
+- 🧾 **Every summary links back to audio.** Every summary item, action item, and answer carries line/timestamp citations so you can jump straight to that moment in the recording.
+- 📁 **Easy file sharing.** Notes live in `~/Tractus/meetings/` as compressed audio, JSON transcripts, Markdown, subtitles, and summaries. Export to Word/PDF/ZIP or send to Obsidian in one click.
+- 🎯 **Measured on real meetings.** Measured on Korean and English meeting recordings: `Qwen3-ASR-1.7B` achieved 36% lower character error rate than Whisper-large-v3-turbo on Korean meetings (CER 9.49 vs 14.92) and lower English WER (AMI 9.50 vs 14.28), processing 1 hour of audio in 8.2 minutes on Apple M3 ([benchmark](docs/benchmark.md)).
 
 ## Features
 
-- **Record anything** — in-person (microphone) or video calls (microphone + system audio), pause/resume, memos and bookmarks while recording, quick recording from the menu bar
-- **On-device transcription** — Qwen3-ASR and Whisper on Apple MLX (`mlx-c`) with automatic language detection (Korean, English, and more); drop in audio or video files
-- **Speakers** — automatic speaker detection (Nemotron-3-Diarization + FluidAudio for 9+ speakers), rename speakers, and optional CAM++ voice profiles that suggest names in later recordings
-- **Word sync** — the spoken word highlights during playback (Qwen3-ForcedAligner); click any word to jump there
-- **Enhanced notes** — write rough memos while recording, and Tractus fills in the details from the transcript
-- **Summaries** — meeting minutes, brief, to-dos, lecture, interview, ideas, or your own instructions
-- **Tact** — ask one note or all of your notes; answers cite the lines they're based on
-- **Smart search** — hybrid keyword (SQLite FTS5) plus vector similarity (`sqlite-vec`) search across every note (⌘K)
-- **Organize and export** — favorites, tags, folders; TXT, Markdown, SRT, VTT, CSV, DOCX, PDF, full backup (ZIP), and Send to Obsidian
-- **Calendar** — upcoming events from macOS Calendar appear on Home; record with the event title, and attendee names help recognition
-- **Native feel** — light and dark mode, English and Korean UI, in-app updates
+- **Recording** — in-person (microphone) or video calls (microphone + system audio), pause/resume, timestamped memos & bookmarks, tray quick recording
+- **On-device speech-to-text** — `Qwen3-ASR` (and Whisper on macOS) with automatic language detection (Korean, English, mixed speech, and more), custom vocabulary boosting, plus drag-and-drop audio/video import
+- **Local semantic search** — hybrid keyword (`SQLite FTS5` syllable bigram) + vector similarity (`sqlite-vec`) powered on-device by `KURE-v3` (1024-dim, default on macOS & Windows) or `Qwen3-Embedding 0.6B` (macOS optional), accessed anytime via `⌘K` / `Ctrl+K`
+- **Enhanced notes & summaries** — turn rough memos into full notes grounded in the transcript; generate meeting minutes, briefs, to-dos, lecture notes, interviews, ideas, or custom instructions
+- **AI (LLM)** — ask questions across a single note or all notes; every answer links back to supporting transcript or memo lines
+- **Speakers & word sync (macOS)** — automatic speaker diarization (`Nemotron-3` up to 8 speakers, `FluidAudio` 9+), CAM++ voice profile name suggestions, and word-level playback highlighting (`Qwen3-ForcedAligner`)
+- **Live preview & calendar (macOS)** — real-time transcript preview during recording, macOS Calendar upcoming events, and automatic call-app detection
+- **Organize & export** — favorites, tags, nested folders; TXT, Markdown, SRT, VTT, CSV, DOCX, PDF, full ZIP backup, and Send to Obsidian
+
+### Platform support
+
+| Capability | macOS (Apple Silicon · MLX) | Windows (x64 · ONNX Runtime) |
+| --- | --- | --- |
+| Recording (mic + system audio) | ✅ `tractus-rec` (ScreenCaptureKit) | ✅ `tractus-rec.exe` (WASAPI) |
+| On-device transcription (ASR) | ✅ Qwen3-ASR 1.7B/0.6B, Korean ASR, Whisper | ✅ Qwen3-ASR 1.7B ONNX INT4 |
+| Local smart search (vectors) | ✅ `KURE-v3` (8-bit) / `Qwen3-Embedding 0.6B` | ✅ `KURE-v3` ONNX INT8 |
+| Memo notes, Enhance, Summaries, Tact | ✅ All AI providers & local OpenAI-compatible APIs | ✅ All AI providers & local OpenAI-compatible APIs |
+| Hybrid search, Folders, Exports, Obsidian | ✅ Full | ✅ Full |
+| MCP server (`tractus mcp`) | ✅ CLI binary + Claude Code plugin | ✅ `tractus.exe mcp` |
+| Speaker detection, Word sync, Voice profiles | ✅ Built-in | ⏳ Planned ([Windows roadmap](docs/windows/README.md)) |
+| Live transcription, Calendar, Call detection | ✅ Built-in | ⏳ Planned ([Windows roadmap](docs/windows/README.md)) |
 
 ## Screenshots
 
@@ -93,23 +103,43 @@ Speech recognition, speaker detection, and search run natively on your Mac (Rust
 
 ## Quick start
 
+### macOS (Apple Silicon)
+
 1. Download `Tractus-…-arm64.dmg` from [Releases](https://github.com/sjoon21/Tractus/releases/latest) and drag `Tractus.app` into `Applications`.
-2. Install ffmpeg:
+2. Install `ffmpeg`:
    ```bash
    brew install ffmpeg
    ```
-3. Open the app. The **setup check** walks you through downloading the on-device models and (optionally) adding an AI provider key for summaries and Tact.
+3. Launch Tractus. The **Setup check** guides you through downloading on-device models and optionally adding an AI provider key for summaries and Tact.
 
 > [!NOTE]
-> This build isn't signed or notarized by Apple yet. If macOS says the developer can't be verified, go to System Settings › Privacy & Security and click `Open Anyway`. Building from source and troubleshooting are covered in [Setup](docs/en/setup.md).
+> Release DMGs use an ad-hoc signature without Apple notarization. On first launch, open **System Settings › Privacy & Security** and click `Open Anyway` (or run `xattr -dr com.apple.quarantine /Applications/Tractus.app`). Requirements: Apple Silicon (M1+), macOS 14.4+, 16 GB RAM recommended (8 GB works with lite models).
 
-**Requirements:** Apple Silicon (M1 or later), macOS 14.4+, 16 GB memory recommended (8 GB works with the lite models).
+### Windows (x64)
 
-### Ask Claude Code about your meetings
+1. Download `Tractus_…_x64-setup.exe` from [Releases](https://github.com/sjoon21/Tractus/releases) (or build the latest Pure-Rust + ONNX installer directly with `scripts/build_windows_bundle.sh` — `onnxruntime.dll` and LGPL `ffmpeg.exe` are bundled automatically).
+2. Run the per-user installer. If Windows SmartScreen prompts on first launch, click `More info` › `Run anyway`.
+3. Launch Tractus and download the ONNX models from the **Setup check** screen.
 
-With the app installed, add one plugin to Claude Code — no paths or environment variables to set up:
+**Requirements:** Windows 10/11 (x64), 16 GB RAM recommended, 6+ GB free disk space. See [Setup › Windows](docs/en/setup.md#11-windows-preview).
 
+### Build from source
+
+Requires the Rust toolchain (`cargo`), Node.js 20+ / `pnpm`, and CMake/platform build tools (no Python runtime needed).
+
+```bash
+git clone https://github.com/sjoon21/Tractus.git
+cd Tractus
+scripts/bootstrap.sh && scripts/install.sh   # macOS (or cargo build --release on Windows)
 ```
+
+Full build instructions, environment variables, and troubleshooting: [Setup guide](docs/en/setup.md).
+
+### Ask AI agents about your meetings (MCP)
+
+Add the built-in plugin to Claude Code on macOS (or connect `tractus mcp` / `tractus.exe mcp` on any MCP client):
+
+```text
 /plugin install tractus --marketplace sjoon21/Tractus
 ```
 
@@ -119,81 +149,84 @@ The release moved to October 22 — a week later than planned, because of the pa
 API issue and too little QA time. [Weekly dev sync 00:02:11]
 ```
 
-The plugin bundles the MCP tools (search, transcripts, summaries, to-dos), a meeting-memory skill, and `/tractus:recap last week` for a period recap. Your notes stay on your Mac; only what Claude reads is sent to Claude. See [Agents (MCP)](docs/en/mcp.md).
+The MCP server exposes 6 read-only tools (status, search, list, transcript, summaries, to-dos) plus validated `save_summary`. Your notes stay local; only text returned to the agent is visible to that agent's model. See [Agents (MCP)](docs/en/mcp.md).
 
 ## Privacy
 
 | Data | Where it goes |
 | --- | --- |
-| Audio, speaker voice profiles | Stays on your Mac. Never uploaded. |
-| Notes, metadata, search data | Local files (`~/Tractus/meetings/`) and a local SQLite database |
-| Summaries and questions to Tact | Only the needed text is sent to the AI provider you choose (Upstage, OpenAI, Claude, Gemini, or any OpenAI-compatible API — including one running on your Mac) |
+| Audio & speaker voice profiles | Stays on your device. Never uploaded. |
+| Notes, metadata & search vectors (`KURE-v3` / `Qwen3-Embedding`) | Stored locally in `~/Tractus/meetings/` and `~/Tractus/.tractus/index.sqlite`. Never sent externally. |
+| Summaries, Enhance & Tact Q&A | Sends only the needed note text/segments to the LLM provider you configure (Upstage, OpenAI, Claude, Gemini, or any OpenAI-compatible local endpoint such as Ollama, vLLM, or LM Studio) |
 
-Without any AI key you can still record, transcribe, detect speakers, search, and export. Details: [How it works](docs/en/how-it-works.md).
+Everything outside AI generation works offline with no API key. Enable `TRACTUS_LOCAL_ONLY=1` (`--local-only`) to restrict LLM requests strictly to loopback hosts (`localhost` / `127.0.0.1` / `::1`). Details: [How it works](docs/en/how-it-works.md).
 
 ## FAQ
 
-<details><summary><strong>macOS says the developer can't be verified. Is that safe?</strong></summary>
+<details><summary><strong>Why does macOS or Windows show an unverified-app warning on first launch?</strong></summary>
 
 <br>
 
-> Tractus is a personal open-source project and isn't signed or notarized by Apple (that needs a paid developer account). The DMG on Releases is built from this repository, and each release lists its SHA-256 checksum. To open it the first time, go to System Settings › Privacy & Security and click `Open Anyway`, or run `xattr -dr com.apple.quarantine /Applications/Tractus.app`. In-app updates are signed with the project's own update key and checked before installing.
+> Tractus is an independent open-source project and isn't signed with paid Apple Developer notarization or an Authenticode certificate. Release binaries are built directly from this repository with published SHA-256 checksums. On macOS, click `Open Anyway` in **System Settings › Privacy & Security** (or run `xattr -dr com.apple.quarantine /Applications/Tractus.app`); in-app updates on macOS are still verified against the project's signing key. On Windows SmartScreen, click `More info` › `Run anyway`.
 
 </details>
 
-<details><summary><strong>Does it work offline, or without an AI key?</strong></summary>
+<details><summary><strong>Does it work offline, or without an API key?</strong></summary>
 
 <br>
 
-> Yes. Recording, transcription, speaker detection, word sync, search, and export run on your Mac and work offline once the models are downloaded. Only summaries, minutes, enhanced notes, and Tact need an AI provider, and you can point those at a model running on your own Mac (any OpenAI-compatible server such as Ollama or LM Studio).
+> Yes. Once models are downloaded, recording, transcription, smart semantic search (`KURE-v3` / `Qwen3-Embedding`), speaker detection (macOS), word sync (macOS), and export run offline on your device. Summaries, Enhanced notes, and Tact Q&A require an LLM endpoint — which can also be a local OpenAI-compatible server like Ollama, vLLM, or LM Studio with `TRACTUS_LOCAL_ONLY=1`.
 
 </details>
 
-<details><summary><strong>How much does it download, and how much memory does it need?</strong></summary>
+<details><summary><strong>How much disk space and memory do the models need?</strong></summary>
 
 <br>
 
-> The lite setup is about 1.2 GB of models and runs on 8 GB of memory. The standard setup (best transcription, speakers, word sync, smart search) is about 4.6 GB and wants 16 GB of memory. Everything is about 5.7 GB. The app itself is a ~70 MB DMG (pure Rust core, no bundled Python runtime). You can start with one transcription engine and add the rest later from the Models screen.
+> - **macOS (Apple Silicon · MLX):** Required minimum is `~1.0 GB` (0.6B ASR, 8 GB RAM) or `~2.5 GB` (1.7B ASR, 16 GB RAM). Lite preset is `~1.2 GB`; standard preset (ASR 1.7B, speaker detection, word sync, `KURE-v3` search, voice profiles) is `~5.2 GB`. The app DMG itself is `~70 MB`.
+> - **Windows (x64 · ONNX):** Required minimum is `~4.4 GB` (`Silero VAD` + `Qwen3-ASR 1.7B ONNX`); adding `KURE-v3 ONNX INT8` smart search brings standard setup to `~5.9 GB`. Memory: 16 GB recommended.
 
 </details>
 
-<details><summary><strong>Does Tractus join my meeting?</strong></summary>
+<details><summary><strong>Which local embedding model does smart search use?</strong></summary>
 
 <br>
 
-> No bot joins. Tractus records your microphone, and for video calls also the sound playing on your Mac (system audio). Please let the other people know you're recording.
+> Both macOS and Windows default to **KURE-v3** (Matryoshka 1024-dim — `voyagar/KURE-v3-mlx-8bit` on macOS, `voyagar/KURE-v3-onnx-int8` on Windows) for strong Korean + cross-lingual retrieval completely on-device. On macOS, you can also switch in **Settings › Smart search engine** (or `TRACTUS_EMBED=qwen`) to **Qwen3-Embedding 0.6B 8-bit** (~650 MB) for a smaller footprint or broader multilingual coverage; Tractus automatically rebuilds search vectors on switch.
 
 </details>
 
-<details><summary><strong>Where are my notes and recordings?</strong></summary>
+<details><summary><strong>Does Tractus join my meetings as a bot?</strong></summary>
 
 <br>
 
-> In `~/Tractus/meetings/`, one folder per note: compressed audio, `transcript.json`, Markdown, subtitles, and summaries. Models live in the app's settings folder (`~/Library/Application Support/dev.tractus.app/models`) unless you choose another place. API keys are kept in per-provider files there with `0600` permissions, never in your notes folder.
+> No bots join your calls. Tractus captures your microphone and local system audio playback directly on your device (`ScreenCaptureKit` on macOS, `WASAPI` loopback on Windows). Please inform call participants when recording.
 
 </details>
 
-<details><summary><strong>What can AI agents (MCP) see and do?</strong></summary>
+<details><summary><strong>Where are notes, models, and API keys stored?</strong></summary>
 
 <br>
 
-> The MCP server and Claude Code plugin run on your Mac and read only your notes folder. Six tools only read (status, search, list, transcript, summaries, to-dos); one, `save_summary`, writes a summary after validating it. The MCP server never calls an AI model itself and never gets your API keys. Whatever the agent reads may be sent to that agent's own AI provider.
+> - **Notes & index:** `~/Tractus/meetings/` (one folder per note: Opus audio, `transcript.json`, Markdown, subtitles, summaries) and `~/Tractus/.tractus/index.sqlite`. Override with `TRACTUS_HOME`.
+> - **Models:** `~/Library/Application Support/dev.tractus.app/models/` on macOS; `%LOCALAPPDATA%\dev.tractus.app\models\` on Windows. Override with `TRACTUS_MODELS_DIR`.
+> - **API keys:** Stored in the app config directory (`~/Library/Application Support/dev.tractus.app/` with `0600` permissions on macOS; `%APPDATA%\dev.tractus.app\` on Windows), never inside your notes folder.
 
 </details>
 
-<details><summary><strong>Which languages does it understand?</strong></summary>
+<details><summary><strong>What can MCP AI agents see and do?</strong></summary>
 
 <br>
 
-> The transcription engine detects the language by itself and handles Korean, English, and mixed speech well; it also covers Chinese, Japanese, and other languages Qwen3-ASR supports. Add product names and people's names to the Dictionary to improve recognition. The app's screens are in English and Korean.
+> The local `tractus mcp` server only accesses your configured `TRACTUS_HOME` notes folder. Six tools are read-only (`status`, `search`, `list_notes`, `get_transcript`, `get_summaries`, `list_todos`), and only `save_summary` writes validated structured summaries. The MCP server never reads your LLM API keys and makes no LLM calls itself.
 
 </details>
 
-<details><summary><strong>Windows or Intel Macs?</strong></summary>
+<details><summary><strong>Which languages and hardware platforms are supported?</strong></summary>
 
 <br>
 
-> Windows: a **preview** installer (`Tractus_…_x64-setup.exe`, Windows 11 x64, 16 GB of memory recommended) is on [Releases](https://github.com/sjoon21/Tractus/releases/latest) using the native Rust core and ONNX Runtime (`ort`, no Python bundled). Recording, transcription, summaries, Tact, search, and export work; speaker detection, word sync, voice profiles, live transcription, smart search, calendar, and call detection are locked for now. See [Setup › Windows preview](docs/en/setup.md#11-windows-preview). Intel Macs: no, the macOS on-device models require Apple Silicon (MLX).
+> Speech recognition automatically detects Korean, English, Korean–English code-switching, Chinese, Japanese, and other languages supported by Qwen3-ASR. The desktop UI supports English and Korean. Supported platforms are **macOS 14.4+ (Apple Silicon M1+)** and **Windows 10/11 (x64)**; Intel Macs are not supported because the macOS backend targets Apple Silicon MLX.
 
 </details>
 
@@ -201,45 +234,45 @@ Without any AI key you can still record, transcribe, detect speakers, search, an
 
 [![Rust][rust-badge]][rust-url] [![MLX][mlx-badge]][mlx-url] [![ONNX Runtime][ort-badge]][ort-url] [![Tauri][tauri-badge]][tauri-url] [![React][react-badge]][react-url] [![Tailwind][tailwind-badge]][tailwind-url] [![Swift][swift-badge]][swift-url] [![SQLite][sqlite-badge]][sqlite-url] [![MCP][mcp-badge]][mcp-url]
 
-Tractus is a pure-Rust workspace + Tauri 2 desktop app with no bundled Python runtime:
+Tractus is a pure-Rust workspace + Tauri 2 desktop application with no bundled Python runtime:
 
 | Component | Role |
 | --- | --- |
-| `crates/tractus-core` | Note storage, file locking, audio/DSP front-end, prompts, templates, export (DOCX/MD/SRT/VTT/CSV/ZIP), Obsidian sync, model registry |
-| `crates/tractus-index` | SQLite FTS5 syllable-bigram + `sqlite-vec` hybrid search and incremental indexing |
-| `crates/tractus-llm` | OpenAI-compatible HTTP/SSE LLM client, AI workflows, Upstage embeddings, resumable model downloader |
-| `crates/tractus-mlx` | macOS Apple Silicon local inference via dynamic `mlx-c` FFI (Silero VAD, Qwen3-ASR/Embedding/Aligner, Whisper, Nemotron Diarization, CAM++) |
-| `crates/tractus-onnx` | Cross-platform / Windows ONNX Runtime (`ort`) local inference (Silero VAD, Qwen3-ASR, CAM++) |
+| `crates/tractus-core` | Note store, file locking, audio/DSP front-end, prompts, templates, DOCX/MD/SRT/VTT/CSV/ZIP export, Obsidian sync, model/capability registry |
+| `crates/tractus-index` | SQLite FTS5 syllable-bigram + `sqlite-vec` (1024-dim) hybrid search & incremental indexing |
+| `crates/tractus-llm` | OpenAI-compatible HTTP/SSE LLM client, AI workflows (summarize/minutes/enhance/polish/ask), resumable HF/URL model downloader |
+| `crates/tractus-mlx` | macOS Apple Silicon inference via dynamic `mlx-c` FFI (Silero VAD, Qwen3-ASR/ForcedAligner/Embedding, KURE-v3, Whisper, Nemotron Diarization, CAM++) |
+| `crates/tractus-onnx` | Cross-platform & Windows ONNX Runtime (`ort`) inference (Silero VAD, Qwen3-ASR, KURE-v3 INT8, CAM++) |
 | `crates/tractus-cli` | Single native `tractus` binary for CLI workflows and the stdio JSON-RPC MCP server |
 | `app/` | Tauri 2 desktop shell (in-process Rust core) + React 19 + TypeScript + Tailwind CSS v4 |
-| `recorder/` | macOS Swift audio capture (`tractus-rec`) & 9+ speaker helper (`tractus-diar`); `recorder/win/` Rust WASAPI recorder |
+| `recorder/` | macOS Swift audio capture (`tractus-rec`) & 9+ speaker helper (`tractus-diar`); `recorder/win/` Rust WASAPI recorder (`tractus-rec.exe`) |
 
 ## Documentation
 
-User guides are in English; developer and architecture docs are primarily in Korean.
+User guides are available in English and Korean; developer and architecture docs are primarily in Korean.
 
 | Doc | What's in it |
 | --- | --- |
-| [Setup](docs/en/setup.md) | Installer, building from source, permissions, updates, troubleshooting |
-| [Usage](docs/en/usage.md) | Creating notes, speakers and editing, summaries and Tact, shortcuts |
-| [AI providers and keys](docs/en/ai-services.md) | Configuring AI providers, default models, smart search options |
-| [Agents (MCP)](docs/en/mcp.md) | Claude Code plugin, Codex and other agents, the 7 MCP tools |
-| [How it works](docs/en/how-it-works.md) | Architecture, what stays local and what leaves your Mac |
-| [Rust core design](docs/design/rust-core.md) (Korean) | Pure Rust workspace architecture, MLX/ONNX backends, and bundle sizing |
-| [Models and licenses](docs/models.md) (Korean) | Model downloads, registry, licenses, and selection rationale |
-| [CLI](docs/cli.md) (Korean) | The `tractus` command line: transcribe, summarize, ask, search, export |
-| [Speech recognition benchmark](docs/benchmark.md) (Korean) | Qwen3-ASR vs Whisper vs Nemotron on Korean and English meetings |
-| [Architecture](ARCHITECTURE.md) (Korean) | Design decisions, change log, benchmark results |
-| [Roadmap](docs/roadmap.md) (Korean) | What's done, what's next, known limits |
-| [Contributing](CONTRIBUTING.md) | Dev setup, tests, Clippy/CI rules, commit and PR conventions |
+| [Setup](docs/en/setup.md) ([한국어](docs/setup.md)) | Installers, building from source, permissions, updates, Windows guide, troubleshooting |
+| [Usage](docs/en/usage.md) ([한국어](docs/usage.md)) | Recording, memo notes, speakers & editing, summaries, Tact, shortcuts |
+| [AI providers and keys](docs/en/ai-services.md) ([한국어](docs/ai-services.md)) | LLM provider setup, local LLMs (Ollama/vLLM), `KURE-v3` vs `Qwen3-Embedding` smart search |
+| [Agents (MCP)](docs/en/mcp.md) ([한국어](docs/mcp.md)) | Claude Code plugin, Codex / Antigravity / desktop MCP config, the 7 MCP tools |
+| [How it works](docs/en/how-it-works.md) ([한국어](docs/how-it-works.md)) | Pure-Rust architecture, data flow, and privacy boundaries |
+| [Rust core design](docs/design/rust-core.md) (Korean) | 6-crate workspace architecture, MLX/ONNX backends, and bundle sizing |
+| [Models and licenses](docs/models.md) (Korean) | Model registry (`macOS` & `Windows`), presets, sizes, and licenses |
+| [CLI](docs/cli.md) (Korean) | `tractus` terminal commands (transcribe, summarize, ask, index, search, export, mcp) |
+| [Speech recognition benchmark](docs/benchmark.md) (Korean) | Qwen3-ASR vs Whisper vs Nemotron benchmarks on Korean & English meetings |
+| [Architecture](ARCHITECTURE.md) (Korean) | Core design decisions, changelog, and Phase 0 benchmark baseline |
+| [Roadmap](docs/roadmap.md) (Korean) | Completed milestones, active roadmap, and known limits |
+| [Contributing](CONTRIBUTING.md) | Dev environment, Cargo/Vitest checks, Clippy/CI gates, commit & PR format |
 
 ## Contributing
 
-Bug reports and feature ideas are welcome in [GitHub Issues](https://github.com/sjoon21/Tractus/issues). For code contributions, read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue privately, see [SECURITY.md](SECURITY.md).
+Bug reports and feature requests are welcome in [GitHub Issues](https://github.com/sjoon21/Tractus/issues). Before opening a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[Apache License 2.0](LICENSE). Each bundled or downloaded model has its own license — see [NOTICE](NOTICE) and [Models and licenses](docs/models.md).
+[Apache License 2.0](LICENSE). Bundled and downloaded models have their own licenses — see [NOTICE](NOTICE) and [Models and licenses](docs/models.md).
 
 <p align="right"><a href="#readme-top">Back to top ↑</a></p>
 
@@ -249,9 +282,9 @@ Bug reports and feature ideas are welcome in [GitHub Issues](https://github.com/
 [ci-url]: https://github.com/sjoon21/Tractus/actions/workflows/ci.yml
 [license-shield]: https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge
 [license-url]: LICENSE
-[macos-shield]: https://img.shields.io/badge/macOS-Apple_Silicon-000000?style=for-the-badge&logo=apple&logoColor=white
+[platform-shield]: https://img.shields.io/badge/platform-macOS_%7C_Windows-000000?style=for-the-badge
 [setup-url]: docs/en/setup.md
-[local-shield]: https://img.shields.io/badge/local--first-audio_stays_on_Mac-2ea44f?style=for-the-badge
+[local-shield]: https://img.shields.io/badge/local--first-audio_%26_search_on_device-2ea44f?style=for-the-badge
 [how-url]: docs/en/how-it-works.md
 [rust-badge]: https://img.shields.io/badge/Rust-000000?style=flat&logo=rust&logoColor=white
 [rust-url]: https://www.rust-lang.org

@@ -1,15 +1,18 @@
-# Tractus — 아키텍처 백본 v3 (2026-10-01)
+# Tractus — 아키텍처 백본 및 결정 기록
 
-> **라이선스: Apache-2.0** · **원칙: Local-first + LLM은 API로 접근**
+> **현행 아키텍처 (v0.7.1 + PR #163, 2026-12):** Tractus는 Python 런타임 없이 동작하는 **순수 Rust 6크레이트 워크스페이스(`crates/tractus-{core,index,llm,mlx,onnx,cli}`)** + Tauri 2 데스크톱 앱(`app/`)으로 완전히 전환했습니다.
+> - **멀티 플랫폼 로컬 실행:** macOS(Apple Silicon · `mlx-c`)와 Windows(x64 · `ort` ONNX Runtime) 모두에서 녹음·텍스트 변환·로컬 스마트 검색이 동작합니다.
+> - **스마트 검색 임베딩:** `PR #163`에서 Upstage 원격 임베딩(`solar-embedding-2`)을 제거하고, macOS(`KURE-v3-mlx-8bit`)·Windows(`KURE-v3-onnx-int8`) 기본값으로 **로컬 `KURE-v3`(Matryoshka 1024차원)**를 채택했습니다(macOS에서는 경량 `Qwen3-Embedding-0.6B-8bit` 선택 가능).
+> - **문서 성격:** §0~§9는 2026-10 초기 설계부터 누적된 **역사적 결정 기록**을 보존하며, 현행 Rust 구조 세부는 [docs/design/rust-core.md](docs/design/rust-core.md)와 [CLAUDE.md](CLAUDE.md)를 기준으로 합니다.
 >
-> **제품 정체성(2026-10-08): 메모·노트 앱이다. 녹음은 노트를 텍스트 변환·요약·AI 질문·검색으로 확장하는 기능이다.** 화면에서는 `노트`라고 부르고, 코드·CLI·JSON의 `meeting`(`meetings/`, `meeting_id`)은 그대로 둔다(WORDS.md §2).
->
-> v2(서버형·엔터프라이즈 중심)에서 방향을 바꿨다. 사용자의 기기에서 녹음·전사·저장·검색이 끝나고, LLM만 OpenAI 호환 API로 호출한다.
-> LLM이 로컬 Gemma 4 31B이든 Claude·OpenAI·Gemini·Upstage이든 **앱 입장에서는 전부 `base_url` + `model`만 다른 같은 API**다.
+> **라이선스: Apache-2.0** · **원칙: Local-first + LLM은 OpenAI 호환 API로 접근** · **제품 정체성: 메모·노트 앱 (화면 `노트`, 코드/CLI/JSON `meeting`)**
 
 ## 변경 이력
 
 | 날짜 | 버전 | 변경 |
+| --- | --- | --- |
+| 2026-12-07 | PR #163 | **로컬 `KURE-v3` 1024차원 임베딩 전환 및 Upstage 원격 임베딩 제거(브랜치 `feat/kure-v3-embedding`, 머지 `f3d7f0d`).** (1) `voyagar/KURE-v3-mlx-8bit`(macOS MLX 8-bit, BF16 대비 최소 코사인 `0.99983`, 1.16GB 모델 가중치)와 `voyagar/KURE-v3-onnx-int8`(Windows ONNX INT8 `MatMulNBits`, 최소 코사인 `0.99958`, 1.40GB 단일 그래프)을 변환·검증·등록했다. (2) `crates/tractus-core/src/embed.rs`, `tractus-mlx/src/kure_embed.rs`, `tractus-onnx/src/kure_embed.rs`에 로컬 KURE-v3 추론을 구현해 macOS(기본 `KURE-v3` + 선택 `Qwen3-Embedding 0.6B`)와 Windows(`KURE-v3 ONNX INT8`, Windows 스마트 검색 잠금 해제)에서 완전 로컬 검색이 돈다. (3) `tractus-llm`의 Upstage 원격 임베딩 클라이언트(`embed.rs`)와 설정의 `embedding_provider: "upstage"` 경로를 완전히 제거하고 `embedding_model: "kure" | "qwen"` 및 `TRACTUS_EMBED=kure|qwen`으로 단순화했다(CI 14/14 통과). |
+| 2026-12-07 | v0.7.1 | **잔여 Python 코어(`src/tractus/`) 제거 및 단일 Rust 워크스페이스 정리(v0.7.0~v0.7.1).** `v0.7.0`에서 앱 번들의 Python 런타임을 걷어내 Mac `.app` 크기를 469MB → **211MB**(DMG **70MB**)로 줄인 데 이어, `v0.7.1`에서 저장소에 남아 있던 옛 Python 코어·테스트(`src/tractus/`, `uv.lock`, `pyproject.toml`)를 삭제하고 Rust 크레이트 6개 + Tauri 백엔드 단일 워크스페이스로 합쳤다. Rust 컴파일 경고를 0개로 고정하고 CI(`cargo clippy -- -D warnings`)에 반영했다. |
 | --- | --- | --- |
 | 2026-10-30 | v3.79 | **0.5.3 릴리스 준비(브랜치 `feat/univa-8bit`).** 버전 0.5.3을 다섯 매니페스트와 잠금 파일에 맞췄다(소유자는 0.5.2.1을 말했지만 Tauri 업데이트·Cargo·npm이 세 자리 semver만 받고 `0.5.2-1`은 0.5.2보다 낮고 `0.5.2+1`은 같은 버전이라 업데이트가 가지 않아 0.5.3으로 냈다). 0.5.2 이후: 한국어 파인튜닝 엔진 8bit 변환본 교체(v3.78). 릴리스 노트 `docs/releases/v0.5.3.md`, 로드맵 항목. |
 | 2026-10-30 | v3.80 | **스마트 교정 흐름 개선(브랜치 `feat/polish-flow`).** 제안을 수락·거절하면 다음 제안으로 자동 이동(스크롤·`수락` 초점·잠깐 밝힘), 제안 막대에 남은 제안 위치 눈금과 `다음 제안` 단추, 툴바에 AI 서비스 선택(요약과 같은 `LlmServicePicker`: 전에는 요약 탭에서 고른 서비스를 쓰는데 스마트 교정 쪽에는 고르는 칸이 없었다). 대화상자(`<dialog>`) 공용 크기를 키웠다(폭 440 → 560px, 제목 17px·본문 14px, 여백 확대. 업데이트 창이 한가운데 작은 카드로 보인다는 지적. 점검 창 760px·직접 요약 창 680px). 코어·저장 형식 변경 없음. 설계: docs/design/transcript-polish.md. |
@@ -189,7 +192,11 @@
 
 ---
 
-## 0. 결정 사항 요약
+## 0. 결정 사항 요약 (2026-10 초기 결정 + v0.7+ 현행 보완)
+
+> **v0.7+ 현행 요약:** 아래 D1~D7 중 **D1·D2·D6**은 순수 Rust 전환(v0.7.0~v0.7.1)과 `PR #163`에서 다음과 같이 발전했다.
+> - **D1·D2 (런타임·플랫폼):** ASR·임베딩·코어 전체가 Python `mlx-audio`/`openai` SDK 대신 순수 Rust(`tractus-core` + `tractus-mlx` + `tractus-onnx` + `tractus-llm`) 프로세스 내 추론으로 통합됐고, macOS(MLX)와 Windows x64(ONNX Runtime)를 모두 지원한다.
+> - **D6 (임베딩):** macOS/Windows 기본값은 **로컬 `KURE-v3` (Matryoshka 1024차원)**이며 macOS에서는 경량 `Qwen3-Embedding-0.6B-8bit` 선택을 지원한다. **상용 API 임베딩(Upstage `solar-embedding-2`)은 PR #163에서 제거해 검색은 100% 로컬만 수행한다.**
 
 | # | 결정 | 근거 |
 | --- | --- | --- |
@@ -220,31 +227,30 @@
 ```
 ┌──────────────────────────── 사용자 기기 (항상 로컬) ────────────────────────────┐
 │                                                                                │
-│  녹음/업로드 ─▶ FFmpeg(16kHz mono) ─▶ Silero VAD 청킹 ─▶ Qwen3-ASR (mlx-audio)  │
-│                                                          프로세스 내 호출·로컬 │
+│  녹음/가져오기 ─▶ FFmpeg(16kHz mono) ─▶ Silero VAD ─▶ Qwen3-ASR (MLX/ONNX Rust) │
+│                                                          프로세스 내 추론·로컬 │
 │                                                                │               │
 │                                                                ▼               │
 │  ~/Tractus/ (원본 데이터)  ◀──── transcript.json / transcript.md / notes.md      │
 │        │                                                                       │
 │        ▼                                                                       │
-│  index.sqlite (FTS5 + sqlite-vec)  ◀── [임베딩 엔드포인트] 기본: 로컬 Qwen3-Emb  │
+│  index.sqlite (FTS5 + sqlite-vec) ◀─ 로컬 임베딩: KURE-v3 (기본) / Qwen3 (Mac) │
 │        │                                                                       │
-│        ├──▶ MCP 서버 (stdio) ─────▶ Claude Code / Codex CLI / Antigravity CLI  │
+│        ├──▶ 내장 MCP 서버 (stdio) ──▶ Claude Code / Codex CLI / MCP 클라이언트  │
 │        │                                                                       │
 └────────┼───────────────────────────────────────────────────────────────────────┘
-         │  (사용자가 선택한 작업에 한해 텍스트만 전송)
+         │  (요약·노트 완성·택트 등 사용자가 선택한 LLM 작업에 한해 텍스트만 전송)
          ▼
-   [LLM 엔드포인트]  ── 로컬/사내 Gemma 4 31B │ OpenAI │ Claude │ Gemini │ Upstage
+   [LLM 엔드포인트]  ── 로컬/사내 Ollama·vLLM·Gemma │ OpenAI │ Claude │ Gemini │ Upstage
 ```
 
 | 구성요소 | 위치 | 상용 대체 가능? | 비고 |
 | --- | --- | --- | --- |
 | 오디오 원본 | **로컬 고정** | ✗ | 외부 전송 없음 |
-| ASR | **로컬 고정** | 현재 ✗ (필요 시 `Transcriber` 뒤에 HTTP 구현 추가) | 오디오는 가장 민감한 데이터. mlx-audio를 프로세스 안에서 호출한다(D1) |
+| ASR | **로컬 고정** | 현재 ✗ | 순수 Rust 프로세스 내 실행 (`tractus-mlx` / `tractus-onnx`) |
 | 전사·메모·요약 저장 | **로컬 고정** | ✗ | Markdown + JSON 파일 |
-| 검색 인덱스 | **로컬 고정** | ✗ | SQLite 단일 파일 |
-| 임베딩 | 로컬 기본 | ○ (OpenAI, Gemini, Upstage) | 공급자 변경 시 전체 재색인 필요 (§4.2) |
-| LLM (요약·추출·Q&A) | **API** | ○ (5개 공급자) | 로컬 Gemma도 API로 접근 |
+| 검색 인덱스·임베딩 | **로컬 고정** | ✗ (PR #163에서 원격 임베딩 제거) | SQLite (`FTS5` + `sqlite-vec`), `KURE-v3`(기본) / `Qwen3-Embedding`(Mac 선택) |
+| LLM (요약·추출·Q&A) | **OpenAI 호환 API** | ○ (5개 공급자 + 로컬 직접 입력) | 로컬 Ollama/vLLM도 동일 HTTP/SSE 클라이언트(`tractus-llm`)로 접근 |
 
 **외부로 나가는 데이터는 "LLM 호출 시 프롬프트에 담긴 텍스트"뿐**이다. 설정에 `local_only = true`를 두면 LLM·임베딩 모두 로컬 엔드포인트만 허용한다(완전 오프라인 모드).
 
@@ -599,7 +605,9 @@ Anthropic은 OpenAI 호환 레이어를 "테스트·비교용이며 장기 운�
 
 ### 4.2 임베딩
 
-**결정 (2026-10-02 실측): 공식 `Qwen/Qwen3-Embedding-0.6B` 가중치(Apache-2.0, revision `97b0c614` 고정)를 bf16으로 mlx-lm(MIT)에 올려 직접 실행한다.** *(2026-10-15 변경: `mlx-community/Qwen3-Embedding-0.6B-8bit`(revision `407ad232`, 0.6GB)로 바꿨다. 아래 표의 실측은 bf16 기준이고 8bit는 검색 평가를 돌리지 않았다(소유자 면제), v3.29.)* 1024차원, 오른쪽 패딩 + 마지막(EOS) 토큰 풀링 + L2 정규화, 질의에만 `Instruct: …\nQuery:` 지시문(모델 카드 기본값, 영어)을 붙인다.
+> **현행 기본값 (PR #163, 2026-12-07):** 기본 임베딩은 **로컬 `KURE-v3` (Matryoshka 1024차원)**다. macOS는 `voyagar/KURE-v3-mlx-8bit`(1.16GB 가중치, `tractus-mlx`), Windows는 `voyagar/KURE-v3-onnx-int8`(1.40GB 단일 ONNX INT8, `tractus-onnx`)을 직접 돌린다. macOS에서는 경량·다국어용 `mlx-community/Qwen3-Embedding-0.6B-8bit`(633MB 가중치)로 전환할 수 있고(`TRACTUS_EMBED=kure|qwen`), **Upstage 원격 임베딩은 PR #163에서 제거해 스마트 검색은 100% 로컬에서만 실행한다.** 아래는 2026-10 초기 Qwen3-Embedding 선정 시의 실험 기록이다.
+
+**초기 결정 (2026-10-02 실측):** 공식 `Qwen/Qwen3-Embedding-0.6B` 가중치(Apache-2.0, revision `97b0c614` 고정)를 bf16으로 mlx-lm(MIT)에 올려 직접 실행한다. *(2026-10-15 변경: `mlx-community/Qwen3-Embedding-0.6B-8bit`(revision `407ad232`, 0.6GB)로 바꿨다. 아래 표의 실측은 bf16 기준이고 8bit는 검색 평가를 돌리지 않았다(소유자 면제), v3.29.)* 1024차원, 오른쪽 패딩 + 마지막(EOS) 토큰 풀링 + L2 정규화, 질의에만 `Instruct: …\nQuery:` 지시문(모델 카드 기본값, 영어)을 붙인다.
 
 | 확인 항목 | 결과 |
 | --- | --- |
@@ -743,31 +751,22 @@ Claude Code, Codex CLI, Antigravity CLI(agy)가 Tractus를 도구로 쓰도록 *
 
 ## 7. 기술 스택
 
+> **v0.7.1 + PR #163 현행 요약:** 아래 표는 초기 Python 스택에서 순수 Rust 6크레이트로 이전한 뒤의 현행 구성(위쪽 6행)과, 이전 전 Python 단계에서 참고·사용했던 구성(취소선)을 함께 적는다. 현행 바이너리·번들은 Python을 포함하지 않는다.
+
 | 영역 | 선택 | 라이선스 | 비고 |
 | --- | --- | --- | --- |
-| 코어 / CLI / 로컬 API | Python 3.12, FastAPI, Typer | MIT | |
-| 공용 코어(이전 중) | Rust `crates/tractus-core` (순수 Rust: `fs_compat`·`pytext`·`glossary`·`itn`·`vad`·`asr`·`store`·`notes`·`align`·`polish`·`calendar_event`·`index_text`·`audio`·`organize`·`prompts`·`summary_templates`·`summary_io`·`minutes`·`docx`·`export`·`obsidian`·`sample_note`·`deferred`·`attach`·`ask`·`models_registry`·`models_ops`·`doctor`·`fbank`·`voices`·`mel`·`live`·`diarize`) | Apache-2.0 | `docs/design/rust-core.md` |
-| CLI · MCP 서버 (1-E · 2-B · 2-C1) | Rust `crates/tractus-cli` (`tractus` 바이너리: stdio JSON-RPC `mcp`, `index [--rebuild]`, `doctor`, `models`, `voices`) | Apache-2.0 | `docs/design/rust-core.md` §12 ~ §14 |
-| LLM · 모델 다운로더 (1-C ~ 1-E) | Rust `crates/tractus-llm` (`reqwest 0.13` + `rustls` `ring` + `tokio 1`, `CancelToken` · `embed` · `models_download`) | Apache-2.0 | `docs/design/rust-core.md` §10 ~ §12 |
-| 검색 색인 (Phase 1-A2 · 1-D) | Rust `crates/tractus-index` (`rusqlite` `bundled` + `sqlite-vec 0.1.9`, `ask_search` · `sync_cancellable`) | Apache-2.0 | `docs/design/rust-core.md` §8 · §11 |
-| ONNX 추론 (Phase 2-A · 2-B) | Rust `crates/tractus-onnx` (`ort 2.0.0-rc.15` `load-dynamic`·`rustfft`·`half`·`tokenizers`, Windows/CPU VAD · Qwen3-ASR · `CAM++`) | Apache-2.0 | `docs/design/rust-core.md` §7 · §13 |
-| macOS MLX 추론 (Phase 2-C1 · 2-C2 · 2-C3) | Rust `crates/tractus-mlx` (`dlopen` `mlx-c 0.8.0`: `Silero VAD v6` · `Qwen3-Embedding` · 26-op ONNX-on-MLX `CAM++` · `Qwen3-ASR` · `ForcedAligner` · `Whisper` · `Nemotron-3-Diarization`) | Apache-2.0 | `docs/design/rust-core.md` §14 ~ §16 |
-| 배포 번들 CLI (Phase 2-D) | 순수 Rust `crates/tractus-cli` + macOS `runtime/lib/{libmlxc.dylib,libmlx.dylib,mlx.metallib}` / Windows `runtime/onnxruntime.dll` (Python 번들 0개) | Apache-2.0 / MIT | Mac `.app` 211M · DMG 70M, `docs/design/rust-core.md` §17 |
-| LLM·임베딩·ASR 클라이언트 | `openai` SDK | Apache-2.0 | 유일한 모델 클라이언트 |
-| 검증 | Pydantic v2 | MIT | |
-| ASR 런타임 (macOS) | mlx-audio (라이브러리로 직접 호출) | MIT | `hotwords` 때문에 서버 대신 프로세스 안에서 호출 (D1). Windows 대비용은 llama.cpp `llama-server` |
-| VAD | Silero VAD v6 (mlx-audio MLX 포팅) | MIT | torch 불필요 |
-| 화자 분리 | Nemotron 3 Diarization (mlx-audio `mlx_audio.vad`) | 코드 MIT / 가중치 OpenMDW-1.1 | 최대 8명, revision 고정 (§2.4) |
-| 목소리 프로필 | onnxruntime 1.30.0 + kaldi-native-fbank 1.22.3 + 3D-Speaker CAM++ zh_en advanced | MIT / Apache-2.0 / 가중치 Apache-2.0 | sha256 고정, 매칭은 scipy `linear_sum_assignment` (§2.5). sherpa-onnx는 espeak-ng(GPL-3) 정적 링크라 쓰지 않음 |
-| 단어 정렬 | Qwen3-ForcedAligner-0.6B-8bit (mlx-audio `mlx_audio.stt`) | 코드 MIT / 가중치 Apache-2.0 | revision 고정, soynlp 대신 자체 공백 토크나이저 (§2.3) |
-| 오디오 변환 | FFmpeg (**외부 바이너리로 호출**) | LGPL/GPL | 번들하지 않음 → Apache-2.0 배포물과 분리 |
-| 저장·검색 | SQLite FTS5 + sqlite-vec 0.1.9 (고정) | Public Domain / MIT·Apache | pre-1.0이라 업그레이드 시 테스트 재실행 |
-| 임베딩 런타임 | mlx-lm (Qwen3Model) | MIT | mlx-embeddings는 GPL-3이라 제외 |
-| MCP | 공식 MCP Python SDK `mcp` 2.2 (`MCPServer`) | MIT | 2.x에서 FastMCP가 MCPServer로 이름이 바뀜 |
-| UI (Phase 4) | Tauri 2 + React + TypeScript (B안). 백업은 SwiftUI 메뉴바 녹음기 + Obsidian 플러그인 (D안) | MIT·Apache | 2026-10-02 결정, `docs/desktop.md` |
-| 녹음 (Phase 4) | `tractus-rec` (Swift): AVAudioEngine 마이크 + Core Audio process tap 시스템 오디오, 2트랙 WAV | — | B·D 공용 |
+| 공용 코어 (`tractus-core`) | Rust `crates/tractus-core` (`store`·`notes`·`organize`·`embed`·`itn`·`vad`·`asr`·`align`·`live`·`diarize`·`voices`·`prompts`·`summary_*`·`minutes`·`polish`·`ask`·`export`·`docx`·`obsidian`·`models_registry`) | Apache-2.0 | `docs/design/rust-core.md` |
+| CLI · MCP 서버 (`tractus-cli`) | Rust `crates/tractus-cli` (단일 `tractus` 바이너리: 전체 CLI + stdio JSON-RPC `mcp`) | Apache-2.0 | macOS `tractus-mlx`, Windows `tractus-onnx` |
+| LLM · 모델 다운로더 (`tractus-llm`) | Rust `crates/tractus-llm` (`reqwest 0.13` + `rustls` `ring` + `tokio 1`, `CancelToken`·`workflows`·`models_download`) | Apache-2.0 | OpenAI 호환 HTTP/SSE (원격 임베딩 제거) |
+| 검색 색인 (`tractus-index`) | Rust `crates/tractus-index` (`rusqlite` `bundled` + `sqlite-vec 0.1.9`, FTS5 bigram + 1024d 코사인) | Apache-2.0 / MIT | 하이브리드 검색 + `ask_search` |
+| macOS MLX 추론 (`tractus-mlx`) | Rust `crates/tractus-mlx` (`dlopen` `mlx-c 0.8.0`: Silero VAD, Qwen3-ASR/Aligner/Embedding, `KURE-v3`, Whisper, Nemotron, 26-op CAM++) | Apache-2.0 | Apple Silicon Metal GPU, 번들 `libmlxc.dylib`·`libmlx.dylib`·`mlx.metallib` |
+| Windows/CPU ONNX (`tractus-onnx`) | Rust `crates/tractus-onnx` (`ort 2.0.0-rc.15` `load-dynamic`: Silero VAD, Qwen3-ASR, `KURE-v3` INT8, CAM++) | Apache-2.0 | 고정 `onnxruntime.dll` |
+| UI (`app/`) | Tauri 2 + React 19 + TypeScript + Tailwind CSS v4 | MIT / Apache-2.0 | Rust 백엔드 프로세스 내 직결, `docs/desktop.md` |
+| 녹음 (`recorder/`) | macOS Swift `tractus-rec` + `tractus-diar`(FluidAudio), Windows Rust `tractus-rec.exe` (WASAPI) | Apache-2.0 | 공통 JSON Lines 계약 (`docs/desktop.md` §1) |
+| 오디오 변환 | FFmpeg (**외부 바이너리 프로세스 실행**) | LGPL-2.1+ | macOS Homebrew, Windows 최소 LGPL `ffmpeg.exe` 동봉 (`scripts/build_ffmpeg_windows.sh`) |
+| ~~구 Python 스택 (v0.7.0~0.7.1에서 제거)~~ | ~~Python 3.12 · FastAPI · Typer · `openai` SDK · Pydantic · `mlx-audio` · `mlx-lm` · `mcp` SDK~~ | — | 저장소·번들에서 모두 삭제됨 (`PR #163` 포함 기준 0개) |
 
-모델 가중치는 저장소에 포함하지 않고 사용자가 `hf download`로 받는다. 다운로드 링크와 명령은 `README.md`에 있다. 라이선스: Qwen3-ASR · Qwen3-ForcedAligner · Qwen3-Embedding(mlx-community 8bit 변환본) · Gemma 4는 Apache-2.0, Silero VAD는 MIT, Nemotron 3 Diarization은 OpenMDW-1.1, 3D-Speaker CAM++는 Apache-2.0(GitHub 릴리스에서 `curl`로 받는다). 기본으로 받는 모델의 라이선스는 저장소 루트 `NOTICE`에 모았다.
+모델 가중치는 저장소에 포함하지 않고 사용자가 `tractus models download`(또는 앱 시작 점검/모델 화면)로 받는다. 주요 라이선스: Qwen3-ASR · Qwen3-ForcedAligner · Qwen3-Embedding · 3D-Speaker CAM++는 Apache-2.0, Silero VAD는 MIT, Nemotron 3 Diarization은 OpenMDW-1.1, KURE-v3 양자화본(`voyagar/KURE-v3-*`)은 Apache-2.0 / OpenMDW-1.1(원본 Qwen3-Embedding + OpenMDW/Notice 승계), FluidAudio(`tractus-diar` 모델)은 CC-BY-4.0이다. 전체 목록은 루트 [NOTICE](NOTICE)와 [docs/models.md](docs/models.md)에 정리했다.
 
 ---
 

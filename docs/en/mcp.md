@@ -2,67 +2,84 @@
 
 [한국어](../mcp.md) · **English**
 
-Agent CLIs can use Tractus as a tool to search your past notes. They cite sources as `[note title 00:05:31]` and can also write and save summaries. **The MCP server doesn't call an LLM.** Each CLI does the reasoning with its own subscription or key.
+Agent CLIs connect to Tractus via the Model Context Protocol (MCP) to search past notes, cite exact moments like `[Weekly dev sync 00:05:31]`, and save structured summaries. **The MCP server never calls an LLM or receives API keys.** Reasoning happens inside your CLI client using its own subscription or credentials.
 
-## Claude Code plugin (recommended)
+## Claude Code plugin (recommended on macOS)
 
-If you've installed the Tractus app, this is all you need. The plugin finds `tractus` and your data folder on its own.
+With the macOS app installed, one command wires up the MCP server and skills — no manual paths required:
 
-```
+```text
 /plugin install tractus --marketplace sjoon21/Tractus
 ```
 
-From a shell: `claude plugin marketplace add sjoon21/Tractus && claude plugin install tractus@tractus` (Claude Code 2.1.275 or later can do it in one step with `--marketplace`).
+From a shell: `claude plugin marketplace add sjoon21/Tractus && claude plugin install tractus@tractus` (Claude Code 2.1.275+ supports `--marketplace` in one step).
 
-- **Lookup order** (`plugins/tractus/bin/tractus-mcp`): `tractus` is found via `TRACTUS_BIN` → the path set manually in the app's settings → inside `/Applications/Tractus.app` or `~/Applications/Tractus.app` → `~/.local/bin` or `/opt/homebrew/bin` → PATH. The data folder: `TRACTUS_HOME` → the data folder in the app's settings → `~/Tractus`. The models folder: `TRACTUS_MODELS_DIR` → the app's settings → the core default.
-- **Setting paths manually:** If they can't be found automatically, choose `tractus executable` and `Tractus data folder` in `/plugin` › Installed › tractus › Configure options, or pass `--config tractus_bin=/path --config tractus_home=/path` when installing.
-- **What's included:** the MCP server `tractus` (tool names like `mcp__plugin_tractus_tractus__search_meetings`), the `meetings` skill (searches when you ask about past meetings and cites `(note title, time)`), and `/tractus:recap [period]` (a recap of decisions, to-dos and open questions).
-- The server runs from the data folder (it doesn't read the `.env` of the project you have open) and finds notes only by ID or by a path inside this data folder.
-- The app builds the search index (just open the app once). If you use Tractus from the repository without the app, run `uv run tractus index` first.
-- If you've switched smart search to Upstage, the plugin doesn't receive the Upstage key, so it searches by keyword (keys are never passed to MCP).
+- **Lookup order** (`plugins/tractus/bin/tractus-mcp`):
+  - `tractus`: `TRACTUS_BIN` → path configured in app Settings → `/Applications/Tractus.app` or `~/Applications/Tractus.app` (`Contents/Resources/runtime/bin/tractus`) → `~/.local/bin` / `/opt/homebrew/bin` → `PATH`
+  - Data directory: `TRACTUS_HOME` → app Settings → `~/Tractus`
+  - Models directory: `TRACTUS_MODELS_DIR` → app Settings → core default
+- **Manual override:** If auto-detection misses a custom location, set `tractus executable` and `Tractus data folder` under `/plugin` › Installed › tractus › Configure options, or pass `--config tractus_bin=/path --config tractus_home=/path`.
+- **Included:** `tractus` MCP server (`mcp__plugin_tractus_tractus__search_meetings`, etc.), `meetings` skill, and `/tractus:recap [period]`.
+- **Security boundary:** The server changes directory into `TRACTUS_HOME` so it won't pick up `.env` files from your active coding workspace, and restricts note access to inside `TRACTUS_HOME`.
+- **Windows users:** The plugin wrapper `bin/tractus-mcp` is a bash script, so on Windows use **Connect directly** below with `tractus.exe mcp`.
 
-## Connecting directly (Codex, Antigravity, or without the plugin)
+## Connecting directly (Windows, Codex, Antigravity, or without the plugin)
 
-Index once first (vectors are built on the CLI side): `uv run tractus index`
-
-In the examples below, `/path/to/Tractus` is the path to this repository. `.venv/bin/tractus` is created by `uv sync` (or `scripts/install.sh`). `TRACTUS_MODELS_DIR` is the folder you downloaded models into (the models folder shown by `uv run tractus models list`). It defaults to `models` in the app's settings folder; if you downloaded models to `~/Tractus/models` earlier, that's where they are and you can use the examples as is.
-
-**Claude Code** — put the name before `-e`.
+Opening the desktop app automatically updates your search index. If you run CLI-only without opening the app, index your notes locally once first (`KURE-v3` or `Qwen3-Embedding`):
 
 ```bash
-claude mcp add -s user tractus -e TRACTUS_HOME=$HOME/Tractus -e TRACTUS_MODELS_DIR=$HOME/Tractus/models \
-  -- /path/to/Tractus/.venv/bin/tractus mcp
+tractus index
 ```
 
-**Codex CLI** — Codex doesn't pass shell environment variables to MCP servers, so `env` is required. In `~/.codex/config.toml`:
+Point your MCP client to the native `tractus` binary:
+- **Packaged app:** macOS `/Applications/Tractus.app/Contents/Resources/runtime/bin/tractus` · Windows `%LOCALAPPDATA%\Tractus\runtime\tractus.exe`
+- **Source build:** `app/src-tauri/target/release/tractus` (or `tractus.exe` on Windows)
+
+**Claude Code** — place the server name before `-e`:
+
+```bash
+# macOS (packaged app example)
+claude mcp add -s user tractus -e TRACTUS_HOME=$HOME/Tractus \
+  -- /Applications/Tractus.app/Contents/Resources/runtime/bin/tractus mcp
+```
+
+```powershell
+# Windows (PowerShell example)
+claude mcp add -s user tractus -e TRACTUS_HOME=$env:USERPROFILE\Tractus `
+  -- "$env:LOCALAPPDATA\Tractus\runtime\tractus.exe" mcp
+```
+
+**Codex CLI** — Codex doesn't inherit shell environment variables, so declare `env` explicitly in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.tractus]
-command = "/path/to/Tractus/.venv/bin/tractus"
+command = "/Applications/Tractus.app/Contents/Resources/runtime/bin/tractus"
 args = ["mcp"]
-env = { TRACTUS_HOME = "/Users/me/Tractus", TRACTUS_MODELS_DIR = "/Users/me/Tractus/models" }
-# Read tools are approved automatically. To also allow saving summaries (save_summary) without asking, add the next line.
+env = { TRACTUS_HOME = "/Users/me/Tractus" }
+# Read tools are auto-approved. Uncomment below to also auto-approve saving validated summaries:
 # tools.save_summary.approval_mode = "approve"
 ```
 
-**Antigravity CLI (agy)**
+**Antigravity CLI (`agy`)**
 
 ```bash
-agy mcp add --env TRACTUS_HOME=$HOME/Tractus --env TRACTUS_MODELS_DIR=$HOME/Tractus/models \
-  tractus /path/to/Tractus/.venv/bin/tractus mcp
+agy mcp add --env TRACTUS_HOME=$HOME/Tractus \
+  tractus /Applications/Tractus.app/Contents/Resources/runtime/bin/tractus mcp
 ```
 
-To use it headless (`agy -p`), add `"mcp(tractus/*)"` to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`. Workspace settings are ignored. Gemini CLI is no longer supported here because it ended support for personal accounts.
+For headless runs (`agy -p`), allow `"mcp(tractus/*)"` under `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`. Pass `TRACTUS_MODELS_DIR` if your models live outside the default app directory.
+
+## Available MCP tools (7)
 
 | Tool | What it does |
 | --- | --- |
-| `status` | Data location and index status (check this first if results look empty) |
-| `search_meetings` | Hybrid search with date, note, tag and folder filters, and a citation for each segment |
-| `list_meetings` | Notes in a date range |
-| `get_transcript` | Transcript text with your edits applied (paged) |
-| `get_summary` / `list_action_items` | Summary (pick a type with `template`); to-dos (default summary only, the most recent `limit` items, with the number left out in `omitted`) |
-| `save_summary` | Validates and saves a summary written by the agent (the only write tool) |
+| `status` | Data directory, index status, vector count (check first if results look empty) |
+| `search_meetings` | Local hybrid search (`KURE-v3`/`Qwen3` + FTS5) with date, note, tag, and folder filters plus segment/memo citations |
+| `list_meetings` | List notes in a date range |
+| `get_transcript` | Paged transcript and memo lines with user edits applied |
+| `get_summary` / `list_action_items` | Read saved summaries (`template`) and recent action items |
+| `save_summary` | Schema-validated summary write tool (the only write operation) |
 
-Example: `claude -p "Find in my notes how last quarter's GPU server purchase decision changed, and show me the sources"`
+Example: `claude -p "Find in my notes how last quarter's GPU server purchase decision changed, and cite sources"`
 
-Don't connect a home folder that contains transcripts of data that can't be redistributed, such as AI Hub. Whatever an agent reads is sent to that CLI's service.
+Do not connect a `TRACTUS_HOME` directory containing transcripts from non-redistributable datasets (such as AI Hub). Any note text read by an MCP client is sent to that client's LLM provider.
