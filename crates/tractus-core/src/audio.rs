@@ -166,8 +166,10 @@ pub fn decode(bin: &Path, paths: &[PathBuf]) -> Result<Vec<f32>, AudioError> {
         return Err(AudioError::EmptyAudio(join_names(paths)));
     }
     let samples: Vec<f32> = raw
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect();
     if samples.is_empty() {
         return Err(AudioError::EmptyAudio(join_names(paths)));
