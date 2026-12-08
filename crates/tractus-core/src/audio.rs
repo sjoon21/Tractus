@@ -1,5 +1,5 @@
 //! FFmpeg 호출 (`src/tractus/audio.py` 1:1 이식).
-//! 링크하지 않고 별도 실행 파일로 호출한다 (LGPL/GPL을 Apache-2.0 배포물과 분리).
+//! 링크하지 않고 별도 실행 파일로 호출한다 (LGPL/GPL을 Tractus 배포물과 분리).
 
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};

@@ -114,7 +114,7 @@ def page(lang: str, depth: int, path: str, title: str, description: str, main: s
 </main>
 <footer>
   <div class="wrap">
-    <span>Tractus · Apache 2.0</span>
+    <span>Tractus · AGPL-3.0</span>
     <a href="{root}">{T['home']}</a>
     <a href="https://github.com/sjoon21/Tractus/releases/latest">{T['download']}</a>
     <a href="{other}" hreflang="{other_lang}" lang="{other_lang}">{T['other']}</a>

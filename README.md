@@ -272,7 +272,7 @@ Bug reports and feature requests are welcome in [GitHub Issues](https://github.c
 
 ## License
 
-[Apache License 2.0](LICENSE). Bundled and downloaded models have their own licenses — see [NOTICE](NOTICE) and [Models and licenses](docs/models.md).
+[GNU AGPL v3](LICENSE) (`AGPL-3.0-only`). Releases up to v0.7.2 were published under Apache-2.0. Bundled and downloaded models have their own licenses — see [NOTICE](NOTICE) and [Models and licenses](docs/models.md).
 
 <p align="right"><a href="#readme-top">Back to top ↑</a></p>
 
@@ -280,7 +280,7 @@ Bug reports and feature requests are welcome in [GitHub Issues](https://github.c
 [release-url]: https://github.com/sjoon21/Tractus/releases/latest
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/sjoon21/Tractus/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/sjoon21/Tractus/actions/workflows/ci.yml
-[license-shield]: https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge
+[license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue?style=for-the-badge
 [license-url]: LICENSE
 [platform-shield]: https://img.shields.io/badge/platform-macOS_%7C_Windows-000000?style=for-the-badge
 [setup-url]: docs/en/setup.md

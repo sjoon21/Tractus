@@ -36,7 +36,8 @@ def cargo_pkgs() -> list[tuple[str, str]]:
     out = []
     for crate in (ROOT / "app" / "src-tauri", ROOT / "recorder" / "win"):
         raw = subprocess.run(["cargo", "metadata", "--format-version", "1", "--locked"], cwd=crate, check=True, capture_output=True, text=True).stdout
-        out += [(p["name"], p.get("license") or "") for p in json.loads(raw)["packages"]]
+        # source가 없는 패키지는 이 저장소의 크레이트다(Tractus 자신, AGPL-3.0). 검사 대상은 남의 의존성뿐이다
+        out += [(p["name"], p.get("license") or "") for p in json.loads(raw)["packages"] if p.get("source")]
     return out
 
 

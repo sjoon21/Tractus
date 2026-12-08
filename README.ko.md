@@ -270,7 +270,7 @@ Tractus는 Python 런타임 없이 동작하는 순수 Rust 워크스페이스 +
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE)을 따릅니다. 포함되거나 내려받는 각 AI 모델의 라이선스는 [NOTICE](NOTICE)와 [모델과 라이선스](docs/models.md)를 확인하세요.
+[GNU AGPL v3](LICENSE)(`AGPL-3.0-only`)를 따릅니다. v0.7.2까지의 릴리스는 Apache-2.0으로 배포했습니다. 포함되거나 내려받는 각 AI 모델의 라이선스는 [NOTICE](NOTICE)와 [모델과 라이선스](docs/models.md)를 확인하세요.
 
 <p align="right"><a href="#readme-top">맨 위로 ↑</a></p>
 
@@ -278,7 +278,7 @@ Tractus는 Python 런타임 없이 동작하는 순수 Rust 워크스페이스 +
 [release-url]: https://github.com/sjoon21/Tractus/releases/latest
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/sjoon21/Tractus/ci.yml?branch=main&style=for-the-badge&label=CI
 [ci-url]: https://github.com/sjoon21/Tractus/actions/workflows/ci.yml
-[license-shield]: https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge
+[license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue?style=for-the-badge
 [license-url]: LICENSE
 [platform-shield]: https://img.shields.io/badge/platform-macOS_%7C_Windows-000000?style=for-the-badge
 [setup-url]: docs/setup.md
