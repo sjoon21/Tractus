@@ -156,6 +156,8 @@ export interface Settings {
   obsidian_vault?: string;
   /** 오디오도 볼트에 복사한다. 없으면 꺼짐 */
   obsidian_audio?: boolean;
+  /** 노트가 바뀌면 볼트로 자동으로 다시 보낸다 (볼트에서 고친 파일은 건너뛴다). 없으면 꺼짐 */
+  obsidian_auto?: boolean;
   /** 기본 변환 엔진 (모델 ID). 비거나 없으면 자동(메모리에 맞는 기본 엔진). set_asr_engine으로 바로 저장한다 */
   asr_engine?: string;
 }
@@ -333,7 +335,7 @@ export const api = {
     invoke<string>("export_meeting", { id, format, out, summaries: pick?.summaries ?? [], parts: pick?.parts ?? null }),
   /** 예시 노트를 만들고(이미 있으면 그것) ID를 돌려준다 */
   noteSample: () => invoke<string>("note_sample"),
-  setObsidian: (vault: string, audio: boolean) => invoke<void>("set_obsidian", { vault, audio }),
+  setObsidian: (vault: string, audio: boolean, auto: boolean) => invoke<void>("set_obsidian", { vault, audio, auto }),
   /** 노트를 설정의 볼트로 보낸다. force: 볼트에서 고친 파일도 덮어쓴다 */
   obsidianSend: (id: string, summary: string | undefined, force: boolean) => invoke<ObsidianSent>("obsidian_send", { id, summary: summary ?? null, force }),
   obsidianOpen: (path: string) => invoke<void>("obsidian_open", { path }),

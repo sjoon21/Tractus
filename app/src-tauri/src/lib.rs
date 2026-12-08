@@ -362,6 +362,7 @@ pub fn run() {
             app.manage(tray::TrayState::default());
             app.manage(calls::CallState::default());
             calls::start(app.handle()); // 통화 감지: 설정이 꺼져 있으면 3초마다 설정만 본다
+            obsidian::start_auto(app.handle()); // Obsidian 자동 보내기: 꺼져 있으면 3초마다 설정만 본다
             app.state::<tray::TrayState>().apply(app.handle(), &settings); // 아이콘을 못 만들어도(OS가 거절) 앱은 계속 뜬다
             Ok(())
         })

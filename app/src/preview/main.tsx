@@ -131,7 +131,7 @@ const detail = (id: string): T => {
   };
 };
 
-const settings = { tractus_bin: "", rec_bin: "", home: "~/Tractus", models_dir: "", fake_recorder: false, rec_mode: "in_person", live_captions: false, checkup_done: true, tray_enabled: true, keep_in_tray: true, mini_recorder: true, after_record: "ask", obsidian_vault: "/Users/me/Documents/My Vault", obsidian_audio: false };
+const settings = { tractus_bin: "", rec_bin: "", home: "~/Tractus", models_dir: "", fake_recorder: false, rec_mode: "in_person", live_captions: false, checkup_done: true, tray_enabled: true, keep_in_tray: true, mini_recorder: true, after_record: "ask", obsidian_vault: "/Users/me/Documents/My Vault", obsidian_audio: false, obsidian_auto: false };
 const llm = {
   default: "upstage",
   profiles: Object.fromEntries(["upstage", "openai", "claude", "gemini", "custom"].map((p) => [p, { base_url: "", model: "" }])),
@@ -449,7 +449,7 @@ const handlers: Record<string, (a: T) => unknown> = {
     return (inWeek ? [...list, today] : list).sort((a, b) => a.start.localeCompare(b.start));
   },
   calendar_status: () => (EN ? { enabled: true, access: "granted", hidden: ["c3"], calendars: [{ id: "c1", title: "Work", source: "Google" }, { id: "c2", title: "Team", source: "Google" }, { id: "c3", title: "US Holidays", source: "Subscribed" }] } : { enabled: true, access: "granted", hidden: ["c3"], calendars: [{ id: "c1", title: "회사", source: "Google" }, { id: "c2", title: "팀 일정", source: "Google" }, { id: "c3", title: "대한민국 공휴일", source: "구독" }] }),
-  set_obsidian: ({ vault, audio }: T) => void Object.assign(settings, { obsidian_vault: vault, obsidian_audio: audio }),
+  set_obsidian: ({ vault, audio, auto }: T) => void Object.assign(settings, { obsidian_vault: vault, obsidian_audio: audio, obsidian_auto: auto }),
   obsidian_send: ({ id }: T) => ({ status: "created", path: `/Users/me/Documents/My Vault/Tractus/${id}.md`, audio: null }),
   doctor: () => ({ doctor, core_error: null, tractus_bin: "tractus", tractus_bin_exists: true, rec_bin: "tractus-rec", rec_bin_exists: true, tractus_source: "repo", rec_source: "repo", home: "~/Tractus", home_risk: null }),
   models_list: () => models,

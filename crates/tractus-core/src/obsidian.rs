@@ -24,6 +24,18 @@ use std::path::{Component, Path, PathBuf};
 pub const ROOT: &str = "Tractus";
 pub const MANIFEST: &str = ".tractus.json";
 pub const ATTACHMENTS: &str = "attachments";
+/// `render`가 frontmatter에 쓰는 키. 이 밖의 키는 사람이 볼트에서 넣은 속성이라 다시 쓸 때 그대로 둔다
+const OWN_KEYS: &[&str] = &[
+    "tractus_id",
+    "title",
+    "created",
+    "duration",
+    "participants",
+    "attendees",
+    "tags",
+    "favorite",
+    "folder",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObsidianWords {
@@ -301,6 +313,74 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// frontmatter(`---` … `---`) 줄들과 그 아래 본문으로 나눈다. frontmatter가 없으면 None
+fn split_front(text: &str) -> Option<(Vec<&str>, &str)> {
+    let rest = text
+        .strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))?;
+    let mut front = Vec::new();
+    let mut pos = 0;
+    for line in rest.split_inclusive('\n') {
+        pos += line.len();
+        let bare = line.trim_end_matches(['\n', '\r']);
+        if bare == "---" {
+            return Some((front, &rest[pos..]));
+        }
+        front.push(bare);
+    }
+    None
+}
+
+/// frontmatter 아래 본문 (없으면 전부). 고쳤는지는 이것으로 본다: 속성만 더한 파일은 고친 것이 아니다
+fn body_of(text: &str) -> &str {
+    split_front(text).map_or(text, |(_, body)| body)
+}
+
+/// 사람이 볼트에서 본문을 고쳤는가. 예전 기록(본문 해시 없음)은 파일 전체를 비교한다
+fn is_edited(bytes: &[u8], rec: &Value) -> bool {
+    match rec.get("body_sha256").and_then(Value::as_str) {
+        Some(h) => sha256_hex(body_of(&String::from_utf8_lossy(bytes)).as_bytes()) != h,
+        None => sha256_hex(bytes) != rec["sha256"].as_str().unwrap_or(""),
+    }
+}
+
+/// frontmatter 줄을 맨 위 키마다 (키, 줄들)로 묶는다. 들여 쓴 줄·`- ` 목록·주석 줄은 앞 키에 붙는다
+fn front_blocks<'a>(front: &[&'a str]) -> Vec<(String, Vec<&'a str>)> {
+    let mut out: Vec<(String, Vec<&'a str>)> = Vec::new();
+    for &line in front {
+        if !line.starts_with([' ', '\t', '-', '#']) && line.contains(':') {
+            let key = line.split(':').next().unwrap_or("").trim().trim_matches(['"', '\'']);
+            out.push((key.to_string(), vec![line]));
+        } else if let Some(last) = out.last_mut() {
+            last.1.push(line);
+        }
+    }
+    out
+}
+
+/// 새로 그린 파일에 예전 파일에서 사람이 넣은 속성(Tractus가 쓰지 않는 키)을 frontmatter 끝에 다시 붙인다
+pub fn keep_person_props(rendered: &str, prev: &str) -> String {
+    let (Some((new_front, body)), Some((old_front, _))) = (split_front(rendered), split_front(prev)) else {
+        return rendered.to_string();
+    };
+    let extra: Vec<&str> = front_blocks(&old_front)
+        .into_iter()
+        .filter(|(k, _)| !OWN_KEYS.contains(&k.as_str()))
+        .flat_map(|(_, lines)| lines)
+        .collect();
+    if extra.is_empty() {
+        return rendered.to_string();
+    }
+    let mut out = String::from("---\n");
+    for line in new_front.iter().chain(&extra) {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str("---\n");
+    out.push_str(body);
+    out
+}
+
 /// 존재하지 않는 꼬리 경로가 있어도 존재하는 상위 조상을 canonicalize해 실제 경로를 만든다.
 fn resolve_path(p: &Path) -> PathBuf {
     let abs = if p.is_absolute() {
@@ -516,10 +596,18 @@ pub fn send(
     let edited = match old {
         Some(ref old_p) => match manifest.get(mid) {
             None => true,
-            Some(rec) => sha256_hex(&fs::read(old_p)?) != rec["sha256"].as_str().unwrap_or(""),
+            Some(rec) => is_edited(&fs::read(old_p)?, rec),
         },
         None => false,
     };
+    // 요약을 고르지 않았으면(자동 보내기) 지난번에 보낸 요약을 쓴다. 볼트 파일의 값이라 이 노트에 있는 요약일 때만
+    let remembered = manifest
+        .get(mid)
+        .and_then(|r| r.get("summary"))
+        .and_then(Value::as_str)
+        .filter(|k| list_summaries(dir, &words.summary.minutes_name).iter().any(|x| x.key == *k))
+        .map(str::to_string);
+    let summary = summary.or(remembered.as_deref());
     if edited && !force {
         return Ok(SendResult {
             status: "edited".to_string(),
@@ -612,7 +700,10 @@ fn send_write(
         .as_ref()
         .and_then(|p| p.file_name())
         .and_then(|n| n.to_str());
-    let rendered = render(dir, note, home, summary, att_name, words);
+    let mut rendered = render(dir, note, home, summary, att_name, words);
+    if let Some(prev) = old.and_then(|p| fs::read_to_string(p).ok()) {
+        rendered = keep_person_props(&rendered, &prev);
+    }
     let data = rendered.as_bytes();
 
     let status = match old {
@@ -635,24 +726,150 @@ fn send_write(
         }
     }
 
-    manifest.insert(
-        mid.to_string(),
-        json!({
-            "path": rel_posix(&target, root),
-            "sha256": sha256_hex(data),
-        }),
-    );
-    if let Some(parent) = root.join(MANIFEST).parent() {
-        fs::create_dir_all(parent)?;
+    let mut rec = json!({
+        "path": rel_posix(&target, root),
+        "sha256": sha256_hex(data),
+        "body_sha256": sha256_hex(body_of(&rendered).as_bytes()),
+    });
+    if let Some(k) = summary {
+        rec["summary"] = json!(k);
     }
-    fs_compat::write_atomic(
-        &root.join(MANIFEST),
-        &json_pretty_1(&json!({ "notes": manifest })),
-    )?;
+    // 같은 기록이면 다시 쓰지 않는다 (자동 보내기가 바뀌지 않은 노트마다 기록 파일을 쓰지 않게)
+    if manifest.get(mid) != Some(&rec) {
+        manifest.insert(mid.to_string(), rec);
+        if let Some(parent) = root.join(MANIFEST).parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs_compat::write_atomic(
+            &root.join(MANIFEST),
+            &json_pretty_1(&json!({ "notes": manifest })),
+        )?;
+    }
 
     Ok(SendResult {
         status: status.to_string(),
         path: target.to_string_lossy().into_owned(),
         audio: att.map(|p| p.to_string_lossy().into_owned()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn tmp_dir(tag: &str) -> PathBuf {
+        let ns = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("tractus_obs_{tag}_{ns}"));
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn person_props_are_kept_and_own_keys_are_redrawn() {
+        let rendered = "---\ntractus_id: A\ntitle: 새 제목\n---\n\n# 새 제목\n";
+        let prev = "---\ntractus_id: A\ntitle: 옛 제목\ntags: [옛]\nstatus: done\naliases:\n  - 별칭\n- 둘\n\"my key\": 1\n---\n\n# 옛 제목\n고친 본문\n";
+        assert_eq!(
+            keep_person_props(rendered, prev),
+            "---\ntractus_id: A\ntitle: 새 제목\nstatus: done\naliases:\n  - 별칭\n- 둘\n\"my key\": 1\n---\n\n# 새 제목\n"
+        );
+        // 더한 속성이 없거나 frontmatter가 없으면 그대로
+        assert_eq!(keep_person_props(rendered, "---\ntitle: x\ntags: [a]\n---\nbody"), rendered);
+        assert_eq!(keep_person_props(rendered, "no front matter"), rendered);
+        assert_eq!(keep_person_props("plain", prev), "plain");
+        // CRLF로 저장된 파일도 읽는다
+        assert_eq!(
+            keep_person_props(rendered, "---\r\ntractus_id: A\r\nstatus: done\r\n---\r\nbody"),
+            "---\ntractus_id: A\ntitle: 새 제목\nstatus: done\n---\n\n# 새 제목\n"
+        );
+        assert_eq!(body_of(prev), "\n# 옛 제목\n고친 본문\n");
+        assert_eq!(body_of("no front"), "no front");
+    }
+
+    #[test]
+    fn every_rendered_front_key_is_an_own_key() {
+        let home = tmp_dir("keys");
+        let note = json!({
+            "meeting_id": "01KEYS", "title": "키", "created_at": "2026-12-08T09:00:00+09:00",
+            "audio": {"file": "audio.ogg", "duration_sec": 61.0},
+            "speakers": {"S1": {"name": "김민수"}}, "tags": ["개발"], "favorite": true,
+            "segments": [],
+        });
+        let out = render(&home, &note, &home, None, None, &ObsidianWords::korean());
+        let (front, _) = split_front(&out).unwrap();
+        let keys: Vec<String> = front_blocks(&front).into_iter().map(|(k, _)| k).collect();
+        assert!(keys.len() >= 7, "{keys:?}");
+        assert!(keys.iter().all(|k| OWN_KEYS.contains(&k.as_str())), "{keys:?}");
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn send_keeps_added_props_moves_on_rename_and_skips_body_edits() {
+        let base = tmp_dir("send");
+        let home = base.join("home");
+        let dir = home.join("meetings/n1");
+        let vault = base.join("vault");
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&vault).unwrap();
+        let words = ObsidianWords::korean();
+        let mut note = json!({
+            "meeting_id": "01SEND", "title": "첫 제목", "created_at": "2026-12-08T09:00:00+09:00",
+            "kind": "memo", "segments": [{"id": "m0001", "text": "본문", "start": 0.0, "end": 0.0}],
+        });
+        let send = |note: &Value, force: bool| send(&dir, note, &home, &vault, None, false, force, &words).unwrap();
+
+        let r1 = send(&note, false);
+        assert_eq!(r1.status, "created");
+        // 사람이 속성만 더했다: 고친 것이 아니다. 제목이 바뀌면 새 위치로 옮기고 속성은 남긴다
+        let text = fs::read_to_string(&r1.path).unwrap();
+        fs::write(&r1.path, text.replacen("---\n\n", "status: done\n---\n\n", 1)).unwrap();
+        assert_eq!(send(&note, false).status, "unchanged");
+        note["title"] = json!("새 제목");
+        let r2 = send(&note, false);
+        assert_eq!(r2.status, "updated");
+        assert!(r2.path.ends_with("2026-12-08 새 제목.md") && !Path::new(&r1.path).exists());
+        let moved = fs::read_to_string(&r2.path).unwrap();
+        assert!(moved.contains("title: 새 제목\n") && moved.contains("status: done\n---\n"), "{moved}");
+
+        // 본문을 고쳤다: 쓰지 않는다. force면 덮어쓰고 속성은 남긴다
+        fs::write(&r2.path, format!("{moved}고친 줄\n")).unwrap();
+        let r3 = send(&note, false);
+        assert_eq!((r3.status.as_str(), r3.path.as_str()), ("edited", r2.path.as_str()));
+        assert!(fs::read_to_string(&r2.path).unwrap().ends_with("고친 줄\n"));
+        assert_eq!(send(&note, true).status, "updated");
+        let forced = fs::read_to_string(&r2.path).unwrap();
+        assert!(!forced.contains("고친 줄") && forced.contains("status: done\n"));
+
+        // 예전 기록(본문 해시 없음)은 파일 전체로 비교한다
+        let root = resolve_path(&vault).join(ROOT);
+        let mut m: Value = serde_json::from_str(&fs::read_to_string(root.join(MANIFEST)).unwrap()).unwrap();
+        m["notes"]["01SEND"].as_object_mut().unwrap().remove("body_sha256");
+        fs::write(root.join(MANIFEST), m.to_string()).unwrap();
+        fs::write(&r2.path, forced.replacen("---\n\n", "x: 1\n---\n\n", 1)).unwrap();
+        assert_eq!(send(&note, false).status, "edited");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn remembered_summary_is_used_only_when_the_note_has_it() {
+        let base = tmp_dir("sum");
+        let home = base.join("home");
+        let dir = home.join("meetings/n1");
+        let vault = base.join("vault");
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&vault).unwrap();
+        let words = ObsidianWords::korean();
+        let note = json!({"meeting_id": "01SUM", "title": "요약", "created_at": "2026-12-08T09:00:00+09:00", "kind": "memo", "segments": []});
+        let root = resolve_path(&vault).join(ROOT);
+        fs::create_dir_all(&root).unwrap();
+        // 볼트의 기록이 이 노트에 없는 요약(또는 경로)을 가리키면 쓰지 않는다
+        fs::write(root.join(MANIFEST), r#"{"notes": {"01SUM": {"path": "x.md", "sha256": "0", "summary": "../../etc"}}}"#).unwrap();
+        send(&dir, &note, &home, &vault, None, false, false, &words).unwrap();
+        let m: Value = serde_json::from_str(&fs::read_to_string(root.join(MANIFEST)).unwrap()).unwrap();
+        assert!(m["notes"]["01SUM"].get("summary").is_none(), "{m}");
+        send(&dir, &note, &home, &vault, Some("brief"), false, false, &words).unwrap();
+        let m: Value = serde_json::from_str(&fs::read_to_string(root.join(MANIFEST)).unwrap()).unwrap();
+        assert_eq!(m["notes"]["01SUM"]["summary"], "brief");
+        let _ = fs::remove_dir_all(&base);
+    }
 }
