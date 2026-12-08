@@ -290,6 +290,7 @@ scripts/make_dmg.sh dist/bundle.noindex/Tractus.app
 
 - `build_app_bundle.sh`는 순수 Rust `tractus` 바이너리와 Homebrew `libmlxc.dylib`·`libmlx.dylib`·`mlx.metallib`를 `Contents/Resources/runtime/`에 복사한 뒤 `install_name_tool`로 `@loader_path` 상대 경로만 남기고, `tractus-rec` 빌드 및 min OS(14.4+) 검사·ad-hoc 서명까지 마칩니다.
 - 정식 릴리스 한 벌(`Tractus.app.tar.gz`, `.sig`, `latest.json`, `.dmg`, `.sha256`)은 `scripts/release.sh [--publish]`로 만듭니다(`~/.tauri/tractus.key` 서명 키 백업 필수, 버전 동기화 대상은 `app/src-tauri/tauri.conf.json`·`app/src-tauri/Cargo.toml`·`app/package.json`).
+- 같은 한 벌을 GitHub Actions에서도 만들 수 있습니다: 버전 PR을 main에 합친 뒤 Actions → `Release` → Run workflow(main). `publish`를 끄면 만들고 점검한 파일을 실행 결과(artifact)로만 남기고, 켜면 같은 점검 뒤 그 커밋에 `v<버전>` 정식 릴리스를 만듭니다. 서명 키는 저장소 Secrets의 `TAURI_SIGNING_PRIVATE_KEY`(`~/.tauri/tractus.key` 내용)입니다. 번들 점검은 `scripts/check_bundle.sh`(PR의 `bundle-smoke.yml`과 같음)입니다.
 
 ---
 

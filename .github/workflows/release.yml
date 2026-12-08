@@ -1,0 +1,95 @@
+# macOS 릴리스를 GitHub Actions에서 만든다 (docs/setup.md "직접 만들기"). 손으로만 돌린다.
+# 버전 PR([Release] vX.Y.Z)을 main에 합친 뒤 Actions → Release → Run workflow (main).
+#   publish 끔(기본): 만들고 점검한 묶음을 실행 결과(artifact)로만 남긴다. 받아서 직접 확인할 때.
+#   publish 켬: 같은 점검을 거친 뒤 v<버전> 정식 릴리스를 이 커밋에 만든다(앱 안 업데이트가 바로 찾는다).
+# 서명 키는 저장소 Secrets의 TAURI_SIGNING_PRIVATE_KEY(~/.tauri/tractus.key 내용)다. 서명 단계에만 넘기고 어디에도 찍지 않는다.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the GitHub release (off = build and check only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write # gh release create
+    steps:
+      - name: main에서만
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "릴리스는 main에서만 만듭니다 (지금: $GITHUB_REF)" >&2
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 버전 · 릴리스 노트 · 태그
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(python3 -c "import json; print(json.load(open('app/src-tauri/tauri.conf.json'))['version'])")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          test -f "docs/releases/v$VERSION.md" || { echo "docs/releases/v$VERSION.md 가 없습니다" >&2; exit 1; }
+          if gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION 릴리스가 이미 있습니다. 버전을 올린 뒤 다시 돌리세요" >&2; exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: brew install mlx mlx-c ffmpeg
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - name: 만들기 · 서명 (scripts/release.sh)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "저장소 Secrets에 TAURI_SIGNING_PRIVATE_KEY가 없습니다" >&2; exit 1; }
+          scripts/release.sh --allow-host-minos --out "$RUNNER_TEMP/release"
+      - name: 번들 점검 (저장소 밖 · 빈 환경)
+        run: |
+          mkdir -p "$RUNNER_TEMP/moved"
+          ditto "$RUNNER_TEMP/release/app.noindex/Tractus.app" "$RUNNER_TEMP/moved/Tractus.app"
+          scripts/check_bundle.sh "$RUNNER_TEMP/moved/Tractus.app" "$RUNNER_TEMP/check"
+      - name: 업데이트 서명 검증 (앱과 같은 방식)
+        env:
+          TRACTUS_UPDATE_ARTIFACT: ${{ runner.temp }}/release/Tractus.app.tar.gz
+          TRACTUS_UPDATE_SIG: ${{ runner.temp }}/release/Tractus.app.tar.gz.sig
+        run: cargo test --locked --manifest-path app/src-tauri/Cargo.toml --test update_signature
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tractus-${{ steps.version.outputs.version }}-mac
+          path: |
+            ${{ runner.temp }}/release/Tractus-*-arm64.dmg
+            ${{ runner.temp }}/release/Tractus-*-arm64.dmg.sha256
+            ${{ runner.temp }}/release/Tractus.app.tar.gz
+            ${{ runner.temp }}/release/Tractus.app.tar.gz.sig
+            ${{ runner.temp }}/release/latest.json
+          retention-days: 14
+      - name: 게시 (점검한 파일 그대로, 이 커밋에 태그)
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          OUT="$RUNNER_TEMP/release"
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Tractus $VERSION" \
+            --notes-file "$OUT/notes/body.md" \
+            "$OUT/Tractus-$VERSION-arm64.dmg" "$OUT/Tractus-$VERSION-arm64.dmg.sha256" \
+            "$OUT/Tractus.app.tar.gz" "$OUT/Tractus.app.tar.gz.sig" "$OUT/latest.json"
