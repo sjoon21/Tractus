@@ -29,6 +29,7 @@ final class Recorder {
     private var pausedTotal = 0.0  // 끝난 일시정지의 벽시계 합(초)
     private var pauseWallStart = Date()
     private var pauseAt = 0.0  // 진행 중인 일시정지의 오디오 시각
+    private var mutedAt: Double?  // 마이크를 끈 오디오 시각. nil이면 마이크가 켜져 있다
 
     init(dir: URL, fake: Bool, echoCancel: Bool) { self.dir = dir; self.fake = fake; self.echoCancel = echoCancel }
 
@@ -175,6 +176,8 @@ final class Recorder {
     private func write(_ track: Track, _ samples: [Int16], at now: Double) {
         // 일시정지 중에는 두 트랙 모두 표본을 버린다(캡처 엔진은 계속 돈다). 타임라인에는 무음도 남기지 않는다.
         guard pausedSince == nil, let writer = writers[track], !samples.isEmpty else { return }
+        // 마이크를 끈 동안은 같은 길이의 0을 쓴다: 두 트랙 길이·시각이 그대로 맞는다. 장치 버퍼 지연(수십 ms)만큼 끄기 직전 소리가 0이 될 수 있다
+        let samples = track == .mic && mutedAt != nil ? [Int16](repeating: 0, count: samples.count) : samples
         do {
             // 첫 버퍼가 늦게 오거나 중간에 끊긴 만큼 0으로 채워 두 트랙의 시각을 맞춘다.
             // ponytail: 끊김만 맞춘다. 장치 간 클록 드리프트는 보정하지 않는다(1시간에 수십 ms 수준).
@@ -205,6 +208,8 @@ final class Recorder {
         case .stop: stop()
         case .pause: pause()
         case .resume: resume()
+        case .mute: mute()
+        case .unmute: unmute()
         case .bookmark: addMark(Mark(t: round2(elapsed), kind: "bookmark", text: nil))
         case let .memo(text): addMark(Mark(t: round2(elapsed), kind: "memo", text: text))
         case let .editMark(i, text): changeMarks { marks in
@@ -250,6 +255,33 @@ final class Recorder {
         saveInfo()
     }
 
+    /// 이미 꺼져 있거나 마이크 트랙이 없으면 무시한다(이벤트도 없다). 일시정지 중에도 되고, 일시정지·계속과 상관없이 유지된다.
+    private func mute() {
+        guard !stopping, info != nil, writers[.mic] != nil, mutedAt == nil else { return }
+        let at = elapsed
+        flushSources.forEach { $0(at) }  // fake 모드: 끈 시각까지는 소리를 쓴다
+        _ = meters[.mic]?.take()  // 다음 level부터 -100
+        mutedAt = at
+        emit(["event": "muted", "elapsed": round2(at)])
+    }
+
+    /// 꺼져 있지 않으면 무시한다(이벤트도 없다).
+    private func unmute() {
+        guard !stopping, mutedAt != nil else { return }
+        let at = elapsed
+        flushSources.forEach { $0(at) }  // fake 모드: 켠 시각까지는 0을 쓴다
+        endMute(at: at)
+        emit(["event": "unmuted", "elapsed": round2(at)])
+    }
+
+    /// 진행 중인 마이크 끄기를 닫고 recording.json에 기록한다(켜기·종료 공용).
+    private func endMute(at: Double) {
+        guard let since = mutedAt else { return }
+        mutedAt = nil
+        info?.mutes.append(Mute(at: round2(since), until: round2(at)))
+        saveInfo()
+    }
+
     private func addMark(_ mark: Mark) {
         guard !stopping, info != nil else { return }
         info!.marks.append(mark)
@@ -273,6 +305,7 @@ final class Recorder {
         let end = elapsed
         flushSources.forEach { $0(end) }  // fake 모드는 여기서 종료 시각까지 쓴다
         if let since = pausedSince { endPause(since: since) }
+        endMute(at: end)
         sources.values.forEach { $0.stop() }
         timers.forEach { $0.cancel() }
         for writer in writers.values {

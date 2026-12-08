@@ -11,6 +11,8 @@ pub enum Command {
     Memo(String),
     Pause,
     Resume,
+    Mute,
+    Unmute,
     Stop,
     EditMark(usize, String),
     DeleteMark(usize),
@@ -24,6 +26,8 @@ impl Command {
             "stop" => return Some(Command::Stop),
             "pause" => return Some(Command::Pause),
             "resume" => return Some(Command::Resume),
+            "mute" => return Some(Command::Mute),
+            "unmute" => return Some(Command::Unmute),
             _ => {}
         }
         if let Some(text) = s.strip_prefix("memo ") {
@@ -92,6 +96,13 @@ pub struct Pause {
     pub wall_end: String,
 }
 
+/// 마이크를 끈 구간 하나 (오디오 시각). 마이크 트랙의 이 구간은 0이다
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mute {
+    pub at: f64,
+    pub until: f64,
+}
+
 /// recording.json. null 칸을 빠뜨리지 않는다
 pub struct RecordingInfo {
     pub started_at: String,
@@ -99,6 +110,7 @@ pub struct RecordingInfo {
     pub tracks: Vec<&'static str>,
     pub marks: Vec<Mark>,
     pub pauses: Vec<Pause>,
+    pub mutes: Vec<Mute>,
     pub echo_cancel: bool,
 }
 
@@ -112,6 +124,7 @@ impl RecordingInfo {
             "tracks": tracks,
             "marks": self.marks.iter().map(Mark::json).collect::<Vec<_>>(),
             "pauses": self.pauses.iter().map(|p| json!({ "at": p.at, "wall_start": p.wall_start, "wall_end": p.wall_end })).collect::<Vec<_>>(),
+            "mutes": self.mutes.iter().map(|m| json!({ "at": m.at, "until": m.until })).collect::<Vec<_>>(),
             "echo_cancel": self.echo_cancel,
         })
     }
@@ -171,6 +184,9 @@ mod tests {
         assert_eq!(Command::parse("mark_edit x 새 글"), None);
         assert_eq!(Command::parse("mark_delete 0"), Some(Command::DeleteMark(0)));
         assert_eq!(Command::parse("mark_delete -1"), None);
+        assert_eq!(Command::parse("mute"), Some(Command::Mute));
+        assert_eq!(Command::parse(" unmute\n"), Some(Command::Unmute));
+        assert_eq!(Command::parse("mute mic"), None);
         assert_eq!(Command::parse("dance"), None);
     }
 
@@ -190,6 +206,7 @@ mod tests {
             tracks: vec!["mic", "system"],
             marks: vec![Mark { t: 0.24, kind: "bookmark", text: None }],
             pauses: vec![],
+            mutes: vec![Mute { at: 1.5, until: 2.25 }],
             echo_cancel: false,
         };
         let v = info.json();
@@ -197,6 +214,7 @@ mod tests {
         assert_eq!(v["tracks"]["system"], "system.wav");
         assert_eq!(v["marks"][0]["text"], Value::Null);
         assert_eq!(v["marks"][0]["t"].to_string(), "0.24", "0.23999…로 쓰지 않는다");
+        assert_eq!(v["mutes"][0]["until"], 2.25);
         assert_eq!(round2(95.004), 95.0);
     }
 }

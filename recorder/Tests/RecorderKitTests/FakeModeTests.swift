@@ -314,6 +314,80 @@ final class FakeModeTests: XCTestCase {
         XCTAssertLessThan(try longestZeroRun(r.dir.appendingPathComponent("mic.wav")), 100)
     }
 
+    // MARK: - 마이크 끄기
+
+    /// 마이크를 끈 동안 마이크 트랙은 0(같은 길이)이고 시스템 오디오·시계는 그대로다. 일시정지·계속을 지나도 꺼진 채다.
+    func testMuteSilencesOnlyTheMicAndSurvivesPause() throws {
+        let r = try run([]) { _, stdin in
+            Thread.sleep(forTimeInterval: 0.6)
+            stdin.write(Data("mute\n".utf8))
+            Thread.sleep(forTimeInterval: 0.3)
+            stdin.write(Data("pause\n".utf8))
+            Thread.sleep(forTimeInterval: 0.3)
+            stdin.write(Data("resume\n".utf8))
+            Thread.sleep(forTimeInterval: 0.3)
+            stdin.write(Data("mute\nunmute\nunmute\n".utf8))  // 이미 꺼짐 / 켜기 / 이미 켜짐
+            Thread.sleep(forTimeInterval: 0.5)
+            stdin.write(Data("stop\n".utf8))
+        }
+        XCTAssertEqual(r.status, 0)
+        XCTAssertEqual(events(r, "muted").count, 1)
+        XCTAssertEqual(events(r, "unmuted").count, 1)
+        let m = try XCTUnwrap(events(r, "muted").first?["elapsed"] as? Double)
+        let u = try XCTUnwrap(events(r, "unmuted").first?["elapsed"] as? Double)
+        XCTAssertEqual(u - m, 0.6, accuracy: 0.2, "끈 구간은 오디오 시계(일시정지 0.3초는 빠진다)")
+
+        // 끈 동안의 level: 마이크는 -100, 시스템 오디오는 계속 들린다
+        let mi = try XCTUnwrap(r.events.firstIndex { $0["event"] as? String == "muted" })
+        let ui = try XCTUnwrap(r.events.firstIndex { $0["event"] as? String == "unmuted" })
+        let during = r.events[mi..<ui].filter { $0["event"] as? String == "level" }
+        XCTAssertFalse(during.isEmpty)
+        for l in during { XCTAssertEqual(l["mic"] as? Double, -100) }
+        XCTAssertTrue(during.contains { ($0["system"] as? Double ?? -100) > -20 })
+        let after = r.events[ui...].filter { $0["event"] as? String == "level" }.dropFirst()
+        XCTAssertTrue(after.contains { ($0["mic"] as? Double ?? -100) > -20 }, "켜면 다시 들린다")
+
+        // 두 트랙 길이 = duration, 마이크의 0 구간 ≈ 끈 길이
+        let duration = try XCTUnwrap(r.events.last?["duration"] as? Double)
+        XCTAssertEqual(try seconds("mic.wav", in: r), duration, accuracy: 0.05)
+        XCTAssertEqual(try seconds("system.wav", in: r), duration, accuracy: 0.05)
+        XCTAssertEqual(Double(try longestZeroRun(r.dir.appendingPathComponent("mic.wav"))) / 48_000, u - m, accuracy: 0.1)
+
+        let json = try info(r)
+        let mutes = try XCTUnwrap(json["mutes"] as? [[String: Any]])
+        XCTAssertEqual(mutes.count, 1)
+        XCTAssertEqual(mutes[0]["at"] as? Double, m)
+        XCTAssertEqual(mutes[0]["until"] as? Double, u)
+        XCTAssertEqual((json["pauses"] as? [[String: Any]])?.count, 1)
+    }
+
+    /// 끈 채로 끝내면 종료 시각에서 닫는다. 마이크 트랙이 없으면 끄기는 아무 일도 없다.
+    func testMuteClosesAtStopAndNeedsAMic() throws {
+        let r = try run(["--no-system"]) { _, stdin in
+            Thread.sleep(forTimeInterval: 0.4)
+            stdin.write(Data("mute\n".utf8))
+            Thread.sleep(forTimeInterval: 0.4)
+            stdin.write(Data("stop\n".utf8))
+        }
+        XCTAssertEqual(r.status, 0)
+        let m = try XCTUnwrap(events(r, "muted").first?["elapsed"] as? Double)
+        let duration = try XCTUnwrap(r.events.last?["duration"] as? Double)
+        let mutes = try XCTUnwrap((try info(r))["mutes"] as? [[String: Any]])
+        XCTAssertEqual(mutes.count, 1)
+        XCTAssertEqual(mutes[0]["at"] as? Double, m)
+        XCTAssertEqual(mutes[0]["until"] as? Double, duration)
+
+        let n = try run(["--no-mic"]) { _, stdin in
+            Thread.sleep(forTimeInterval: 0.3)
+            stdin.write(Data("mute\n".utf8))
+            Thread.sleep(forTimeInterval: 0.2)
+            stdin.write(Data("stop\n".utf8))
+        }
+        XCTAssertEqual(n.status, 0)
+        XCTAssertTrue(events(n, "muted").isEmpty)
+        XCTAssertEqual(((try info(n))["mutes"] as? [Any])?.count, 0)
+    }
+
     // MARK: - 시작 때 마이크 실패
 
     /// 시스템 오디오가 돌면 시작 때 못 연 마이크를 빼지 않고 다시 연다. 열린 뒤의 마이크는 시스템 트랙과 시각이 맞는다(앞은 무음).
