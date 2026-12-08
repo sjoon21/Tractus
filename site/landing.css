@@ -292,6 +292,24 @@ footer { margin-top: clamp(80px, 10vw, 120px); border-top: 1px solid var(--line)
 .foot-brand p { color: var(--subtle); margin: 10px 0 0; max-width: 32ch; font-size: 13px; }
 @media (max-width: 760px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-brand { grid-column: 1 / -1; } }
 
+/* ── 옆자리 택트: 앱 홈과 같은 TactLiquid(site/tact.js, app/src/site-tact.tsx). 색은 app/src/theme.css의 택트 값 ── */
+:root { --tact-shade: #f05273; --tact-muted: #b0b0ba; --tact-shade-muted: #8a8a96; --tact-lit-muted: #dcdce4; --tact-eye: #181619; --tact-cheek: #f25576; --tact-gear: #1d1b20; --tact-led: #ffb8ce; --tact-size: 128px; }
+@media (prefers-color-scheme: dark) { :root { --tact-gear: #2a272e; --tact-led: #ffc2d6; } }
+.tact-side { position: fixed; right: clamp(10px, 2.2vw, 30px); bottom: clamp(10px, 2.2vw, 26px); z-index: 40; display: flex; align-items: flex-end; gap: 6px; pointer-events: none; animation: tact-in .9s 1.1s cubic-bezier(.34, 1.56, .64, 1) both; }
+.tact-side:empty { display: none; }
+@keyframes tact-in { from { opacity: 0; transform: translateY(40px) scale(.8); } }
+.tact-wrap { position: relative; pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tact-wrap::before { content: ""; position: absolute; left: 16%; right: 16%; bottom: 4%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, rgba(240, 82, 115, .32), transparent); filter: blur(6px); }
+.tact-fig { position: relative; width: var(--tact-size); height: var(--tact-size); }
+.tact-fig canvas { position: absolute; top: -25%; left: -25%; width: 150%; height: 150%; max-width: none; pointer-events: none; }
+.tact-fig svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
+.tact-say { margin: 0 0 calc(var(--tact-size) * .62); max-width: 250px; padding: 10px 14px; font-size: 14px; line-height: 1.45; font-weight: 560; color: var(--fg); background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--line); border-radius: 16px 16px 4px 16px; box-shadow: var(--shadow); opacity: 0; transform: translate(10px, 6px) scale(.94); transform-origin: right bottom; transition: opacity .35s var(--ease), transform .5s cubic-bezier(.34, 1.56, .64, 1); }
+.tact-say.on { opacity: 1; transform: none; pointer-events: auto; }
+.tact-x { position: absolute; top: 0; right: 0; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: 15px/1 var(--font); cursor: pointer; pointer-events: auto; opacity: 0; transition: opacity .2s; }
+.tact-side:hover .tact-x, .tact-x:focus-visible { opacity: 1; }
+@media (hover: none) { .tact-x { opacity: .85; } }
+@media (max-width: 720px) { :root { --tact-size: 84px; } .tact-say { font-size: 13px; max-width: 200px; padding: 8px 12px; } }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }

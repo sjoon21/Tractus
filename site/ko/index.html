@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="../landing.css">
 <script>document.documentElement.classList.replace("no-js", "js")</script>
 <script src="../landing.js" defer></script>
+<script src="../tact.js" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -76,7 +77,7 @@
 </div>
 
 <main id="main">
-  <header class="hero wrap">
+  <header class="hero wrap" data-tact-mood="idle" data-tact-say="안녕하세요, 택트예요. 회의를 노트로 정리해 드려요.">
     <div class="hero-bg" aria-hidden="true"><canvas></canvas></div>
     <div class="hero-glow" aria-hidden="true"></div>
     <a class="pill" href="releases/v0.7.2/" data-gh="notes"><span class="tag">새 소식</span>로컬 KURE-v3 스마트 검색 · <span data-gh="version">v0.7.2</span><span class="arrow" aria-hidden="true">→</span></a>
@@ -102,7 +103,7 @@
     </div>
   </header>
 
-  <section id="how" class="wrap" aria-labelledby="how-title">
+  <section id="how" data-tact-mood="writing" data-tact-say="녹음이 끝나면 요약과 할 일을 정리해 드려요." class="wrap" aria-labelledby="how-title">
     <div class="head reveal">
       <p class="kicker">사용 흐름</p>
       <h2 id="how-title">대화에서 믿을 수 있는 노트까지.</h2>
@@ -122,7 +123,7 @@
     </div>
   </section>
 
-  <section id="features" class="wrap" aria-labelledby="features-title">
+  <section id="features" data-tact-mood="retrieve" data-tact-say="무엇이든 물어보세요. 그 말이 나온 시각과 함께 답할게요." class="wrap" aria-labelledby="features-title">
     <div class="head reveal">
       <p class="kicker">기능</p>
       <h2 id="features-title">기본은 비공개, 정확도는 실측으로.</h2>
@@ -200,7 +201,7 @@
     </div>
   </section>
 
-  <section class="wrap" aria-labelledby="accuracy">
+  <section class="wrap" aria-labelledby="accuracy" data-tact-mood="thinking" data-tact-say="이 숫자는 짐작이 아니라 실제 회의로 쟀어요.">
     <div class="head reveal">
       <p class="kicker">짐작이 아니라 측정</p>
       <h2 id="accuracy">실제 회의로 잰 벤치마크.</h2>
@@ -220,7 +221,7 @@
     <p class="foot">AI Hub 회의 음성, HiKE, AMI · MLX 8-bit. <a href="benchmark/">벤치마크 전체 보기 →</a></p>
   </section>
 
-  <section id="platforms" class="wrap" aria-labelledby="platforms-title">
+  <section id="platforms" data-tact-mood="idle" data-tact-say="지금은 Mac에서, Windows는 미리보기로 만나요." class="wrap" aria-labelledby="platforms-title">
     <div class="head reveal">
       <p class="kicker">플랫폼</p>
       <h2 id="platforms-title">Apple Silicon에 맞춰 만들고, Windows로 넓힙니다.</h2>
@@ -252,7 +253,7 @@
     </div>
   </section>
 
-  <section id="demo" class="wrap" aria-labelledby="demo-title">
+  <section id="demo" data-tact-mood="writing" data-tact-say="짧은 메모가 완성된 노트가 되는 걸 보세요." class="wrap" aria-labelledby="demo-title">
     <div class="head center reveal">
       <p class="kicker">데모</p>
       <h2 id="demo-title">짧은 메모가 완성된 노트로.</h2>
@@ -264,7 +265,7 @@
     <p class="caption">가상 회의 데이터입니다.</p>
   </section>
 
-  <section class="wrap" aria-labelledby="open-title">
+  <section class="wrap" aria-labelledby="open-title" data-tact-mood="done" data-tact-say="모두 GitHub에 공개돼 있어요. 스타 하나가 큰 힘이 돼요.">
     <div class="head reveal">
       <p class="kicker">오픈소스</p>
       <h2 id="open-title">모두 공개하며 만듭니다.</h2>
@@ -284,7 +285,7 @@
     </div>
   </section>
 
-  <section class="wrap" aria-labelledby="faq-title">
+  <section class="wrap" aria-labelledby="faq-title" data-tact-mood="thinking" data-tact-say="궁금한 게 있나요? 여기 있을지도 몰라요.">
     <div class="head reveal">
       <p class="kicker">자주 묻는 질문</p>
       <h2 id="faq-title">질문</h2>
@@ -300,7 +301,7 @@
     </div>
   </section>
 
-  <section class="wrap" aria-labelledby="final-title">
+  <section class="wrap" aria-labelledby="final-title" data-tact-mood="done" data-tact-say="Mac에서 만나요.">
     <div class="final reveal">
       <img src="../assets/icon.png" alt="" width="64" height="64">
       <h2 id="final-title">내 회의는 내 컴퓨터에.</h2>
@@ -324,5 +325,6 @@
     <div><h3>오픈소스</h3><ul><li><a href="https://github.com/sjoon21/Tractus">GitHub</a></li><li><a href="https://github.com/sjoon21/Tractus/blob/main/CONTRIBUTING.md">기여 안내</a></li><li><a href="https://github.com/sjoon21/Tractus/blob/main/LICENSE">라이선스</a></li><li><a href="../" hreflang="en" lang="en">English</a></li></ul></div>
   </div>
 </footer>
+<aside class="tact-side" data-tact-side data-hide-label="택트 숨기기" aria-label="택트"></aside>
 </body>
 </html>
