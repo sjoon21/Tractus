@@ -182,7 +182,10 @@ fn with_embedder<R>(
             *guard = Some((resolved.kind, resolved.dir, inner));
         }
         let mut adapter = LocalMlxGuardEmbedder { guard };
-        f(Some(&mut adapter))
+        let out = f(Some(&mut adapter));
+        // 가중치는 다음 검색을 위해 두고, 계산에 쓴 버퍼 캐시는 앱 프로세스에 남기지 않는다
+        let _ = tractus_mlx::clear_cache();
+        out
     }
     #[cfg(not(target_os = "macos"))]
     {

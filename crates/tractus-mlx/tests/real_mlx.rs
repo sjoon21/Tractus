@@ -14,7 +14,7 @@ mod mac {
     use tractus_mlx::onnx_mlx::CamppMlxEmbedder;
     use tractus_mlx::qwen3_embed::{LazyMlxEmbedder, Qwen3EmbedMlx, MODEL_DIR as EMBED_DIR};
     use tractus_mlx::silero_vad::{SileroVadMlx, MAX_CHUNK_S, MODEL_DIR as VAD_DIR};
-    use tractus_mlx::{active_memory_bytes, clear_cache, peak_memory_bytes};
+    use tractus_mlx::{active_memory_bytes, cache_memory_bytes, clear_cache, peak_memory_bytes, CACHE_LIMIT_BYTES};
 
     static MLX_TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -181,6 +181,23 @@ print(json.dumps({"probs": np.asarray(probs).tolist(), "speech": speech, "chunks
         clear_cache().unwrap();
         assert_eq!(active_memory_bytes().unwrap(), 0);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// 길이가 제각각인 배치를 여러 번 돌려도 MLX 버퍼 캐시가 상한을 넘지 않는다 (상한이 없을 때 앱 색인 한 번에 11GB가 남았다)
+    #[test]
+    #[ignore = "requires local qwen3-embedding-0.6b-8bit MLX model"]
+    fn real_qwen3_embed_keeps_mlx_cache_under_limit() {
+        let _guard = MLX_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut emb = LazyMlxEmbedder::new(default_models_dir().join(EMBED_DIR));
+        let texts: Vec<String> = (1..=96).map(|n| "회의 예산과 배포 일정을 다시 정리합니다. ".repeat(n % 24 + 1)).collect();
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        for _ in 0..3 {
+            emb.embed(&refs, false).unwrap();
+            let cache = cache_memory_bytes().unwrap();
+            // MLX는 넘친 캐시를 다음 할당 때 줄이므로 버퍼 하나만큼은 잠깐 넘을 수 있다
+            assert!(cache <= CACHE_LIMIT_BYTES + CACHE_LIMIT_BYTES / 4, "MLX cache {cache} B > limit {CACHE_LIMIT_BYTES} B");
+        }
+        emb.unload();
     }
 
     #[test]

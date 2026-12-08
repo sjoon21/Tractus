@@ -24,5 +24,5 @@ pub mod whisper;
 pub use error::{MlxError, Result};
 pub use mlx::{
     active_memory_bytes, cache_memory_bytes, clear_cache, is_available, peak_memory_bytes,
-    reset_peak_memory,
+    reset_peak_memory, CACHE_LIMIT_BYTES,
 };

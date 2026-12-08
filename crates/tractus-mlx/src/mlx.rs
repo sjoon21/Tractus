@@ -1,5 +1,8 @@
 //! Apple 공식 `mlx-c` 0.8.0 (`libmlxc.dylib`) 동적 `dlopen` 바인딩 및 RAII 래퍼.
 
+/// MLX 버퍼 캐시 상한. 넘는 버퍼는 쓰고 나면 바로 돌려준다. 노트 25개 Qwen3 재색인(2026-12-08): 최고 12.2GB → 2.8GB, 182초 → 117초
+pub const CACHE_LIMIT_BYTES: usize = 1 << 30;
+
 #[cfg(target_os = "macos")]
 mod imp {
     #![allow(non_camel_case_types, dead_code)]
@@ -171,6 +174,7 @@ mod imp {
         mlx_get_peak_memory: unsafe extern "C" fn(*mut usize) -> c_int,
         mlx_get_cache_memory: unsafe extern "C" fn(*mut usize) -> c_int,
         mlx_reset_peak_memory: unsafe extern "C" fn() -> c_int,
+        mlx_set_cache_limit: unsafe extern "C" fn(*mut usize, usize) -> c_int,
 
         mlx_contiguous: unsafe extern "C" fn(*mut mlx_array, mlx_array, bool, mlx_stream) -> c_int,
         mlx_astype: unsafe extern "C" fn(*mut mlx_array, mlx_array, MlxDtype, mlx_stream) -> c_int,
@@ -575,6 +579,7 @@ mod imp {
                     mlx_get_peak_memory: sym(opened, c"mlx_get_peak_memory")?,
                     mlx_get_cache_memory: sym(opened, c"mlx_get_cache_memory")?,
                     mlx_reset_peak_memory: sym(opened, c"mlx_reset_peak_memory")?,
+                    mlx_set_cache_limit: sym(opened, c"mlx_set_cache_limit")?,
                     mlx_contiguous: sym(opened, c"mlx_contiguous")?,
                     mlx_astype: sym(opened, c"mlx_astype")?,
                     mlx_add: sym(opened, c"mlx_add")?,
@@ -638,6 +643,9 @@ mod imp {
             Ok(lib) => {
                 unsafe {
                     (lib.mlx_set_error_handler)(error_cb, ptr::null_mut(), None);
+                    // 캐시 상한이 없으면 MLX가 다 쓴 GPU 버퍼를 기기 메모리만큼 쥐고 있다(색인 한 번에 11GB). 앱은 엔진을 한 프로세스에 오래 두므로 묶는다
+                    let mut prev = 0usize;
+                    (lib.mlx_set_cache_limit)(&mut prev, super::CACHE_LIMIT_BYTES);
                 }
                 Ok(lib)
             }
