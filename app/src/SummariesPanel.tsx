@@ -88,6 +88,7 @@ export function SummariesPanel(p: SummariesPanelProps) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const services = useLlmServices("summary");
+  const [runProvider, setRunProvider] = useState<string | null>(null);
 
   const reload = useCallback(
     async (alive: () => boolean = () => true) => {
@@ -135,6 +136,7 @@ export function SummariesPanel(p: SummariesPanelProps) {
     const cur = q.current;
     if (!cur) return;
     launchSeq.current = p.editSeqRef.current;
+    setRunProvider(services.providerLabel);
     void job.runJob("summary_start", { id, template: cur.template ?? null, custom: cur.custom ?? null, provider: services.provider });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 새 일이 시작될 때만 (job.runJob은 안정적이다)
   }, [q.current]);
@@ -270,7 +272,7 @@ export function SummariesPanel(p: SummariesPanelProps) {
           {queueLabel(q)} · {stage}
         </TactWorking>
       )}
-      {!running && q.failed && <SummaryFailure job={job.job} label={q.total > 1 ? q.failed.label : null} />}
+      {!running && q.failed && <SummaryFailure job={job.job} label={q.total > 1 ? q.failed.label : null} provider={runProvider} />}
 
       {ordered.length > 0 && (
         <div className="flex items-center gap-2">
@@ -422,9 +424,9 @@ function tabKey(e: React.KeyboardEvent, docs: SummaryDoc[], selected: SummaryDoc
 }
 
 /** 만들지 못했다: 코드 문장 또는 "요약하지 못했습니다" + 원래 문구(자세히). 여러 유형 중 하나가 실패했으면 어느 것인지 앞에 붙인다 */
-function SummaryFailure({ job, label }: { job: Pick<JobState, "error" | "errorCode">; label: string | null }) {
+function SummaryFailure({ job, label, provider }: { job: Pick<JobState, "error" | "errorCode">; label: string | null; provider: string | null }) {
   if (!job.error) return null;
-  const e = llmErrorView("summarize", job.error, job.errorCode);
+  const e = llmErrorView("summarize", job.error, job.errorCode, provider);
   return (
     <div className="text-xs leading-5 text-destructive" role="alert">
       {label ? t("‘{label}’ — ", { label }) : ""}

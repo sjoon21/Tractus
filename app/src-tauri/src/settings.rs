@@ -673,11 +673,11 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let mock_url = format!("http://127.0.0.1:{port}/v1");
         let auths: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
-        let fail_401 = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let fail_mode = Arc::new(std::sync::atomic::AtomicU8::new(0));
         let shut = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let a_ref = Arc::clone(&auths);
-        let f_ref = Arc::clone(&fail_401);
+        let f_ref = Arc::clone(&fail_mode);
         let s_ref = Arc::clone(&shut);
         std::thread::spawn(move || {
             listener.set_nonblocking(true).ok();
@@ -708,12 +708,16 @@ mod tests {
                             let _ = reader.read_exact(&mut buf);
                         }
                         a_ref.lock().unwrap().push((path.clone(), auth));
-                        let (status, body) = if f_ref.load(std::sync::atomic::Ordering::Relaxed) {
-                            (401, r#"{"error":{"message":"boom"}}"#.to_string())
-                        } else if path.ends_with("/models") {
-                            (200, r#"{"object":"list","data":[{"id":"models/claude-x"}]}"#.to_string())
-                        } else {
-                            (200, r#"{"id":"x","choices":[{"message":{"content":"OK"}}]}"#.to_string())
+                        let (status, body) = match f_ref.load(std::sync::atomic::Ordering::Relaxed) {
+                            1 => (401, r#"{"error":{"message":"boom"}}"#.to_string()),
+                            2 => (
+                                503,
+                                r#"{"error":{"code":"auth_unavailable","message":"no auth available; Refresh token: rt_secret999"}}"#.to_string(),
+                            ),
+                            _ if path.ends_with("/models") => {
+                                (200, r#"{"object":"list","data":[{"id":"models/claude-x"}]}"#.to_string())
+                            }
+                            _ => (200, r#"{"id":"x","choices":[{"message":{"content":"OK"}}]}"#.to_string()),
                         };
                         let resp = format!(
                             "HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -754,12 +758,25 @@ mod tests {
         }
 
         // 실패: HTTP 401 -> llm_auth (키 미노출)
-        fail_401.store(true, std::sync::atomic::Ordering::Relaxed);
+        fail_mode.store(1, std::sync::atomic::Ordering::Relaxed);
         let r = llm_key::run_test_for(&s, Some(&cfg), Some("claude"), none).unwrap();
         assert_eq!((r.ok, r.code.as_deref()), (false, Some("llm_auth")));
         assert!(r.message.as_deref().unwrap().contains("HTTP 401"));
         let m = llm_key::run_models_for(&s, Some(&cfg), Some("claude"), none).unwrap();
         assert_eq!((m.models.len(), m.code.as_deref()), (0, Some("llm_auth")));
+
+        // 실패: HTTP 503 auth_unavailable -> 재시도 없이 llm_auth (토큰 마스킹)
+        fail_mode.store(2, std::sync::atomic::Ordering::Relaxed);
+        let before_503 = auths.lock().unwrap().len();
+        let r = llm_key::run_test_for(&s, Some(&cfg), Some("claude"), none).unwrap();
+        assert_eq!((r.ok, r.code.as_deref()), (false, Some("llm_auth")));
+        let msg = r.message.as_deref().unwrap();
+        assert!(msg.contains("HTTP 503") && !msg.contains("rt_secret999"));
+        let before_models_503 = auths.lock().unwrap().len();
+        assert_eq!(before_models_503 - before_503, 1);
+        let m = llm_key::run_models_for(&s, Some(&cfg), Some("claude"), none).unwrap();
+        assert_eq!((m.models.len(), m.code.as_deref()), (0, Some("llm_auth")));
+        assert_eq!(auths.lock().unwrap().len() - before_models_503, 1);
 
         // 직접 입력: 이 Mac이 아닌 주소에 키가 없으면 실행하지 않고 설정 오류
         let custom = Settings { llm_profiles: profiles(&[("custom", "https://gw.example.com/v1", "")]), ..s.clone() };
@@ -768,7 +785,7 @@ mod tests {
         assert_eq!(llm_key::run_models_for(&custom, Some(&cfg), Some("custom"), none).unwrap().code.as_deref(), Some("llm_config"));
 
         // 이 Mac 주소는 키 없이도 실행한다
-        fail_401.store(false, std::sync::atomic::Ordering::Relaxed);
+        fail_mode.store(0, std::sync::atomic::Ordering::Relaxed);
         let local = Settings { llm_profiles: profiles(&[("custom", &mock_url, "local-m")]), ..s.clone() };
         assert!(llm_key::run_test_for(&local, Some(&cfg), Some("custom"), none).unwrap().ok);
         // 모르는 서비스는 오류

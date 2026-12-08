@@ -1,8 +1,8 @@
 //! OpenAI 호환 Chat Completions / Models / SSE 스트리밍 클라이언트 (`reqwest 0.13` + `rustls-platform-verifier`).
 
 use crate::provider::{
-    extract_json, host_of, is_loopback, map_http_error, LlmError, LlmWords, Provider,
-    TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
+    extract_json, host_of, is_auth_error_body, is_loopback, map_http_error, LlmError, LlmWords,
+    Provider, TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
 };
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
@@ -210,6 +210,10 @@ impl LlmClient {
         matches!(status, 408 | 409 | 429) || status >= 500
     }
 
+    fn is_retryable_response(status: u16, body_str: &str) -> bool {
+        Self::is_retryable_status(status) && !is_auth_error_body(body_str)
+    }
+
     fn map_reqwest_error(e: &reqwest::Error, provider: &Provider, words: &LlmWords) -> LlmError {
         let host = host_of(&provider.base_url);
         let msg = if e.is_timeout() {
@@ -286,7 +290,7 @@ impl LlmClient {
                         return serde_json::from_str::<Value>(&body_str)
                             .map_err(|e| RawHttpError::InvalidJson(format!("Invalid JSON response: {e}")));
                     }
-                    if attempt < max_retries && Self::is_retryable_status(status) {
+                    if attempt < max_retries && Self::is_retryable_response(status, &body_str) {
                         let wait = self.backoff_delay(attempt, retry_after.as_ref());
                         let rem_after = deadline.saturating_duration_since(Instant::now());
                         if !rem_after.is_zero() {
@@ -746,7 +750,8 @@ impl LlmClient {
                     .await
                     .map_err(|()| LlmError::new("cancelled", "cancelled"))?
                     .unwrap_or_default();
-                if attempt < max_retries && Self::is_retryable_status(status) {
+                let body_str = String::from_utf8_lossy(&bytes);
+                if attempt < max_retries && Self::is_retryable_response(status, &body_str) {
                     let wait = self.backoff_delay(attempt, retry_after.as_ref());
                     let rem = deadline.saturating_duration_since(Instant::now());
                     if !rem.is_zero() {
@@ -756,7 +761,6 @@ impl LlmClient {
                         continue;
                     }
                 }
-                let body_str = String::from_utf8_lossy(&bytes);
                 return Err(map_http_error(status, &body_str, provider, api_key));
             }
 

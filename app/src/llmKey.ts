@@ -28,17 +28,49 @@ export const KEY_ERROR_CODE = "llm_config";
 /** 설정 화면에서 고치는 오류 코드: 옆에 `설정 열기`가 붙는다 (키가 없다 / 키가 맞지 않다 / AI 모델이 없다) */
 export const SETTINGS_FIX_CODES: readonly string[] = [KEY_ERROR_CODE, "llm_auth", "llm_model"];
 
+/** 어느 공급자로 보냈는지 함께 보여 주는 오류 코드 (설정 없음·대화 길이·응답 형식·로컬 전용은 뺀다) */
+export const PROVIDER_ERROR_CODES: readonly string[] = ["llm_auth", "llm_model", "llm_rate", "llm_busy", "llm_conn", "llm_api"];
+
 const KEY_MISSING = {
   summarize: t("AI 키가 없어 요약할 수 없습니다. 설정에서 API 키를 등록하세요."),
   ask: t("AI 키가 없어 답변할 수 없습니다. 설정에서 API 키를 등록하세요."),
   polish: t("AI 키가 없어 교정할 수 없습니다. 설정에서 API 키를 등록하세요."),
 } as const;
 
+export function hostOfUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).host || null;
+  } catch {
+    return null;
+  }
+}
+
+export function providerDisplayName(provider: string | null | undefined, baseUrl?: string | null, host?: string | null): string | null {
+  if (!provider) return null;
+  const label = PROVIDERS[provider]?.label ?? provider;
+  if (provider === "custom") {
+    const h = host || hostOfUrl(baseUrl);
+    if (h) return `${label} · ${h}`;
+  }
+  return label;
+}
+
 /** 요약·질문 실패 문장. `settings`가 true면 화면이 `설정 열기`를 함께 보인다 */
-export function llmErrorView(kind: keyof typeof KEY_MISSING, message: string | null, code: string | null | undefined): { text: string; detail: string | null; settings: boolean } {
+export function llmErrorView(
+  kind: keyof typeof KEY_MISSING,
+  message: string | null,
+  code: string | null | undefined,
+  providerName?: string | null,
+): { text: string; detail: string | null; settings: boolean } {
   const v = errorView(message, code, JOB_ERROR[kind]);
   const settings = !!code && SETTINGS_FIX_CODES.includes(code);
-  return code === KEY_ERROR_CODE ? { ...v, text: KEY_MISSING[kind], settings } : { ...v, settings };
+  const baseText = code === KEY_ERROR_CODE ? KEY_MISSING[kind] : v.text;
+  const text =
+    providerName && code && PROVIDER_ERROR_CODES.includes(code)
+      ? baseText + " (" + t("AI 공급자: {name}", { name: providerName }) + ")"
+      : baseText;
+  return { ...v, text, settings };
 }
 
 /** 키·서비스 설정을 저장·삭제했다 (등록된 서비스·기본 공급자가 바뀌었을 수 있다): 보내기 전 안내와 AI 공급자 고르는 칸을 새로 읽어야 하는 화면에 알린다 */

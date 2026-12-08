@@ -523,6 +523,18 @@ static CONTEXT_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static BUSY_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)UNAVAILABLE|overloaded|high demand").expect("valid regex"));
+static AUTH_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(?:no auth available|auth_unavailable|authentication_error|invalid_api_key|invalid api key|authentication failed)\b",
+    )
+    .expect("valid regex")
+});
+static SECRET_KV_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)(\b(?:(?:refresh|access|id|session|auth|oauth)[\s_-]*token|api[\s_-]*key|secret[\s_-]*key|client[\s_-]*secret)["']?\s*[:=]\s*["']?|\bbearer\s+["']?)([^\s,;&"'\}\])]+)"#,
+    )
+    .expect("valid regex")
+});
 static LONG_TOKEN_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[A-Za-z0-9_.\-]{24,}").expect("valid regex"));
 static MODEL_ID_RE: LazyLock<Regex> =
@@ -530,8 +542,17 @@ static MODEL_ID_RE: LazyLock<Regex> =
 static FENCE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)```(?:json)?\s*(.*?)\s*```").expect("valid regex"));
 
+const AUTH_CODES: &[&str] = &[
+    "auth_unavailable",
+    "authentication_error",
+    "invalid_api_key",
+    "unauthenticated",
+];
+
 fn is_model_id_token(token: &str) -> bool {
-    MODEL_ID_RE.is_match(token) && token.split(['-', '.', '_']).all(|p| p.len() <= 16)
+    !token.starts_with("sk-")
+        && MODEL_ID_RE.is_match(token)
+        && token.split(['-', '.', '_']).all(|p| p.len() <= 16)
 }
 
 fn mask_literal(haystack: &str, needle: &str) -> String {
@@ -557,7 +578,8 @@ fn mask_literal(haystack: &str, needle: &str) -> String {
 pub fn safe_hint(text: &str, key: &str) -> String {
     let collapsed = py_collapse_ws(text);
     let s = mask_literal(&collapsed, key);
-    let masked = LONG_TOKEN_RE.replace_all(&s, |caps: &regex::Captures| {
+    let kv_masked = SECRET_KV_RE.replace_all(&s, "${1}***");
+    let masked = LONG_TOKEN_RE.replace_all(&kv_masked, |caps: &regex::Captures| {
         let tok = &caps[0];
         if is_model_id_token(tok) {
             tok.to_string()
@@ -568,8 +590,7 @@ pub fn safe_hint(text: &str, key: &str) -> String {
     masked.chars().take(HINT_MAX).collect()
 }
 
-/// 오류 본문에서 `(message, error_code)`를 뽑는다 (`llm._hint` + `error.code`).
-pub fn extract_hint_and_code(body_str: &str) -> (String, Option<String>) {
+fn extract_error_fields(body_str: &str) -> (String, Option<String>, Option<String>) {
     if let Ok(mut val) = serde_json::from_str::<Value>(body_str) {
         if let Some(arr) = val.as_array() {
             if let Some(first) = arr.first() {
@@ -581,6 +602,7 @@ pub fn extract_hint_and_code(body_str: &str) -> (String, Option<String>) {
         }
         if let Some(obj) = val.as_object() {
             let code = obj.get("code").and_then(Value::as_str).map(String::from);
+            let err_type = obj.get("type").and_then(Value::as_str).map(String::from);
             let msg = obj
                 .get("message")
                 .and_then(|v| match v {
@@ -589,10 +611,30 @@ pub fn extract_hint_and_code(body_str: &str) -> (String, Option<String>) {
                     other => Some(other.to_string()),
                 })
                 .unwrap_or_default();
-            return (msg, code);
+            return (msg, code, err_type);
         }
     }
-    (body_str.to_string(), None)
+    (body_str.to_string(), None, None)
+}
+
+/// 오류 본문에서 `(message, error_code)`를 뽑는다 (`llm._hint` + `error.code`).
+pub fn extract_hint_and_code(body_str: &str) -> (String, Option<String>) {
+    let (msg, code, _) = extract_error_fields(body_str);
+    (msg, code)
+}
+
+fn is_auth_fields(code: Option<&str>, err_type: Option<&str>, raw_msg: &str) -> bool {
+    [code, err_type]
+        .into_iter()
+        .flatten()
+        .any(|c| AUTH_CODES.iter().any(|k| c.eq_ignore_ascii_case(k)))
+        || AUTH_RE.is_match(raw_msg)
+}
+
+/// 응답 본문이 인증 실패를 나타내는지 판별한다 (구조화된 오류 코드/타입 우선, 좁은 문구 보조).
+pub fn is_auth_error_body(body_str: &str) -> bool {
+    let (raw_msg, code, err_type) = extract_error_fields(body_str);
+    is_auth_fields(code.as_deref(), err_type.as_deref(), &raw_msg)
 }
 
 pub fn map_http_error(
@@ -605,13 +647,16 @@ pub fn map_http_error(
     if matches!(status, 401 | 403) {
         return LlmError::new("llm_auth", format!("{host} HTTP {status}"));
     }
-    let (raw_msg, err_code) = extract_hint_and_code(body_str);
+    let (raw_msg, err_code, err_type) = extract_error_fields(body_str);
     let body = safe_hint(&raw_msg, api_key);
     let detail = if body.is_empty() {
         format!("{host} HTTP {status}")
     } else {
         format!("{host} HTTP {status}: {body}")
     };
+    if is_auth_fields(err_code.as_deref(), err_type.as_deref(), &raw_msg) {
+        return LlmError::new("llm_auth", detail);
+    }
     if status == 429 {
         return LlmError::new("llm_rate", detail);
     }

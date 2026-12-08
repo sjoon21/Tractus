@@ -9,7 +9,7 @@ import { ProviderLogo } from "@/components/ui/provider-logo";
 import { api } from "./api";
 import { t } from "./i18n";
 import { PROVIDERS } from "./ask";
-import { KEY_CHANGED, pickService, readChoice, showServicePicker, writeChoice, type LlmFeature } from "./llmKey";
+import { KEY_CHANGED, pickService, providerDisplayName, readChoice, showServicePicker, writeChoice, type LlmFeature } from "./llmKey";
 
 export interface LlmServices {
   /** 이번에 쓸 서비스. 환경이 서비스를 정하거나 아직 못 읽었으면 null (코어에 맡긴다) */
@@ -19,6 +19,10 @@ export interface LlmServices {
   fixed: boolean;
   /** 서비스마다 설정에 저장한 AI 모델 (비면 서비스 기본값) */
   models: Record<string, string>;
+  /** 서비스마다 설정에 저장한 공급자 주소 (비면 서비스 기본값) */
+  baseUrls: Record<string, string>;
+  /** 화면 표시용 공급자 이름 (custom이면 호스트 포함, 등록된 공급자가 없거나 환경 고정이면 null) */
+  providerLabel: string | null;
   show: boolean;
   /** 설정을 읽었다 (실패해도 true): 택트 지름길이 기억한 선택으로 시작하도록 이때까지 기다린다 */
   loaded: boolean;
@@ -30,13 +34,26 @@ const CHOICE_CHANGED = "tractus:llm-choice-changed";
 
 /** 등록된 서비스와 기본 공급자를 읽는다. 설정에서 키·기본 공급자를 바꾸면(KEY_CHANGED) 다시 읽는다 */
 export function useLlmServices(feature: LlmFeature): LlmServices {
-  const [info, setInfo] = useState<{ registered: string[]; def: string; fixed: boolean; models: Record<string, string> } | null>(null);
+  const [info, setInfo] = useState<{
+    registered: string[];
+    def: string;
+    fixed: boolean;
+    models: Record<string, string>;
+    baseUrls: Record<string, string>;
+  } | null>(null);
   const [remembered, setRemembered] = useState<string | null>(() => readChoice(feature));
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     const load = () =>
       void api.llmSettings().then(
-        (s) => setInfo({ registered: s.registered, def: s.default, fixed: s.provider_fixed, models: Object.fromEntries(Object.entries(s.profiles ?? {}).map(([k, v]) => [k, v.model])) }),
+        (s) =>
+          setInfo({
+            registered: s.registered,
+            def: s.default,
+            fixed: s.provider_fixed,
+            models: Object.fromEntries(Object.entries(s.profiles ?? {}).map(([k, v]) => [k, v.model])),
+            baseUrls: Object.fromEntries(Object.entries(s.profiles ?? {}).map(([k, v]) => [k, v.base_url ?? ""])),
+          }),
         () => setInfo(null),
       ).finally(() => setLoaded(true));
     load();
@@ -56,8 +73,34 @@ export function useLlmServices(feature: LlmFeature): LlmServices {
     },
     [feature],
   );
-  if (!info || info.fixed) return { provider: null, registered: [], fixed: !!info?.fixed, models: {}, show: false, loaded, choose };
-  return { provider: pickService(info.registered, info.def, remembered), registered: info.registered, fixed: false, models: info.models, show: showServicePicker(info.registered, info.fixed), loaded, choose };
+  if (!info || info.fixed) {
+    return {
+      provider: null,
+      registered: [],
+      fixed: !!info?.fixed,
+      models: {},
+      baseUrls: {},
+      providerLabel: null,
+      show: false,
+      loaded,
+      choose,
+    };
+  }
+  const provider = pickService(info.registered, info.def, remembered);
+  const providerLabel = info.registered.includes(provider)
+    ? providerDisplayName(provider, info.baseUrls[provider])
+    : null;
+  return {
+    provider,
+    registered: info.registered,
+    fixed: false,
+    models: info.models,
+    baseUrls: info.baseUrls,
+    providerLabel,
+    show: showServicePicker(info.registered, info.fixed),
+    loaded,
+    choose,
+  };
 }
 
 const label = (p: string) => PROVIDERS[p]?.label ?? p;

@@ -7,7 +7,8 @@ pub mod workflows;
 
 pub use client::{CancelToken, ChatMessage, ConnectionCheck, LlmClient};
 pub use provider::{
-    dotenv_value, extract_hint_and_code, extract_json, find_provider, host_of, is_local_only,
-    is_loopback, map_http_error, normalize_base_url, resolve_all_env, resolve_env_layers,
-    resolve_provider, safe_hint, LlmError, LlmWords, Provider, PROVIDER_NAMES,
+    dotenv_value, extract_hint_and_code, extract_json, find_provider, host_of,
+    is_auth_error_body, is_local_only, is_loopback, map_http_error, normalize_base_url,
+    resolve_all_env, resolve_env_layers, resolve_provider, safe_hint, LlmError, LlmWords,
+    Provider, PROVIDER_NAMES,
 };
