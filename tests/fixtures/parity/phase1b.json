@@ -964,7 +964,9 @@
    "notes": {
     "01K6X3TESTMEETING000000000": {
      "path": "프로젝트/Atlas 1차/2026-10-02 새 제목 Atlas.md",
-     "sha256": "8f99215779387887fc008c4f8ff7b4afdcb78b8f27d339c0fee8fd4efb6d1aef"
+     "sha256": "8f99215779387887fc008c4f8ff7b4afdcb78b8f27d339c0fee8fd4efb6d1aef",
+     "body_sha256": "72657d1e1009bf9a4680f90febaf703ca17a8c2b5b58fbe64ac7abbf3bf3ce6f",
+     "summary": "enhanced"
     }
    }
   }

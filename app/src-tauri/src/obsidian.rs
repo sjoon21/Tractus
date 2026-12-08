@@ -1,35 +1,128 @@
 //! Obsidian으로 보내기 (docs/design/obsidian-export.md, docs/desktop.md §2.18).
-//! 설정 `obsidian_vault`(비면 아직 안 고름)·`obsidian_audio`와, 노트 하나를 볼트에 쓰는 `obsidian_send`(`tractus-core` 직접 호출).
+//! 설정 `obsidian_vault`(비면 아직 안 고름)·`obsidian_audio`·`obsidian_auto`와, 노트 하나를 볼트에 쓰는 `obsidian_send`(`tractus-core` 직접 호출).
+//! `obsidian_auto`가 켜져 있으면 `start_auto` 스레드가 바뀐 노트를 같은 코어 함수로 다시 보낸다.
 
+use crate::applog::log_eprintln;
 use crate::edits::map_store_err;
 use crate::i18n::{obsidian_words, t, tv};
-use crate::{blocking, expand, is_meeting_id, summaries, AppState, BusyGuard};
+use crate::{blocking, expand, is_meeting_id, summaries, AppState, Busy, BusyGuard};
 use serde_json::{json, Value};
-use std::path::Path;
-use tauri::State;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+use tauri::{AppHandle, Manager, State};
 use tractus_core::obsidian as core_obsidian;
 use tractus_core::obsidian::ObsidianError;
+use tractus_core::organize::FOLDERS_FILE;
 use tractus_core::store::{find_meeting_dir, read_transcript};
 use tractus_core::summary_io::read_summary_data;
 
-/// 설정 파일의 두 키만 바꾼다 (다른 키·환경변수에서 온 기본값은 그대로). 볼트는 비우거나 있는 폴더의 절대 경로
-pub fn merge_obsidian(raw: Option<&str>, vault: &str, audio: bool) -> Result<String, String> {
+/// 설정 파일의 세 키만 바꾼다 (다른 키·환경변수에서 온 기본값은 그대로). 볼트는 비우거나 있는 폴더의 절대 경로
+pub fn merge_obsidian(raw: Option<&str>, vault: &str, audio: bool, auto: bool) -> Result<String, String> {
     if !vault.is_empty() && !(Path::new(vault).is_absolute() && Path::new(vault).is_dir()) {
         return Err(tv("볼트 폴더를 찾지 못했습니다: {vault}", &[("vault", vault.to_string())]));
     }
     let mut v: Value = raw.and_then(|r| serde_json::from_str(r).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
     v["obsidian_vault"] = json!(vault);
     v["obsidian_audio"] = json!(audio);
+    v["obsidian_auto"] = json!(auto);
     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
 }
 
+/// 자동 보내기를 켜면 다음 확인(몇 초 안)에 모든 노트를 한 번 보낸다 (`start_auto`)
 #[tauri::command]
-pub fn set_obsidian(state: State<'_, AppState>, vault: String, audio: bool) -> Result<(), String> {
-    crate::patch_settings(&state.config_path, |raw| merge_obsidian(raw, &vault, audio))?;
+pub fn set_obsidian(state: State<'_, AppState>, vault: String, audio: bool, auto: bool) -> Result<(), String> {
+    crate::patch_settings(&state.config_path, |raw| merge_obsidian(raw, &vault, audio, auto))?;
     let mut s = state.settings.lock().unwrap();
     s.obsidian_vault = vault;
     s.obsidian_audio = audio;
+    s.obsidian_auto = auto;
     Ok(())
+}
+
+/// 볼트 쓰기는 한 번에 하나: 직접 보내기와 자동 보내기가 `.tractus.json`을 함께 고쳐 기록 하나를 잃지 않게
+static SEND_LOCK: Mutex<()> = Mutex::new(());
+
+fn send_locked(dir: &Path, note: &Value, home: &Path, vault: &Path, summary: Option<&str>, audio: bool, force: bool) -> Result<core_obsidian::SendResult, ObsidianError> {
+    let _g = SEND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    core_obsidian::send(dir, note, home, vault, summary, audio, force, &obsidian_words())
+}
+
+/// 자동 보내기 확인 간격
+const AUTO_POLL: Duration = Duration::from_secs(3);
+/// 노트 파일이 마지막으로 바뀐 뒤 이만큼 조용해야 보낸다: 저장이 몰려도 한 번만 쓴다
+const AUTO_QUIET: Duration = Duration::from_secs(3);
+
+/// 노트가 마지막으로 바뀐 시각: 노트 폴더와 그 안(요약 폴더까지)의 가장 늦은 수정 시각.
+/// 제목·폴더·태그·문장·메모(transcript.json), 요약·완성된 노트(summaries/), 일정 연결이 모두 여기 잡힌다. transcript.json이 없으면 아직 노트가 아니다
+fn note_stamp(dir: &Path) -> Option<SystemTime> {
+    let mut t = std::fs::metadata(dir.join("transcript.json")).and_then(|m| m.modified()).ok()?;
+    for d in [dir.to_path_buf(), dir.join("summaries")] {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let own = std::fs::metadata(&d).and_then(|m| m.modified()).ok();
+        for m in rd.flatten().filter_map(|e| e.metadata().and_then(|m| m.modified()).ok()).chain(own) {
+            t = t.max(m);
+        }
+    }
+    Some(t)
+}
+
+/// 자동 보내기 한 바퀴: 지난번 뒤로 바뀌었고 조용해진 노트만 보낸다. `seen`(노트 폴더 → 보낸 때의 시각)이 비어 있으면 모든 노트를 한 번 보낸다.
+/// 볼트에서 본문을 고친 파일은 쓰지 않고 로그만 남긴다(노트 ID만, 문장·제목은 남기지 않는다). 휴지통으로 옮긴 노트는 목록에서 사라질 뿐 볼트 파일은 그대로 둔다
+fn auto_pass(home: &Path, vault: &Path, audio: bool, busy: &Busy, seen: &mut HashMap<PathBuf, SystemTime>, now: SystemTime) {
+    let Ok(rd) = std::fs::read_dir(home.join("meetings")) else { return };
+    // 폴더 이름을 바꾸면 그 폴더 노트의 볼트 위치가 바뀐다
+    let folders = std::fs::metadata(home.join(FOLDERS_FILE)).and_then(|m| m.modified()).ok();
+    let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    dirs.sort();
+    seen.retain(|d, _| dirs.contains(d));
+    for dir in dirs {
+        let Some(stamp) = note_stamp(&dir).map(|t| folders.map_or(t, |f| t.max(f))) else { continue };
+        if seen.get(&dir) == Some(&stamp) || now.duration_since(stamp).unwrap_or(AUTO_QUIET) < AUTO_QUIET {
+            continue;
+        }
+        let Ok(note) = read_transcript(&dir) else { continue };
+        let id = note.get("meeting_id").and_then(Value::as_str).unwrap_or("").to_string();
+        // 변환·녹음·편집 중인 노트는 끝난 뒤에 보낸다 (그때 다시 바뀐다)
+        if !is_meeting_id(&id) || crate::is_busy(busy, &id) || crate::is_busy(busy, &dir.to_string_lossy()) {
+            continue;
+        }
+        let res = {
+            let _guard = BusyGuard::new(busy, &id);
+            send_locked(&dir, &note, home, vault, None, audio, false)
+        };
+        match res {
+            Ok(r) if r.status == "edited" => log_eprintln!("obsidian auto: skipped {id}, edited in the vault"),
+            Ok(_) => {}
+            Err(e) => log_eprintln!("obsidian auto: could not send {id}: {e}"),
+        }
+        seen.insert(dir, stamp); // 실패도 기록한다: 같은 오류를 3초마다 되풀이하지 않고 다음에 바뀔 때 다시 해 본다
+    }
+}
+
+/// 자동 보내기 스레드 (앱 시작 때 한 번). 꺼져 있으면 설정만 본다. 켜거나 볼트·오디오 설정을 바꾸면 모든 노트를 한 번 다시 본다
+pub fn start_auto(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut seen = HashMap::new();
+        let mut last: Option<(String, bool)> = None;
+        loop {
+            std::thread::sleep(AUTO_POLL);
+            let state = app.state::<AppState>();
+            let s = state.settings();
+            let cfg = (s.obsidian_auto && !s.obsidian_vault.is_empty()).then(|| (s.obsidian_vault.clone(), s.obsidian_audio));
+            if cfg != last {
+                seen.clear();
+                last = cfg.clone();
+            }
+            let vault = expand(&s.obsidian_vault);
+            // 볼트가 지금 없으면(외장 디스크 등) 돌아올 때까지 기다린다
+            if cfg.is_some() && vault.is_dir() {
+                auto_pass(&s.home(), &vault, s.obsidian_audio, &state.busy, &mut seen, SystemTime::now());
+            }
+        }
+    });
 }
 
 fn validate_send(id: &str, vault: &Path, summary: Option<&str>) -> Result<(), String> {
@@ -49,7 +142,7 @@ fn obsidian_send_in(home: &Path, id: &str, vault: &Path, summary: Option<&str>, 
         }
     }
     let note = read_transcript(&dir).map_err(|e| map_store_err(e, &fail))?;
-    let res = core_obsidian::send(&dir, &note, home, vault, summary, audio, force, &obsidian_words()).map_err(|e| match e {
+    let res = send_locked(&dir, &note, home, vault, summary, audio, force).map_err(|e| match e {
         ObsidianError::NoVault => t("볼트 폴더를 찾지 못했습니다. 설정에서 다시 고르세요."),
         ObsidianError::InsideHome => t("데이터 폴더 안에는 보낼 수 없습니다. 다른 볼트를 고르세요."),
         ObsidianError::TooManySameName => t("같은 이름의 파일이 너무 많습니다"),
@@ -133,11 +226,66 @@ mod tests {
     #[test]
     fn obsidian_settings_save_only_their_keys() {
         let dir = std::env::temp_dir();
-        let v: Value = serde_json::from_str(&merge_obsidian(Some(r#"{"home":"/x"}"#), dir.to_str().unwrap(), true).unwrap()).unwrap();
-        assert_eq!(v, json!({"home": "/x", "obsidian_vault": dir.to_str().unwrap(), "obsidian_audio": true}));
-        assert_eq!(serde_json::from_str::<Value>(&merge_obsidian(None, "", false).unwrap()).unwrap(), json!({"obsidian_vault": "", "obsidian_audio": false}));
-        assert!(merge_obsidian(None, "relative", false).is_err() && merge_obsidian(None, "/no/such/vault/xyz", false).is_err());
+        let v: Value = serde_json::from_str(&merge_obsidian(Some(r#"{"home":"/x"}"#), dir.to_str().unwrap(), true, true).unwrap()).unwrap();
+        assert_eq!(v, json!({"home": "/x", "obsidian_vault": dir.to_str().unwrap(), "obsidian_audio": true, "obsidian_auto": true}));
+        assert_eq!(serde_json::from_str::<Value>(&merge_obsidian(None, "", false, false).unwrap()).unwrap(), json!({"obsidian_vault": "", "obsidian_audio": false, "obsidian_auto": false}));
+        assert!(merge_obsidian(None, "relative", false, false).is_err() && merge_obsidian(None, "/no/such/vault/xyz", false, false).is_err());
         let s: crate::Settings = serde_json::from_str(r#"{"home":"/x"}"#).unwrap();
-        assert!(s.obsidian_vault.is_empty() && !s.obsidian_audio); // 예전 설정 파일: 볼트를 안 고른 상태
+        assert!(s.obsidian_vault.is_empty() && !s.obsidian_audio && !s.obsidian_auto); // 예전 설정 파일: 볼트를 안 고른 상태, 자동 보내기 꺼짐
+    }
+
+    #[test]
+    fn auto_pass_sends_changed_quiet_notes_once_and_skips_busy_ones() {
+        let base = std::env::temp_dir().join(format!("tractus-obs-auto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let vault = base.join("vault");
+        let note = |dir: &str, id: &str, title: &str| {
+            let d = home.join("meetings").join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            let t = json!({"meeting_id": id, "title": title, "created_at": "2026-12-08T09:00:00+09:00", "kind": "memo", "segments": [{"id": "m0001", "text": "내용", "start": 0.0, "end": 0.0}]});
+            std::fs::write(d.join("transcript.json"), t.to_string()).unwrap();
+        };
+        note("a", "01AAA", "가");
+        note("b", "01BBB", "나");
+        std::fs::create_dir_all(home.join("meetings/recording-only")).unwrap(); // transcript.json이 없다
+        std::fs::create_dir_all(&vault).unwrap();
+        let root = vault.canonicalize().unwrap().join("Tractus");
+        let busy: Busy = Default::default();
+        let mut seen = HashMap::new();
+        let later = SystemTime::now() + Duration::from_secs(60);
+
+        // 방금 바뀐 노트는 조용해질 때까지 기다린다
+        auto_pass(&home, &vault, false, &busy, &mut seen, SystemTime::now());
+        assert!(!root.exists() && seen.is_empty());
+        // 쓰는 중인 노트는 건너뛰고 나머지는 한 번 보낸다
+        let key = crate::hold(&busy, "01BBB");
+        auto_pass(&home, &vault, false, &busy, &mut seen, later);
+        assert!(root.join("2026-12-08 가.md").is_file() && !root.join("2026-12-08 나.md").exists());
+        crate::release(&busy, &key);
+        auto_pass(&home, &vault, false, &busy, &mut seen, later);
+        assert!(root.join("2026-12-08 나.md").is_file() && seen.len() == 2);
+        assert!(busy.lock().unwrap().is_empty()); // 보내는 동안의 표시는 풀렸다
+
+        // 제목이 바뀌면 옮긴다. 바뀌지 않은 노트는 다시 쓰지 않는다 (시각이 같다)
+        std::thread::sleep(Duration::from_millis(20));
+        note("a", "01AAA", "가 새 제목");
+        auto_pass(&home, &vault, false, &busy, &mut seen, later);
+        assert!(root.join("2026-12-08 가 새 제목.md").is_file() && !root.join("2026-12-08 가.md").exists());
+
+        // 볼트에서 본문을 고친 파일은 덮어쓰지 않는다
+        let edited = root.join("2026-12-08 나.md");
+        let body = format!("{}고친 줄\n", std::fs::read_to_string(&edited).unwrap());
+        std::fs::write(&edited, &body).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        note("b", "01BBB", "나");
+        auto_pass(&home, &vault, false, &busy, &mut seen, later);
+        assert_eq!(std::fs::read_to_string(&edited).unwrap(), body);
+
+        // 휴지통으로 옮긴 노트: 볼트 파일은 그대로 두고 기록에서만 잊는다
+        std::fs::remove_dir_all(home.join("meetings/a")).unwrap();
+        auto_pass(&home, &vault, false, &busy, &mut seen, later);
+        assert!(root.join("2026-12-08 가 새 제목.md").is_file() && seen.len() == 1);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

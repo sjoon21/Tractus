@@ -57,6 +57,8 @@ pub struct Settings {
     pub obsidian_vault: String,
     /// Obsidian으로 보낼 때 오디오도 볼트에 복사한다 (기본 꺼짐: 1시간 약 14MB가 볼트와 함께 동기화된다)
     pub obsidian_audio: bool,
+    /// 노트가 바뀌면 볼트로 자동으로 다시 보낸다 (기본 꺼짐, obsidian.rs `start_auto`). 볼트에서 고친 파일은 건너뛴다
+    pub obsidian_auto: bool,
     /// macOS 캘린더를 연결했는가 (calendar.rs). 기본 꺼짐: 연결하기 전에는 권한을 묻지 않는다
     pub calendar_enabled: bool,
     /// 홈 카드에서 뺄 캘린더 ID (처음에는 모두 읽는다)
@@ -98,6 +100,7 @@ impl Default for Settings {
             embedding_model: tractus_core::embed::LocalEmbedKind::Kure.as_str().into(),
             obsidian_vault: String::new(),
             obsidian_audio: false,
+            obsidian_auto: false,
             calendar_enabled: false,
             calendar_hidden: vec![],
             ui_lang: "system".into(),

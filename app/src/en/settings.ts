@@ -130,6 +130,8 @@ export default {
   "고르지 않음": "Not selected",
   "오디오도 함께 보내기": "Include audio",
   "볼트를 동기화하면 오디오도 올라갑니다 (1시간에 약 14MB).": "If you sync your vault, audio is uploaded too (about 14 MB per hour).",
+  "노트가 바뀌면 자동으로 보내기": "Send automatically when a note changes",
+  "볼트에서 고친 노트는 덮어쓰지 않습니다.": "Notes you edited in the vault are not overwritten.",
   "Obsidian에서 열기": "Open in Obsidian",
   "볼트의 이 노트에 Obsidian에서 고친 내용이 있습니다. 덮어쓰면 고친 내용은 사라집니다.": "This note was edited in Obsidian. Overwriting it will discard those edits.",
   "이미 보낸 내용과 같습니다 — {name}": "Already up to date — {name}",

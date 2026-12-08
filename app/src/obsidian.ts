@@ -1,4 +1,4 @@
-// Obsidian으로 보내기 (docs/design/obsidian-export.md, WORDS.md §4.23): 내보내기 메뉴의 한 항목과 설정 두 개.
+// Obsidian으로 보내기 (docs/design/obsidian-export.md, WORDS.md §4.23): 내보내기 메뉴의 한 항목과 설정 세 개.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, errText, type ObsidianSent } from "./api";
 import type { Notify, Toast } from "./App";
@@ -14,6 +14,8 @@ export const VAULT_NONE = t("고르지 않음");
 export const VAULT_PICK = t("찾아보기…");
 export const AUDIO_LABEL = t("오디오도 함께 보내기");
 export const AUDIO_HINT = t("볼트를 동기화하면 오디오도 올라갑니다 (1시간에 약 14MB).");
+export const AUTO_LABEL = t("노트가 바뀌면 자동으로 보내기");
+export const AUTO_HINT = t("볼트에서 고친 노트는 덮어쓰지 않습니다.");
 export const OPEN_LABEL = t("Obsidian에서 열기");
 export const EDITED_ASK = t("볼트의 이 노트에 Obsidian에서 고친 내용이 있습니다. 덮어쓰면 고친 내용은 사라집니다.");
 
@@ -27,9 +29,9 @@ export function sentToast(r: ObsidianSent, open: (path: string) => void): Toast 
 }
 
 /** 볼트를 고른다 (취소하면 null). 고르면 바로 저장한다 */
-export async function pickVault(audio: boolean): Promise<string | null> {
+export async function pickVault(audio: boolean, auto: boolean): Promise<string | null> {
   const dir = await pickPath(true);
-  if (dir) await api.setObsidian(dir, audio);
+  if (dir) await api.setObsidian(dir, audio, auto);
   return dir;
 }
 
@@ -38,7 +40,7 @@ export async function sendToObsidian(id: string, summary: string | undefined, no
   const open = (path: string) => void api.obsidianOpen(path).catch((e) => notify({ text: errText(e), error: true }));
   try {
     const s = await api.getSettings();
-    if (!s.obsidian_vault && !(await pickVault(!!s.obsidian_audio))) return;
+    if (!s.obsidian_vault && !(await pickVault(!!s.obsidian_audio, !!s.obsidian_auto))) return;
     let r = await api.obsidianSend(id, summary, false);
     if (r.status === "edited") {
       const ok = await ask(EDITED_ASK, { title: t("Obsidian으로 보내기"), kind: "warning", okLabel: t("덮어쓰기"), cancelLabel: t("취소") });
