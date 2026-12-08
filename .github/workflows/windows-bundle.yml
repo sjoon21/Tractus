@@ -36,9 +36,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist/ffmpeg-windows
           key: ffmpeg-windows-${{ hashFiles('scripts/build_ffmpeg_windows.sh') }}  # 판·sha256·configure 가 모두 이 스크립트에 있다
@@ -52,7 +52,7 @@ jobs:
         run: |
           ls -la dist/ffmpeg-windows dist/ffmpeg-windows/source
           { echo "## ffmpeg.exe (LGPL-2.1+)"; echo; echo "- 크기: $(du -k dist/ffmpeg-windows/ffmpeg.exe | awk '{printf "%.1f MB", $1/1024}') (캐시: ${{ steps.cache.outputs.cache-hit == 'true' }})"; echo; echo '```'; tail -1 dist/ffmpeg-windows/licenses/BUILD.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ffmpeg-windows  # ffmpeg.exe, licenses/, source/(같은 판 소스 tarball 둘 + 빌드 스크립트)
           path: dist/ffmpeg-windows
@@ -74,7 +74,7 @@ jobs:
           ffmpeg -nostdin -v error -f lavfi -i "testsrc=duration=3:size=320x240:rate=25" -f lavfi -i "sine=frequency=440:duration=3" \
             -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest s-h264-aac.mp4
           ls -la
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ffmpeg-samples
           path: samples
@@ -92,17 +92,17 @@ jobs:
       UV_PYTHON_PREFERENCE: only-managed
       PYTHONUTF8: "1" # 검사용 러너 파이썬의 한국어 출력 (설치본 파이썬은 -I라 이 값을 보지 않는다)
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             . -> app/src-tauri/target
@@ -110,11 +110,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: app
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ffmpeg-windows
           path: dist/ffmpeg-windows
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ffmpeg-samples
           path: ${{ runner.temp }}/samples
@@ -122,7 +122,7 @@ jobs:
       - name: 설치본 만들기
         run: scripts/build_windows_bundle.sh --ffmpeg dist/ffmpeg-windows 2>&1 | tee build.txt
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tractus-windows-setup
           path: dist/windows/*_x64-setup.exe
