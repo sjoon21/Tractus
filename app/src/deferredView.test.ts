@@ -86,6 +86,18 @@ describe("RecordView (일시정지·끝낸 뒤)", () => {
     expect(h).not.toMatch(/<(input|textarea)[^>]*disabled/);
   });
 
+  test("마이크 끄기: 켜져 있으면 `마이크 끄기`, 끄면 `마이크 켜기`와 시계 옆 `마이크 꺼짐`. 일시정지 중에도 그대로, 마이크 트랙이 없으면 단추가 없다", () => {
+    const on = html(rec({ phase: "recording", t: 5 }));
+    expect(on).toMatch(/>마이크 끄기<\/button>/);
+    expect(on).not.toContain("마이크 꺼짐");
+    for (const phase of ["recording", "paused"] as const) {
+      const off = html(rec({ phase, t: 5, muted: true }));
+      expect(off).toMatch(/>마이크 켜기<\/button>/);
+      expect(off).toContain('aria-label="마이크 꺼짐"');
+    }
+    expect(html(rec({ phase: "recording", tracks: ["system"] }))).not.toContain("마이크 끄기");
+  });
+
   test("끝낸 뒤 묻는 중에는 옛 변환의 `완료` 줄을 보이지 않는다", () => {
     const h = html(rec({ phase: "stopped", t: 30 }), { choosing: true, job: job({ meetingId: "OLD" }) });
     expect(h).toContain("지금 변환할지 정해 주세요");

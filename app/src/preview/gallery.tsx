@@ -257,6 +257,9 @@ function Gallery() {
             <MiniRecorderView state={{ ...MINI_REC, phase: "paused", elapsed_ms: 3_725_000, can: { ...MINI_REC.can, pause: false, resume: true } }} nowMs={0} level={0} onAction={() => {}} onHide={() => {}} />
           </div>
           <div className="w-[320px] p-1.5">
+            <MiniRecorderView state={{ ...MINI_REC, muted: true }} nowMs={MINI_REC.started_at_ms! + 754_000} level={0} onAction={() => {}} onHide={() => {}} />
+          </div>
+          <div className="w-[320px] p-1.5">
             <CallCardView call={{ kind: "start", app: "Zoom", title: "주간 제품 동기화" }} onCall={() => {}} />
           </div>
           <div className="w-[320px] p-1.5">

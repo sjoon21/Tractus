@@ -21,6 +21,13 @@ describe("녹음 미니 창", () => {
     expect(html).not.toContain("height:20px");
   });
 
+  it("마이크 끄기·켜기 단추는 상태에 따라 이름과 보내는 ID가 바뀐다", () => {
+    expect(renderToStaticMarkup(<MiniRecorderView state={rec} nowMs={0} level={0} onAction={() => {}} onHide={() => {}} />)).toContain('aria-label="마이크 끄기"');
+    const muted = renderToStaticMarkup(<MiniRecorderView state={{ ...rec, muted: true }} nowMs={0} level={0} onAction={() => {}} onHide={() => {}} />);
+    expect(muted).toContain('aria-label="마이크 켜기"');
+    expect(muted).not.toContain('aria-label="마이크 끄기"');
+  });
+
   it("소리 크기는 두 트랙 중 큰 쪽", () => {
     expect(miniLevel(-60, null)).toBe(0);
     expect(miniLevel(-30, -6)).toBeCloseTo(0.9);

@@ -161,7 +161,7 @@ export function jobReduce(s: JobState, ev: JobEvent): JobState {
 }
 
 /** 녹음 프로그램 stdin 명령 (Rust procs::recorder_line, docs/desktop.md §1) */
-export type RecCommand = "bookmark" | "memo" | "mark_edit" | "mark_delete" | "stop" | "pause" | "resume";
+export type RecCommand = "bookmark" | "memo" | "mark_edit" | "mark_delete" | "stop" | "pause" | "resume" | "mute" | "unmute";
 
 export type RecEvent =
   | { event: "started"; dir: string; tracks: string[]; started_at: string }
@@ -172,6 +172,9 @@ export type RecEvent =
   /** 일시정지·계속. elapsed는 일시정지한 시간을 뺀 녹음 시각(초) */
   | { event: "paused"; elapsed: number }
   | { event: "resumed"; elapsed: number }
+  /** 마이크 끄기·켜기 (녹음은 계속, 마이크 트랙만 무음) */
+  | { event: "muted"; elapsed: number }
+  | { event: "unmuted"; elapsed: number }
   | { event: "warning"; code: string; message: string }
   | { event: "stopped"; dir: string; duration: number }
   | { event: "error"; message: string }
@@ -215,12 +218,14 @@ export interface RecState {
   mic: number | null;
   system: number | null;
   tracks: string[];
+  /** 마이크를 껐다 (일시정지·계속을 지나도 그대로) */
+  muted: boolean;
   marks: Memo[];
   warnings: { code: string; message: string }[];
   error: string | null;
 }
 
-export const IDLE_REC: RecState = { phase: "idle", mode: "in_person", dir: null, t: 0, mic: null, system: null, tracks: [], marks: [], warnings: [], error: null };
+export const IDLE_REC: RecState = { phase: "idle", mode: "in_person", dir: null, t: 0, mic: null, system: null, tracks: [], muted: false, marks: [], warnings: [], error: null };
 
 /** 같은 경고는 한 번만 보인다. stopped 없이 끝나면(exit) 오류다. */
 export function recReduce(s: RecState, ev: RecEvent): RecState {
@@ -235,6 +240,9 @@ export function recReduce(s: RecState, ev: RecEvent): RecState {
       return s.phase === "recording" ? { ...s, phase: "paused", t: ev.elapsed, mic: null, system: null } : s;
     case "resumed":
       return s.phase === "paused" || s.phase === "recording" ? { ...s, phase: "recording", t: ev.elapsed } : s;
+    case "muted":
+    case "unmuted":
+      return isRecLive(s.phase) ? { ...s, muted: ev.event === "muted" } : s;
     case "mark":
       return { ...s, marks: [...s.marks, { t: ev.t, kind: ev.kind, text: ev.text }] };
     case "marks":

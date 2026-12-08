@@ -333,6 +333,15 @@ describe("recReduce: 일시정지·계속", () => {
     expect(recReduce(rec([started, { event: "paused", elapsed: 10 }]), { event: "exit", code: 1, stderr: "" }).phase).toBe("error");
   });
 
+  test("마이크 끄기·켜기: 이벤트로만 바뀌고 일시정지·계속을 지나도 그대로다", () => {
+    expect(rec([started]).muted).toBe(false);
+    const s = rec([started, { event: "muted", elapsed: 4 }, { event: "paused", elapsed: 6 }, { event: "resumed", elapsed: 6 }]);
+    expect(s).toMatchObject({ phase: "recording", muted: true });
+    expect(recReduce(s, { event: "unmuted", elapsed: 8 }).muted).toBe(false);
+    // 녹음 중이 아니면 흔들지 않는다
+    expect(recReduce({ ...IDLE_REC, phase: "stopping" }, { event: "muted", elapsed: 5 }).muted).toBe(false);
+  });
+
   test("isRecLive: 녹음 중과 일시정지만", () => {
     expect((["recording", "paused"] as const).every(isRecLive)).toBe(true);
     expect((["idle", "starting", "stopping", "stopped", "error"] as const).some(isRecLive)).toBe(false);

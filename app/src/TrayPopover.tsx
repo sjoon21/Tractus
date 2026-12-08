@@ -5,13 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
-import { AppWindow, AudioLines, Bookmark, Pause, Play, Power, Square } from "lucide-react";
+import { AppWindow, AudioLines, Bookmark, Mic, MicOff, Pause, Play, Power, Square } from "lucide-react";
 import { MENU, MENU_ITEM } from "@/components/menu";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/components/ui/utils";
 import { t } from "./i18n";
 import { applyTheme, readTheme } from "./themePref";
-import { PAUSE_LABEL, PAUSE_TITLE, RESUME_LABEL, RESUME_TITLE } from "./pause";
+import { MUTE_LABEL, MUTE_TITLE, PAUSE_LABEL, PAUSE_TITLE, RESUME_LABEL, RESUME_TITLE, UNMUTE_LABEL } from "./pause";
 
 export type PopoverPhase = "idle" | "starting" | "recording" | "paused" | "converting";
 
@@ -24,6 +24,8 @@ export interface PopoverState {
   /** 변환 중 진행률 0..100 (모르면 null) */
   progress_pct?: number | null;
   can: { start: boolean; pause: boolean; resume: boolean; stop: boolean; bookmark: boolean };
+  /** 마이크를 껐다 (녹음 중·일시정지) */
+  muted?: boolean;
   recent: { id: string; label: string }[];
   /** 통화 감지의 카드 (녹음 미니 창만, calls.rs). 없으면 null */
   call?: { kind: "start" | "end"; app: string; title: string } | null;
@@ -32,7 +34,7 @@ export interface PopoverState {
 export const EMPTY_POPOVER: PopoverState = { phase: "idle", status: "", started_at_ms: null, elapsed_ms: null, can: { start: false, pause: false, resume: false, stop: false, bookmark: false }, recent: [] };
 
 // tray.rs의 메뉴 항목 ID
-const ID = { start: "tray:record_start", pause: "tray:record_pause", resume: "tray:record_resume", stop: "tray:record_stop", bookmark: "tray:bookmark", open: "tray:open", quit: "tray:quit" } as const;
+const ID = { start: "tray:record_start", pause: "tray:record_pause", resume: "tray:record_resume", mute: "tray:record_mute", unmute: "tray:record_unmute", stop: "tray:record_stop", bookmark: "tray:bookmark", open: "tray:open", quit: "tray:quit" } as const;
 
 /** 메뉴 막대 제목과 같은 모양: `00:16`, 한 시간이 넘으면 `1:02:03` (tray.rs `fmt_elapsed`) */
 export function clock(sec: number): string {
@@ -90,6 +92,7 @@ export function TrayPopoverView({ state, nowMs, onAction }: { state: PopoverStat
             <button type="button" className={quiet} onClick={() => onAction(paused ? ID.resume : ID.pause)} disabled={paused ? !state.can.resume : !state.can.pause} aria-label={paused ? RESUME_LABEL : PAUSE_LABEL} title={paused ? RESUME_TITLE : PAUSE_TITLE}>
               {paused ? <Play aria-hidden className="fill-current" /> : <Pause aria-hidden className="fill-current" />}
             </button>
+            <MuteButton state={state} className={quiet} onAction={onAction} />
             <button type="button" className={cn(round, "bg-rec-strong text-white shadow-xs hover:bg-rec-strong/90")} onClick={() => onAction(ID.stop)} disabled={!state.can.stop} aria-label={stop} title={stop}>
               <Square aria-hidden className="size-3.5! fill-current" />
             </button>
@@ -112,6 +115,16 @@ export function TrayPopoverView({ state, nowMs, onAction }: { state: PopoverStat
         {t("종료")}
       </button>
     </div>
+  );
+}
+
+/** 마이크 끄기·켜기 (팝오버·미니 창). 녹음을 끝낼 수 있는 동안(녹음 중·일시정지) 누를 수 있다 */
+export function MuteButton({ state, className, onAction }: { state: PopoverState; className: string; onAction: (id: string) => void }) {
+  const muted = !!state.muted;
+  return (
+    <button type="button" className={cn(className, muted && "text-rec-ink")} onClick={() => onAction(muted ? ID.unmute : ID.mute)} disabled={!state.can.stop} aria-label={muted ? UNMUTE_LABEL : MUTE_LABEL} title={muted ? UNMUTE_LABEL : MUTE_TITLE}>
+      {muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+    </button>
   );
 }
 

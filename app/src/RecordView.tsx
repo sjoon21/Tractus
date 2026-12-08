@@ -10,9 +10,9 @@ import { useCapabilities } from "./useCapabilities";
 import { EditableMark } from "./MarkEdit";
 import { errorView, fmtTime, isRecLive, JOB_ERROR, liveHaltView, liveHalted, REC_MODES, STAGE_LABEL, warningText, type RecCommand } from "./lib";
 import { AFTER_ASK } from "./afterRecord";
-import { PAUSE_LABEL, PAUSE_TITLE, RESUME_LABEL, RESUME_TITLE } from "./pause";
+import { MUTE_LABEL, MUTE_TITLE, MUTED_STATUS, PAUSE_LABEL, PAUSE_TITLE, RESUME_LABEL, RESUME_TITLE, UNMUTE_LABEL } from "./pause";
 import { CONVERT_FAILED_TITLE, CONVERT_RETRY, SAVE_DONE_TITLE, SAVE_FAILED_TITLE, SAVE_RETRY, SAVING } from "./recorded";
-import { Bookmark, Pause, Play, Square } from "lucide-react";
+import { Bookmark, Mic, MicOff, Pause, Play, Square } from "lucide-react";
 import { Dock, DockGroup } from "@/components/ui/dock";
 import { Button } from "@/components/ui/button";
 import { GrowTextarea } from "@/components/ui/textarea";
@@ -68,9 +68,17 @@ export function RecordView({
             {status}
           </p>
           {attachTitle !== null && <p className="m-0 text-[13px] text-muted-foreground">{RECORD_LABEL(attachTitle)}</p>}
-          <time className={`record-clock tnum ${rec.phase === "recording" ? "is-live" : ""} ${paused ? "is-paused opacity-40" : ""} text-[64px] leading-none font-extralight tracking-tight tabular-nums`} aria-live="off">
-            {fmtTime(rec.t)}
-          </time>
+          <div className="relative">
+            <time className={`record-clock tnum ${rec.phase === "recording" ? "is-live" : ""} ${paused ? "is-paused opacity-40" : ""} text-[64px] leading-none font-extralight tracking-tight tabular-nums`} aria-live="off">
+              {fmtTime(rec.t)}
+            </time>
+            {/* 시계를 가운데에 둔 채 오른쪽에 붙인다 */}
+            {live && rec.muted && (
+              <span className="absolute top-1/2 left-full ml-3 -translate-y-1/2 text-rec [&_svg]:size-6" role="img" aria-label={MUTED_STATUS} title={MUTED_STATUS}>
+                <MicOff aria-hidden />
+              </span>
+            )}
+          </div>
           {rec.phase !== "idle" && mode && (
             <p className="m-0 text-xs font-medium text-muted-foreground" title={mode.note}>
               {mode.label}
@@ -193,6 +201,12 @@ export function RecordView({
                 {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
                 {paused ? RESUME_LABEL : PAUSE_LABEL}
               </Button>
+              {rec.tracks.includes("mic") && (
+                <Button variant="ghost" className={cn("rounded-full", rec.muted && "text-rec-ink")} onClick={() => send(rec.muted ? "unmute" : "mute")} disabled={!live} title={rec.muted ? UNMUTE_LABEL : MUTE_TITLE}>
+                  {rec.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+                  {rec.muted ? UNMUTE_LABEL : MUTE_LABEL}
+                </Button>
+              )}
               <Button variant="ghost" className="rounded-full" onClick={() => send("bookmark")} disabled={!live}>
                 <Bookmark aria-hidden />
                 {t("북마크")} <Kbd>B</Kbd>
