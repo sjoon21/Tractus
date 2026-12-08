@@ -150,6 +150,7 @@ const llm = {
 // 녹음 중 메모·북마크: rec_send의 mark_edit·mark_delete가 고친 목록을 marks 이벤트로 돌려준다 (녹음 프로그램과 같다)
 let recMarks: T[] = [];
 let levelTimer: ReturnType<typeof setInterval> | undefined;
+let recMuted = false; // 마이크 끄기: 녹음 프로그램처럼 끈 동안 마이크 레벨은 -100
 const fakeRecording = () => {
   const rec = (payload: T) => void emit("rec", payload);
   recMarks = [
@@ -162,17 +163,23 @@ const fakeRecording = () => {
     recMarks.forEach((m) => rec({ event: "mark", ...m }));
     // 0.25초마다 말소리처럼 오르내리는 레벨 (녹음 프로그램과 같은 간격). 화면 확인용이라 멈추지 않는다
     let t = 83.4;
+    recMuted = false;
     clearInterval(levelTimer);
     levelTimer = setInterval(() => {
       t += 0.25;
       const talk = Math.sin(t * 1.3) > -0.2; // 말하는 구간과 쉬는 구간
       const mic = talk ? -40 + 26 * Math.random() : -54 + 5 * Math.random();
-      rec({ event: "level", t, mic, system: null });
+      rec({ event: "level", t, mic: recMuted ? -100 : mic, system: null });
     }, 250);
   }, 50);
   return "/tmp/preview-rec";
 };
 const fakeRecSend = ({ cmd, text, index }: T) => {
+  if ((cmd === "mute") !== recMuted && (cmd === "mute" || cmd === "unmute")) {
+    recMuted = cmd === "mute";
+    setTimeout(() => void emit("rec", { event: recMuted ? "muted" : "unmuted", elapsed: 0 }), 30);
+    return null;
+  }
   if (cmd === "mark_edit" && recMarks[index]?.kind === "memo") recMarks = recMarks.map((m, i) => (i === index ? { ...m, text } : m));
   else if (cmd === "mark_delete") recMarks = recMarks.filter((_, i) => i !== index);
   else return null;

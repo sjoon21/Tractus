@@ -22,6 +22,8 @@ export interface TrayPayload {
   progress_pct?: number;
   can_record: boolean;
   can_bookmark: boolean;
+  /** 녹음 중·일시정지에서 마이크를 껐을 때만 true로 싣는다 (팝오버·미니 창의 마이크 단추) */
+  muted?: boolean;
   recent: TrayRecent[];
 }
 
@@ -52,7 +54,7 @@ export function recentNotes(notes: readonly NoteLike[]): TrayRecent[] {
 }
 
 export interface TrayInput {
-  rec: { phase: RecPhase };
+  rec: { phase: RecPhase; muted?: boolean };
   /** 녹음 시작 시각 (epoch ms, 일시정지한 시간을 뺀 값). 아직 모르면 null */
   startedAtMs: number | null;
   /** 일시정지한 순간의 경과(초). 일시정지 중에만 쓴다 */
@@ -75,11 +77,12 @@ export interface TrayInput {
 export function deriveTrayState(i: TrayInput): TrayPayload {
   const recent = recentNotes(i.notes);
   const { phase } = i.rec;
+  const muted = i.rec.muted ? { muted: true } : {};
   if (phase === "recording") {
-    return { phase: "recording", ...(i.startedAtMs !== null && { started_at_ms: i.startedAtMs }), can_record: false, can_bookmark: true, recent };
+    return { phase: "recording", ...(i.startedAtMs !== null && { started_at_ms: i.startedAtMs }), can_record: false, can_bookmark: true, ...muted, recent };
   }
   // 일시정지: 앱은 그대로 녹음 중으로 보고(새 녹음·변환은 막힌다) 시계만 멈춘다
-  if (phase === "paused") return { phase: "paused", elapsed_ms: Math.max(0, Math.round((i.elapsedSec ?? 0) * 1000)), can_record: false, can_bookmark: true, recent };
+  if (phase === "paused") return { phase: "paused", elapsed_ms: Math.max(0, Math.round((i.elapsedSec ?? 0) * 1000)), can_record: false, can_bookmark: true, ...muted, recent };
   // 시작하는 중: 아직 시각이 없다 (Rust는 `녹음 준비 중…`을 보이고 종료·북마크를 막는다)
   if (phase === "starting") return { phase: "recording", can_record: false, can_bookmark: false, recent };
   // 마무리하는 중(정지를 보냈고 변환이 곧 시작된다)도 변환으로 본다
@@ -121,7 +124,7 @@ export function createTraySender(send: (p: TrayWire) => Promise<void> | void): (
   };
 }
 
-export type TrayRoute = { kind: "start" } | { kind: "call"; event: CalendarEvent | null } | { kind: "pause" } | { kind: "resume" } | { kind: "stop" } | { kind: "bookmark" } | { kind: "open"; id: string };
+export type TrayRoute = { kind: "start" } | { kind: "call"; event: CalendarEvent | null } | { kind: "pause" } | { kind: "resume" } | { kind: "mute" } | { kind: "unmute" } | { kind: "stop" } | { kind: "bookmark" } | { kind: "open"; id: string };
 
 /** 창에서 이미 녹음하거나 마무리하는 중인 단계 (사이드바의 `recording`) */
 const REC_ACTIVE = new Set<RecPhase>(["starting", "recording", "paused", "stopping"]);
@@ -144,6 +147,10 @@ export function routeTrayAction(raw: unknown, s: { recPhase: RecPhase; transcrib
       return s.recPhase === "recording" ? { kind: "pause" } : null;
     case "record_resume":
       return s.recPhase === "paused" ? { kind: "resume" } : null;
+    case "record_mute":
+      return isRecLive(s.recPhase) ? { kind: "mute" } : null;
+    case "record_unmute":
+      return isRecLive(s.recPhase) ? { kind: "unmute" } : null;
     case "record_stop":
       return isRecLive(s.recPhase) ? { kind: "stop" } : null;
     case "bookmark":

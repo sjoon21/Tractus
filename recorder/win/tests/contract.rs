@@ -15,7 +15,7 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 
-/// 시나리오: 0.6초 녹음 → 메모 → 북마크 → 일시정지 → 메모(멈춘 시각) → 계속 → 0.4초 → 메모 고치기·지우기 → stop
+/// 시나리오: 0.6초 녹음 → 메모 → 북마크 → 마이크 끄기 → 일시정지 → 메모(멈춘 시각) → 계속 → 0.4초 → 마이크 켜기 → 메모 고치기·지우기 → stop
 fn scenario(bin: &Path, dir: &Path) -> (Vec<Value>, Value) {
     let mut child = Command::new(bin).args(["record", "--out", dir.to_str().unwrap(), "--fake"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().expect("녹음 프로그램 실행");
     let mut stdin = child.stdin.take().unwrap();
@@ -27,9 +27,11 @@ fn scenario(bin: &Path, dir: &Path) -> (Vec<Value>, Value) {
     std::thread::sleep(Duration::from_millis(600));
     send("memo 예산 다시 확인", 50);
     send("bookmark", 50);
+    send("mute", 50);
     send("pause", 300);
     send("memo 멈춘 동안", 50);
     send("resume", 400);
+    send("unmute", 50);
     send("mark_edit 0 예산 확인", 50);
     send("mark_delete 1", 50);
     send("stop", 0);
@@ -59,6 +61,16 @@ fn wav_frames(p: &Path) -> usize {
     data / 2
 }
 
+fn longest_zero_run(p: &Path) -> usize {
+    let b = std::fs::read(p).unwrap();
+    let (mut longest, mut run) = (0, 0);
+    for s in b[44..].chunks_exact(2) {
+        run = if s == [0, 0] { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    longest
+}
+
 #[test]
 fn fake_recording_follows_the_contract() {
     let dir = tmp("rust");
@@ -66,7 +78,7 @@ fn fake_recording_follows_the_contract() {
     let kinds: Vec<&str> = events.iter().map(|e| e["event"].as_str().unwrap()).collect();
     assert_eq!(kinds.first(), Some(&"started"));
     assert_eq!(kinds.last(), Some(&"stopped"));
-    for k in ["level", "mark", "paused", "resumed", "marks"] {
+    for k in ["level", "mark", "paused", "resumed", "marks", "muted", "unmuted"] {
         assert!(kinds.contains(&k), "{k} 이벤트가 있다: {kinds:?}");
     }
     let paused = events.iter().position(|e| e["event"] == "paused").unwrap();
@@ -82,6 +94,13 @@ fn fake_recording_follows_the_contract() {
     assert_eq!(marks.len(), 2);
     assert_eq!(marks[0]["text"], "예산 확인");
     assert_eq!(info["pauses"].as_array().unwrap().len(), 1);
+    // 마이크 끄기는 일시정지를 지나도 이어지고, 그 구간의 마이크 level은 -100이다 (시스템 오디오는 그대로)
+    let muted = events.iter().position(|e| e["event"] == "muted").unwrap();
+    let unmuted = events.iter().position(|e| e["event"] == "unmuted").unwrap();
+    assert!(events[muted..unmuted].iter().filter(|e| e["event"] == "level").all(|e| e["mic"] == -100.0), "끈 동안 마이크는 -100");
+    let mutes = info["mutes"].as_array().unwrap();
+    assert_eq!(mutes.len(), 1);
+    assert_eq!((&mutes[0]["at"], &mutes[0]["until"]), (&events[muted]["elapsed"], &events[unmuted]["elapsed"]));
     let duration = info["duration"].as_f64().unwrap();
     // 프로세스가 뜨는 시간만큼 짧아질 수 있다 (바쁜 CI): 넓게 본다. 핵심은 일시정지 0.35초가 빠지고 WAV 길이와 같다는 것
     assert!((0.5..1.6).contains(&duration), "길이는 일시정지를 뺀 약 1초: {duration}");
@@ -89,6 +108,10 @@ fn fake_recording_follows_the_contract() {
         let secs = wav_frames(&dir.join(format!("{t}.wav"))) as f64 / 48_000.0;
         assert!((secs - duration).abs() < 0.1, "{t}.wav {secs}초 ≈ duration {duration}");
     }
+    // 마이크 트랙에는 끈 구간만큼 0이 이어진다 (길이는 그대로)
+    let muted_secs = mutes[0]["until"].as_f64().unwrap() - mutes[0]["at"].as_f64().unwrap();
+    let zeros = longest_zero_run(&dir.join("mic.wav")) as f64 / 48_000.0;
+    assert!((zeros - muted_secs).abs() < 0.1, "마이크 0 구간 {zeros}초 ≈ 끈 길이 {muted_secs}초");
     // 이미 있는 녹음은 덮어쓰지 않는다
     let again = Command::new(env!("CARGO_BIN_EXE_tractus-rec")).args(["record", "--out", dir.to_str().unwrap(), "--fake"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(again.status.code(), Some(1));

@@ -6,6 +6,9 @@ public enum Command: Equatable {
     case memo(String)
     case pause
     case resume
+    /// 마이크 끄기·켜기: 끈 동안 마이크 트랙에는 0을 쓴다(시스템 오디오·시계는 그대로)
+    case mute
+    case unmute
     case stop
     /// 남긴 메모의 글 고치기: `mark_edit <번호> <글>` (번호는 0부터, 남긴 순서)
     case editMark(Int, String)
@@ -19,6 +22,8 @@ public enum Command: Equatable {
         case "stop": return .stop
         case "pause": return .pause
         case "resume": return .resume
+        case "mute": return .mute
+        case "unmute": return .unmute
         default:
             if s.hasPrefix("memo ") {
                 let text = s.dropFirst(5).trimmingCharacters(in: .whitespaces)
@@ -99,6 +104,16 @@ public struct Pause: Equatable {
     public var json: [String: Any] { ["at": at, "wall_start": wallStart, "wall_end": wallEnd] }
 }
 
+/// 마이크를 끈 구간 하나. `at`·`until`은 오디오 시각이다. 마이크 트랙의 이 구간은 0(무음)이다.
+public struct Mute: Equatable {
+    public let at: Double
+    public let until: Double
+
+    public init(at: Double, until: Double) { self.at = at; self.until = until }
+
+    public var json: [String: Any] { ["at": at, "until": until] }
+}
+
 /// recording.json (docs/desktop.md §1). null 필드를 빠뜨리지 않으려고 Codable 대신 JSONSerialization을 쓴다.
 public struct RecordingInfo {
     public var startedAt: String
@@ -107,6 +122,8 @@ public struct RecordingInfo {
     public var marks: [Mark] = []
     /// 끝난 일시정지만 들어간다(진행 중인 것은 계속/종료 때 추가).
     public var pauses: [Pause] = []
+    /// 끝난 마이크 끄기만 들어간다(진행 중인 것은 켜기/종료 때 추가).
+    public var mutes: [Mute] = []
     public var echoCancel: Bool
 
     public init(startedAt: String, tracks: [String: String], echoCancel: Bool = false) {
@@ -121,6 +138,7 @@ public struct RecordingInfo {
             "tracks": tracks,
             "marks": marks.map(\.json),
             "pauses": pauses.map(\.json),  // 추가 키(2026-10-14). 읽는 쪽은 모르는 키를 무시하므로 schema_version은 1 그대로
+            "mutes": mutes.map(\.json),  // 추가 키(2026-12-08). 같은 이유로 schema_version은 1 그대로
             "echo_cancel": echoCancel,  // 계약 밖 키. 읽는 쪽은 모르는 키를 무시하므로 schema_version은 1 그대로
         ]
     }

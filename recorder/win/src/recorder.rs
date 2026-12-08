@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::fake::FakeSource;
 use crate::meter::{LevelLog, LevelMeter, ZeroDetector};
-use crate::protocol::{emit, fatal, iso_local, log, round2, warning, Command, Mark, Pause, RecordingInfo};
+use crate::protocol::{emit, fatal, iso_local, log, round2, warning, Command, Mark, Mute, Pause, RecordingInfo};
 use crate::wav::{WavWriter, SAMPLE_RATE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,6 +74,8 @@ pub struct Recorder {
     paused_total: Duration,
     pause_wall_start: chrono::DateTime<chrono::Local>,
     pause_at: f64,
+    /// 마이크를 끈 오디오 시각. None이면 켜져 있다
+    muted_at: Option<f64>,
     info: Option<RecordingInfo>,
     writers: HashMap<Track, WavWriter>,
     meters: HashMap<Track, LevelMeter>,
@@ -104,6 +106,7 @@ impl Recorder {
             paused_total: Duration::ZERO,
             pause_wall_start: chrono::Local::now(),
             pause_at: 0.0,
+            muted_at: None,
             info: None,
             writers: HashMap::new(),
             meters: HashMap::new(),
@@ -191,7 +194,7 @@ impl Recorder {
         if echo_cancel && self.opener.is_some() && active.contains(&Track::Mic) {
             warning("echo_cancel_failed", "이 운영체제에서는 에코 제거를 아직 쓸 수 없어 끄고 녹음합니다");
         }
-        self.info = Some(RecordingInfo { started_at: iso_local(started_at), duration: None, tracks: active.iter().map(|t| t.name()).collect(), marks: vec![], pauses: vec![], echo_cancel: echo });
+        self.info = Some(RecordingInfo { started_at: iso_local(started_at), duration: None, tracks: active.iter().map(|t| t.name()).collect(), marks: vec![], pauses: vec![], mutes: vec![], echo_cancel: echo });
         self.save_info();
         emit(json!({
             "event": "started",
@@ -263,6 +266,14 @@ impl Recorder {
         if self.paused_since.is_some() || samples.is_empty() {
             return;
         }
+        // 마이크를 끈 동안은 같은 길이의 0을 쓴다: 두 트랙 길이·시각이 그대로 맞는다. Swift판과 같다
+        let silence;
+        let samples = if track == Track::Mic && self.muted_at.is_some() {
+            silence = vec![0; samples.len()];
+            &silence[..]
+        } else {
+            samples
+        };
         let end = (now * SAMPLE_RATE as f64) as usize;
         let realign = self.realign.remove(&track);
         let Some(w) = self.writers.get_mut(&track) else { return };
@@ -357,6 +368,8 @@ impl Recorder {
             Command::Stop => self.stop(None),
             Command::Pause => self.pause(),
             Command::Resume => self.resume(),
+            Command::Mute => self.mute(),
+            Command::Unmute => self.unmute(),
             Command::Bookmark => self.add_mark(Mark { t, kind: "bookmark", text: None }),
             Command::Memo(text) => self.add_mark(Mark { t, kind: "memo", text: Some(text) }),
             Command::EditMark(i, text) => self.change_marks(|m| match m.get_mut(i) {
@@ -417,6 +430,40 @@ impl Recorder {
         self.save_info();
     }
 
+    /// 이미 꺼져 있거나 마이크 트랙이 없으면 아무 일도 없다. 일시정지·계속과 상관없이 유지된다
+    fn mute(&mut self) {
+        if self.stopping || self.info.is_none() || !self.writers.contains_key(&Track::Mic) || self.muted_at.is_some() {
+            return;
+        }
+        let at = self.elapsed();
+        self.flush_fakes(at); // 가짜 신호: 끈 시각까지는 소리를 쓴다
+        if let Some(m) = self.meters.get_mut(&Track::Mic) {
+            m.take(); // 다음 level부터 -100
+        }
+        self.muted_at = Some(at);
+        emit(json!({ "event": "muted", "elapsed": round2(at) }));
+    }
+
+    /// 꺼져 있지 않으면 아무 일도 없다
+    fn unmute(&mut self) {
+        if self.stopping || self.muted_at.is_none() {
+            return;
+        }
+        let at = self.elapsed();
+        self.flush_fakes(at); // 가짜 신호: 켠 시각까지는 0을 쓴다
+        self.end_mute(at);
+        emit(json!({ "event": "unmuted", "elapsed": round2(at) }));
+    }
+
+    /// 진행 중인 마이크 끄기를 닫고 recording.json에 기록한다 (켜기·종료 공용)
+    fn end_mute(&mut self, at: f64) {
+        let Some(since) = self.muted_at.take() else { return };
+        if let Some(info) = self.info.as_mut() {
+            info.mutes.push(Mute { at: round2(since), until: round2(at) });
+        }
+        self.save_info();
+    }
+
     fn add_mark(&mut self, mark: Mark) {
         if self.stopping {
             return;
@@ -452,6 +499,7 @@ impl Recorder {
             let end = self.elapsed();
             self.flush_fakes(end);
             self.end_pause();
+            self.end_mute(end);
             for s in self.sources.values_mut() {
                 s.stop();
             }

@@ -50,6 +50,7 @@ Swift Package 실행 파일. 마이크는 AVAudioEngine, 시스템 오디오는 
   - `mark_delete <i>`: `marks[i]` 메모·북마크를 지운다. 둘 다 결과를 `marks` 이벤트(전체 목록)로 알리고 `recording.json`을 다시 쓴다
   - `pause`: 일시정지 (2026-10-14). 아래 "일시정지" 절을 본다
   - `resume`: 일시정지를 풀고 이어서 녹음
+  - `mute`·`unmute`: 마이크 끄기·켜기 (2026-12-08). 아래 "마이크 끄기" 절을 본다
   - `stop`: 녹음을 마무리하고 종료 (일시정지 중에도 된다)
 - **stdin이 닫히면(EOF) `stop`과 같이 처리한다.** 앱은 녹음 내내 stdin 파이프를 열어 둬야 한다.
 - 녹음하는 동안(일시정지 포함) 컴퓨터가 유휴 잠자기에 들지 않게 한다(2026-12-08). macOS는 `ProcessInfo.beginActivity(.idleSystemSleepDisabled)`, Windows는 `SetThreadExecutionState(ES_SYSTEM_REQUIRED)`이고 화면은 꺼져도 된다. 프로세스가 끝나면 풀린다. `--fake`는 걸지 않는다. 덮개를 닫는 잠자기는 막지 못한다.
@@ -65,6 +66,8 @@ Swift Package 실행 파일. 마이크는 AVAudioEngine, 시스템 오디오는 
 {"event":"marks","marks":[{"t":130.5,"kind":"memo","text":"예산 확인"}]}   // mark_edit·mark_delete 뒤의 전체 목록. 앱은 목록을 이것으로 바꾼다
 {"event":"paused","elapsed":95.0}                             // 일시정지됨. elapsed = 멈춘 오디오 시각
 {"event":"resumed","elapsed":95.0}                            // 계속함. elapsed는 paused와 같은 오디오 시각에서 이어진다
+{"event":"muted","elapsed":120.5}                             // 마이크를 껐다. elapsed = 끈 오디오 시각
+{"event":"unmuted","elapsed":180.0}                           // 마이크를 켰다
 {"event":"warning","code":"system_zero","message":"시스템 오디오가 5초 동안 정확히 0입니다. 시스템 설정 > 개인정보 보호 > 화면 및 시스템 오디오 녹음 권한을 확인하세요"}
 {"event":"warning","code":"mic_denied","message":"마이크 권한이 없습니다"}
 {"event":"stopped","dir":"/…","duration":3605.2}
@@ -88,6 +91,13 @@ Swift Package 실행 파일. 마이크는 AVAudioEngine, 시스템 오디오는 
 - 일시정지 중에도 `bookmark`·`memo`는 받고, **멈춘 오디오 시각**(= `paused.elapsed`)에 찍는다.
 - `stop`·SIGINT·SIGTERM·stdin EOF는 일시정지 중에도 똑같이 마무리한다(WAV 헤더 확정, `recording.json`, `stopped`). 이때 `duration`은 멈춘 오디오 시각이다. 일시정지 중에 강제 종료돼도 `pause` 시점까지는 WAV가 재생된다(헤더를 그때 갱신한다).
 - 녹음을 시작하자마자(첫 표본 전) `pause`해도 된다. 첫 표본은 오디오 시각에 맞춰 놓이므로 일시정지 시간이 앞에 들어가지 않는다.
+
+#### 마이크 끄기 (2026-12-08)
+
+- `mute`·`unmute` 명령은 `muted`·`unmuted` 이벤트로 확인한다(`elapsed`는 오디오 시계, 소수 둘째 자리). **이미 꺼져 있는 `mute`, 꺼져 있지 않은 `unmute`, 마이크 트랙이 없는 녹음(`--no-mic`, 시작 때 빠진 마이크)의 `mute`는 아무 일도 없다**(이벤트·경고 없음). 앱은 이벤트가 올 때만 상태를 바꾼다. 시작은 늘 켜진 상태다.
+- 끈 동안 **마이크 트랙에는 같은 길이의 0(무음)을 쓴다.** 캡처는 계속 돌고(마이크 사용 표시도 켜진 채), 두 트랙 길이·시각은 그대로 맞는다. 시스템 오디오 트랙·시계·`bookmark`·`memo`는 영향이 없다. 장치 버퍼 지연만큼(수십 ms) 끄기 직전 소리가 0이 될 수 있다.
+- 끈 동안 `level.mic`은 `-100`이다(`system`은 그대로).
+- 끄기는 일시정지·계속을 지나도 그대로다(일시정지 중에도 끄고 켤 수 있다. 그때 `elapsed`는 멈춘 오디오 시각이다). `stop`·SIGINT·SIGTERM·stdin EOF는 꺼진 채라도 똑같이 마무리하고, 열린 구간은 종료 시각에서 닫는다.
 
 ### `tractus-rec mic-permission [--request]` (v3.122)
 
@@ -118,11 +128,12 @@ macOS 캘린더(EventKit) 읽기. 설계: [docs/design/calendar.md](design/calen
   "duration": 3605.2,                 // 종료 시 채움, 녹음 중에는 null
   "tracks": {"mic": "mic.wav", "system": "system.wav"},
   "marks": [{"t": 95.0, "kind": "bookmark", "text": null}, {"t": 130.5, "kind": "memo", "text": "예산 다시 확인"}],
-  "pauses": [{"at": 95.0, "wall_start": "2026-10-02T14:20:00+09:00", "wall_end": "2026-10-02T14:41:12+09:00"}]  // 추가 키(2026-10-14). 끝난 일시정지만 있고 없으면 []
+  "pauses": [{"at": 95.0, "wall_start": "2026-10-02T14:20:00+09:00", "wall_end": "2026-10-02T14:41:12+09:00"}],  // 추가 키(2026-10-14). 끝난 일시정지만 있고 없으면 []
+  "mutes": [{"at": 120.5, "until": 180.0}]  // 추가 키(2026-12-08). 마이크를 끈 구간(오디오 시계). 끝난 것만 있고 없으면 []
 }
 ```
 
-- `duration`, `marks[].t`, `pauses[].at`은 **오디오 시계**(일시정지를 뺀 시각)다. 그래서 WAV 길이 = `duration`이고 WAV 위치 = `t`다. `pauses[].wall_start/wall_end`는 벽시계(로컬 오프셋 ISO, 초 단위)라서 일시정지가 실제로 언제였는지 알 수 있다. 일시정지 중에 종료하면 열려 있던 일시정지는 종료 때 닫힌다. `pauses`가 없는 옛 파일은 `[]`로 읽는다.
+- `duration`, `marks[].t`, `pauses[].at`은 **오디오 시계**(일시정지를 뺀 시각)다. 그래서 WAV 길이 = `duration`이고 WAV 위치 = `t`다. `pauses[].wall_start/wall_end`는 벽시계(로컬 오프셋 ISO, 초 단위)라서 일시정지가 실제로 언제였는지 알 수 있다. 일시정지 중에 종료하면 열려 있던 일시정지는 종료 때 닫힌다. `pauses`가 없는 옛 파일은 `[]`로 읽는다. `mutes[].at/until`도 오디오 시계이고 그 구간의 `mic.wav`는 0이다. 읽는 쪽은 지금 쓰지 않으며, 없는 옛 파일은 `[]`로 본다.
 
 ### 권한
 
@@ -974,7 +985,7 @@ macOS 메뉴 막대에 Tractus 아이콘을 둔다. 창을 열지 않고 녹음�
 - **동작 → 화면: 이벤트 `tray-action`** (메인 창에만 `emit_to`). `{"action": "record_start" | "record_pause" | "record_resume" | "record_stop" | "bookmark" | "open_note", "id"?: 노트 ID}`. 화면이 아직 준비되지 않았으면 이벤트는 조용히 버려진다. `routeTrayAction`이 지금 상태에서 뜻 없는 동작(이미 녹음 중인 시작, 녹음 중이 아닌 종료·북마크)을 무시하고, 메뉴를 빠르게 두 번 눌러도 두 번째가 들어오기 전에 단계를 앞당겨 `rec_start`가 두 번 불리지 않게 한다. `Tractus 열기`와 `open_note`는 Rust가 창을 직접 보이고(`show`+`unminimize`+`set_focus`) 숨은 창에서도 된다. `종료`는 ⌘Q와 같은 `begin_quit`이다(쓰던 메모 저장, 3초 안에 종료, 녹음에는 `stop`). 녹음 중이면 창을 보이고 먼저 묻는다(§3.10).
 - **경과 시간.** 화면 타이머를 쓰지 않는다. 화면이 녹음 시작 시각(`rec` 이벤트 `started`를 받은 `Date.now()`)을 한 번 보내고, Rust가 1초 틱(별도 스레드가 메인 스레드에 `sync`를 맡긴다)으로 상태 줄과 아이콘 옆 글자(`●12:34`, 한 시간이 넘으면 `●1:02:03`)를 고친다. 틱은 단계가 바뀌거나 아이콘을 끄거나 앱이 끝나면(`RunEvent::Exit`) 멈춘다. **일시정지 중에는 틱이 멈춘다**: 상태 줄 `일시정지됨 12:34`와 아이콘 옆 `‖12:34`는 화면이 보낸 `elapsed_ms`로 고정되고 시계를 읽지 않는다. 메뉴는 줄이 바뀔 때만 다시 만들고, 경과 시간은 글자만 바꾼다. 팝오버의 녹음 시각도 같은 틱이 센다: 틱마다 보이는 팝오버에 `tray-popover`를 다시 보내고, 팝오버는 받은 `started_at_ms`와 받은 순간의 시계로 그린다(팝오버에는 타이머가 없다).
 - **팝오버 (왼쪽 클릭, v3.57).** 창 `tray`(`tray.html`, 폭 300pt, 투명·테두리 없음·항상 위·모든 Space, 높이는 화면이 내용에 맞춘다). 맨 위 녹음 막대(대기 중: 상태 문구 + `녹음 시작` / 녹음 중·일시정지: 녹음 시각 + `북마크 남기기`·`일시정지`(`계속`)·`녹음 종료` / 변환 중: 진행률 + 진행 막대, 녹음을 시작할 수 없으면 시작 단추를 숨긴다) · 구분선 · `Tractus 열기` · `종료`. **최근 노트는 팝오버에 없고 오른쪽 클릭 메뉴에만 있다.** 단추는 글자 없이 `aria-label`·`title`만 둔다.
-  - **상태 → 팝오버.** 명령 `tray_popover_state`(처음 뜰 때)와 이벤트 `tray-popover`(열 때, 상태가 바뀔 때, 녹음 중 1초 틱마다; 보일 때만). 값은 `popover_state(payload)`: `{"phase": "idle"|"starting"|"recording"|"paused"|"converting", "status", "started_at_ms", "elapsed_ms", "progress_pct", "can": {"start","pause","resume","stop","bookmark"}, "recent"}`. 단추를 누를 수 있는지는 메뉴와 같은 `render` 판단이다.
+  - **상태 → 팝오버.** 명령 `tray_popover_state`(처음 뜰 때)와 이벤트 `tray-popover`(열 때, 상태가 바뀔 때, 녹음 중 1초 틱마다; 보일 때만). 값은 `popover_state(payload)`: `{"phase": "idle"|"starting"|"recording"|"paused"|"converting", "status", "started_at_ms", "elapsed_ms", "progress_pct", "muted", "can": {"start","pause","resume","stop","bookmark"}, "recent"}`. `muted`는 화면이 녹음 중·일시정지에서 마이크를 껐을 때만 `true`로 보낸다(`tray_update`의 `muted`, 없거나 불리언이 아니면 `false`). 마이크 끄기·켜기 단추(`tray:record_mute`·`tray:record_unmute` → `tray-action` `record_mute`·`record_unmute`)는 팝오버·미니 창에만 있고 메뉴 항목은 없다. 단추를 누를 수 있는지는 메뉴와 같은 `render` 판단이다.
   - **팝오버 → 동작.** 명령 `tray_popover_action(id)`: 메뉴 항목과 같은 ID(`tray:` 접두어만 받는다)로 `on_menu_event`를 지나 `tray-action`이 된다. 녹음 단추는 팝오버를 연 채로 두고(바뀐 시각·단추가 바로 보인다), `Tractus 열기`·`종료`는 닫는다(`popover_closes_on`).
   - **닫기.** 바깥 클릭(`Focused(false)`), Esc(명령 `tray_popover_hide`), 아이콘 다시 클릭, `Tractus 열기`·`종료`. 모두 `hide_popover`를 지나 숨긴 시각을 남기고, 그 뒤 300ms 안의 아이콘 클릭은 다시 열지 않는다(아이콘을 눌러 닫을 때 포커스를 잃어 숨는 것이 클릭보다 먼저 온다).
   - **위치.** 카드 왼쪽 끝을 아이콘 왼쪽 끝에, 위 끝을 메뉴 막대 바로 아래에 붙이고, 아이콘이 있는 화면의 오른쪽 끝을 넘으면 안쪽으로 민다. tray-icon이 주는 아이콘 사각형은 전역 논리 좌표에 **아이콘이 있는 화면의 배율**을 곱한 값이라, 화면마다 그 배율로 되돌려 아이콘의 화면을 찾고(`icon_rect_pt`, 배율이 다른 두 화면에 모두 들면 높이가 메뉴 막대 24pt에 가까운 쪽) 논리 좌표로 놓는다(`popover_origin`). 팝오버 창이 지금 있는 화면의 배율을 쓰지 않는다.
@@ -1012,7 +1023,9 @@ macOS 메뉴 막대에 Tractus 아이콘을 둔다. 창을 열지 않고 녹음�
 
 **쓰는 계약.** 녹음 헬퍼: stdin `pause`·`resume`(이미 일시정지 중인 `pause`는 아무 일도 없다), 이벤트 `paused {elapsed}`·`resumed {elapsed}`(`elapsed`는 일시정지를 뺀 오디오 시각, 초), 일시정지 중에는 `level`이 없다. 코어: `tractus recording finish <녹음 폴더> [--title=T] --progress-json`(→ `stage(encode)`, `done {meeting_id, meeting_dir}`, 실패해도 녹음 폴더는 남는다), `tractus transcribe --into <노트> --progress-json`(→ `transcribe`와 같은 이벤트, 변환 전이 아니면 종료 코드 2 + `not_recorded`), 목록·상세의 `state`(`"recorded"`일 때만 키가 있다).
 
-- **일시정지·계속.** 녹음 화면에 `일시정지`/`계속` 단추(레이블이 바뀐다), 메뉴 막대에 같은 항목. 앱은 `rec_send("pause"|"resume")`(Rust `procs::recorder_line`이 이 두 줄만 더 받는다)로 보내고 **이벤트가 올 때만** 상태를 바꾼다(`recReduce`: `paused` → 단계 `paused` + `t = elapsed` + 미터 비움, `resumed` → `recording` + `t = elapsed`, 순서가 어긋난 이벤트는 무시). 화면 시계는 마지막 이벤트의 녹음 시각에서 시작해 `recording`일 때만 0.5초마다 흐른다(`pause.clockAt`, 기준은 `level`·`paused`·`resumed` 이벤트): 일시정지 중에는 멈추고 계속하면 `elapsed`에서 다시 시작한다. 메뉴 막대는 시작 시각을 `지금 - elapsed`로 다시 보내(`pause.resumedStartMs`) 일시정지한 시간을 세지 않고, 일시정지 중에는 `elapsed_ms`만 보내 Rust 틱이 멈춘다(§3.1). 북마크·메모·`녹음 종료`는 일시정지 중에도 된다. **한계:** 일시정지해도 녹음 프로그램은 떠 있어 macOS 마이크 사용 표시가 켜진 채다(안내문이 말한다).
+- **일시정지·계속.** 녹음 화면에 `일시정지`/`계속` 단추(레이블이 바뀐다), 메뉴 막대에 같은 항목. 앱은 `rec_send("pause"|"resume")`(Rust `procs::recorder_line`이 이 두 줄만 더 받는다)로 보내고 **이벤트가 올 때만** 상태를 바꾼다(`recReduce`: `paused` → 단계 `paused` + `t = elapsed` + 미터 비움, `resumed` → `recording` + `t = elapsed`, 순서가 어긋난 이벤트는 무시). 화면 시계는 마지막 이벤트의 녹음 시각에서 시작해 `recording`일 때만 0.5초마다 흐른다(`pause.clockAt`, 기준은 `level`·`paused`·`resumed` 이벤트): 일시정지 중에는 멈추고 계속하면 `elapsed`에서 다시 시작한다. 메뉴 막대는 시작 시각을 `지금 - elapsed`로 다시 보내(`pause.resumedStartMs`) 일시정지한 시간을 세지 않고, 일시정지 중에는 `elapsed_ms`만 보내 Rust 틱이 멈춘다(§3.1). 북마크·메모·`녹음 종료`는 일시정지 중에도 된다.
+- **마이크 끄기 (2026-12-08).** 녹음 화면 Dock의 `일시정지` 옆에 `마이크 끄기`/`마이크 켜기`(마이크 트랙이 있을 때만), 꺼져 있으면 큰 시계 오른쪽에 붉은 마이크 꺼짐 아이콘(`aria-label` `마이크 꺼짐`). 메뉴 막대 팝오버·녹음 미니 창에도 같은 아이콘 단추. 앱은 `rec_send("mute"|"unmute")`로 보내고 `recReduce`가 `muted`·`unmuted` 이벤트(녹음 중·일시정지에서만)로 `RecState.muted`를 바꾼다. 녹음 헬퍼 §1이 일시정지를 지나도 꺼진 채로 둔다. 단축키는 두지 않았다(잘못 누르면 내 목소리가 빠진다).
+- **일시정지의 한계:** 일시정지해도 녹음 프로그램은 떠 있어 macOS 마이크 사용 표시가 켜진 채다(안내문이 말한다).
 - **끝낸 뒤.** 설정 `after_record`(`"ask"`(기본)|`"convert"`|`"later"`, 없거나 모르는 값은 `ask`, Rust `Settings.after_record`, 설정 화면의 `녹음을 끝내면`은 `set_after_record`로 바로 저장한다)와 변환 기능 잠금으로 `afterRecord.stopAction`이 정한다. `recorder stopped`를 받으면 설정 파일을 다시 읽어(`get_settings`) 아래 중 하나를 한다.
 
   | 설정 | 변환 가능 | 변환 불가 |

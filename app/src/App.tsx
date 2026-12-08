@@ -593,8 +593,8 @@ export function App() {
   const bgJob = convertRunning ? convJob : imp.job; // 녹음을 막지 않는 변환(가져오기, 변환 전 노트의 변환 줄)의 진행률
   const pausedSec = rec.phase === "paused" ? rec.t : 0; // 일시정지 중에는 메뉴 막대 시계가 이 값으로 멈춘다 (타이머 없음)
   const trayState = useMemo(
-    () => deriveTrayState({ rec: { phase: rec.phase }, startedAtMs, elapsedSec: pausedSec, job: { running: trayJob.running, done: trayJob.done, total: trayJob.total }, waiting: waitDir !== null || asking, importing: { active: imp.job.running || queue.length > 0 || attach.phase === "converting" || converting, done: bgJob.done, total: bgJob.total }, recordOk: recordGate.ok, recordBlocked, notes: meetings }),
-    [rec.phase, startedAtMs, pausedSec, trayJob.running, trayJob.done, trayJob.total, waitDir, asking, converting, bgJob.done, bgJob.total, imp.job.running, queue.length, attach.phase, recordGate.ok, recordBlocked, meetings],
+    () => deriveTrayState({ rec: { phase: rec.phase, muted: rec.muted }, startedAtMs, elapsedSec: pausedSec, job: { running: trayJob.running, done: trayJob.done, total: trayJob.total }, waiting: waitDir !== null || asking, importing: { active: imp.job.running || queue.length > 0 || attach.phase === "converting" || converting, done: bgJob.done, total: bgJob.total }, recordOk: recordGate.ok, recordBlocked, notes: meetings }),
+    [rec.phase, rec.muted, startedAtMs, pausedSec, trayJob.running, trayJob.done, trayJob.total, waitDir, asking, converting, bgJob.done, bgJob.total, imp.job.running, queue.length, attach.phase, recordGate.ok, recordBlocked, meetings],
   );
   const trayRef = useRef(trayState);
   trayRef.current = trayState;
@@ -623,6 +623,8 @@ export function App() {
       void sendRec("pause");
     } else if (route.kind === "resume") {
       void sendRec("resume");
+    } else if (route.kind === "mute" || route.kind === "unmute") {
+      void sendRec(route.kind);
     } else if (route.kind === "bookmark") void sendRec("bookmark");
     else openMeeting(route.id);
   };

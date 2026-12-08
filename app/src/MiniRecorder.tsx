@@ -1,6 +1,6 @@
 // 녹음 미니 창 (mini.rs, 창 `mini`): 녹음 중 다른 앱을 쓰는 동안 화면 구석에 떠 있는 작은 녹음 막대.
 // 통화 감지(calls.rs)의 카드도 같은 창에 뜬다 (`CallCardView`).
-// 녹음 점·녹음 시각·소리 크기 | 북마크·일시정지·종료, 왼쪽 위 모서리 ⓧ(이번 녹음 동안 숨기기, mini.rs `mini_hide`). 빈 곳을 끌면 창이 움직이고, 시각을 누르면 Tractus 창이 열린다.
+// 녹음 점·녹음 시각·소리 크기 | 북마크·일시정지·마이크 끄기·종료, 왼쪽 위 모서리 ⓧ(이번 녹음 동안 숨기기, mini.rs `mini_hide`). 빈 곳을 끌면 창이 움직이고, 시각을 누르면 Tractus 창이 열린다.
 // 상태와 단추는 메뉴 막대 팝오버와 같은 길이다 (`tray_popover_state`·`tray-popover` 이벤트·`tray_popover_action`).
 // 시각은 화면 타이머로 센다: 이 창은 보일 때만 돌고, 보이는 창의 타이머는 늦지 않는다 (숨은 메인 창과 다르다)
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ import { t } from "./i18n";
 import { levelFraction, type RecEvent } from "./lib";
 import { PAUSE_LABEL, PAUSE_TITLE, RESUME_LABEL, RESUME_TITLE } from "./pause";
 import { applyTheme, readTheme } from "./themePref";
-import { clock, EMPTY_POPOVER, popoverSeconds, type PopoverState } from "./TrayPopover";
+import { clock, EMPTY_POPOVER, MuteButton, popoverSeconds, type PopoverState } from "./TrayPopover";
 
 export const MINI_OPEN_TITLE = t("Tractus 열기");
 export const MINI_HIDE_TITLE = t("이번 녹음 동안 숨기기");
@@ -110,6 +110,7 @@ export function MiniRecorderView({ state, nowMs, level, onAction, onHide }: { st
       <button type="button" className={quiet} onClick={() => onAction(paused ? "tray:record_resume" : "tray:record_pause")} disabled={paused ? !state.can.resume : !state.can.pause} aria-label={paused ? RESUME_LABEL : PAUSE_LABEL} title={paused ? RESUME_TITLE : PAUSE_TITLE}>
         {paused ? <Play aria-hidden className="fill-current" /> : <Pause aria-hidden className="fill-current" />}
       </button>
+      <MuteButton state={state} className={quiet} onAction={onAction} />
       <button type="button" className={cn(round, "bg-rec-strong text-white hover:bg-rec-strong/90")} onClick={() => onAction("tray:record_stop")} disabled={!state.can.stop} aria-label={stop} title={stop}>
         <Square aria-hidden className="size-3! fill-current" />
       </button>

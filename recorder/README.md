@@ -40,7 +40,7 @@ tractus-rec check
 | 화상·하이브리드 회의 | `record --out <dir> --echo-cancel` | 마이크 + 시스템 오디오. 스피커로 나간 상대방 목소리가 마이크 트랙에 다시 섞이지 않게 macOS 에코 제거를 켠다 |
 
 - stdout에는 JSON Lines 이벤트만 나온다. 로그는 stderr로 간다.
-- stdin 명령은 `bookmark`, `memo <텍스트>`, `pause`, `resume`, `stop`이다. 모르는 명령은 stderr에 로그만 남긴다.
+- stdin 명령은 `bookmark`, `memo <텍스트>`, `pause`, `resume`, `mute`, `unmute`, `stop`이다. 모르는 명령은 stderr에 로그만 남긴다.
 - `stop`, SIGINT, SIGTERM, **stdin EOF**는 모두 같은 마무리 절차를 밟는다. 파일을 닫고 `recording.json`에 `duration`을 채운 뒤 `stopped` 이벤트를 내고 종료 코드 0으로 끝난다. stdin EOF로 멈추는 이유는 부모 앱이 죽었을 때 녹음이 고아로 남지 않게 하려는 것이다. 그래서 하위 프로세스로 띄울 때는 stdin을 파이프로 열어 두어야 한다.
 - WAV 헤더는 0.25초 분량마다 갱신한다. `kill -9`로 죽어도 마지막 0.25초 이내까지는 재생된다.
 - `<dir>`에 `mic.wav`·`system.wav`·`recording.json`이 이미 있으면 덮어쓰지 않고 `error` 이벤트와 함께 종료 코드 1로 끝난다.
@@ -62,6 +62,18 @@ tractus-rec check
 - `stop`·SIGTERM·stdin EOF는 일시정지 중에도 정상 마무리한다. `duration`은 멈춘 시각이다.
 - `recording.json`의 `pauses`: `[{"at": <오디오 초>, "wall_start": iso, "wall_end": iso}]`. 끝난 일시정지만 들어가고(종료 때 열려 있던 것은 닫는다) 없으면 `[]`. 추가 키라 `schema_version`은 1 그대로다.
 - `--fake`도 똑같이 동작한다(합성 신호가 오디오 시계를 따라 이어진다).
+
+### 마이크 끄기 (`mute` / `unmute`)
+
+```text
+→ mute      ← {"event":"muted","elapsed":120.5}
+→ unmute    ← {"event":"unmuted","elapsed":180.0}
+```
+
+- 녹음·시계·시스템 오디오는 그대로 가고, 끈 동안 마이크 트랙에는 같은 길이의 0을 쓴다(두 트랙 길이·시각이 맞는다). `level.mic`은 `-100`이다. 캡처는 계속 돌아 마이크 사용 표시도 켜진 채다.
+- 일시정지·계속을 지나도 꺼진 채다. 이미 꺼져 있는 `mute`, 꺼져 있지 않은 `unmute`, 마이크 트랙이 없는 녹음의 `mute`는 조용히 무시한다.
+- `recording.json`의 `mutes`: `[{"at": <오디오 초>, "until": <오디오 초>}]`. 끝난 것만 들어가고(종료 때 열려 있던 것은 종료 시각에서 닫는다) 없으면 `[]`.
+- `--fake`도 똑같이 동작한다. Windows판(`win/`)도 같다.
 
 ### `--echo-cancel`
 

@@ -139,7 +139,7 @@ pub fn spawn_streaming(
 pub fn recorder_line(cmd: &str, text: Option<&str>, index: Option<u32>) -> Result<String, String> {
     let one_line = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
     match (cmd, text, index) {
-        ("bookmark" | "stop" | "pause" | "resume", _, _) => Ok(format!("{cmd}\n")),
+        ("bookmark" | "stop" | "pause" | "resume" | "mute" | "unmute", _, _) => Ok(format!("{cmd}\n")),
         ("memo", Some(t), _) if !t.trim().is_empty() => Ok(format!("memo {}\n", one_line(t))),
         ("memo", _, _) => Err(t("메모가 비어 있습니다")),
         // 녹음 중에 남긴 메모 고치기·지우기 (번호는 남긴 순서, 0부터). 글을 비우면 지우기다
@@ -527,6 +527,9 @@ pub(crate) mod tests {
         assert_eq!(recorder_line("pause", None, None).unwrap(), "pause\n");
         assert_eq!(recorder_line("resume", Some("x"), None).unwrap(), "resume\n");
         assert!(recorder_line("Pause", None, None).is_err() && recorder_line("pause now", None, None).is_err());
+        // 마이크 끄기·켜기도 본문 없는 한 줄이다
+        assert_eq!(recorder_line("mute", None, None).unwrap(), "mute\n");
+        assert_eq!(recorder_line("unmute", Some("x"), None).unwrap(), "unmute\n");
         assert_eq!(recorder_line("memo", Some(" 예산\n다시  확인 "), None).unwrap(), "memo 예산 다시 확인\n");
         assert!(recorder_line("memo", Some("  "), None).is_err());
         assert!(recorder_line("rm -rf", None, None).is_err());

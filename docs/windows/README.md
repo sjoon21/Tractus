@@ -210,6 +210,7 @@ cargo build --release
 - [ ] 장치 바뀜: 녹음 중 헤드셋을 꽂고 빼면 `mic_restarted`·`system_restarted`가 **바뀜마다 한 번씩만** 나오고(알림 300ms 묶기) 두 WAV 길이가 같은가. 기본 통신 장치만 바꿔도 `system_restarted`가 나오는가.
 - [ ] 블루투스 헤드셋(통화 모드)에서 소리가 빨라지거나 끊기지 않는가 (Yogurt 이슈 #23·#27과 같은 증상). 핸즈프리로 바뀔 때 `_restarted`가 연달아 쏟아지지 않는가 (Yogurt #152).
 - [ ] 일시정지·메모: `pause`·`memo 글`·`resume`·`stop` → `recording.json`의 `marks`·`pauses`.
+- [ ] 마이크 끄기: 말하는 중 `mute` → 몇 초 → `unmute` → `stop`. `mic.wav`의 그 구간이 무음이고 `system.wav`는 그대로이며 두 길이가 같은가, `recording.json`의 `mutes`.
 - [ ] 1시간 녹음: 메모리가 늘지 않고 WAV 헤더가 맞는가.
 
 문제를 고치면 `cargo test`(계약 시험 포함)가 계속 통과해야 한다.

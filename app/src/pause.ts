@@ -7,6 +7,11 @@ export const PAUSE_LABEL = t("일시정지");
 export const RESUME_LABEL = t("계속");
 export const PAUSE_TITLE = t("소리 받기를 잠시 멈춥니다. 멈춘 시간은 녹음에 들어가지 않습니다");
 export const RESUME_TITLE = t("녹음을 이어서 합니다. 마이크 사용 표시는 녹음을 끝낼 때까지 켜져 있습니다");
+// 마이크 끄기: 녹음·시계·시스템 오디오는 그대로 가고 마이크 트랙만 무음이 된다 (docs/desktop.md §1)
+export const MUTE_LABEL = t("마이크 끄기");
+export const UNMUTE_LABEL = t("마이크 켜기");
+export const MUTE_TITLE = t("녹음은 계속되고 내 마이크 소리만 빠집니다");
+export const MUTED_STATUS = t("마이크 꺼짐");
 export const PAUSED_STATUS = (seconds: number) => t("일시정지됨 {time}", { time: fmtTime(seconds) });
 
 export interface RecButton {

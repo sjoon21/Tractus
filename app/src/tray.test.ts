@@ -124,6 +124,13 @@ describe("deriveTrayState", () => {
     expect(send.mock.calls.map((c) => c[0].phase)).toEqual(["paused", "recording", "paused"]);
   });
 
+  test("마이크 끄기: 녹음 중·일시정지에서만 muted를 싣는다 (켜져 있으면 키가 없다)", () => {
+    expect(deriveTrayState(input({ rec: { phase: "recording", muted: true }, startedAtMs: 5 }))).toMatchObject({ phase: "recording", muted: true });
+    expect(deriveTrayState(input({ rec: { phase: "paused", muted: true } }))).toMatchObject({ phase: "paused", muted: true });
+    expect(deriveTrayState(input({ rec: { phase: "recording" }, startedAtMs: 5 }))).not.toHaveProperty("muted");
+    expect(deriveTrayState(input({ rec: { phase: "stopping", muted: true } }))).not.toHaveProperty("muted");
+  });
+
   test("녹음 중이 변환보다 먼저다", () => {
     expect(deriveTrayState(input({ rec: { phase: "recording" }, job: { running: true, done: 1, total: 2 } })).phase).toBe("recording");
   });
@@ -212,6 +219,16 @@ describe("routeTrayAction", () => {
     expect(routeTrayAction({ action: "record_stop" }, paused)).toEqual({ kind: "stop" });
     expect(routeTrayAction({ action: "bookmark" }, paused)).toEqual({ kind: "bookmark" });
     expect(routeTrayAction({ action: "record_start" }, paused)).toBeNull();
+  });
+
+  test("마이크 끄기·켜기는 녹음 중·일시정지에만", () => {
+    const paused = { recPhase: "paused" as RecPhase, transcribing: false };
+    expect(routeTrayAction({ action: "record_mute" }, rec)).toEqual({ kind: "mute" });
+    expect(routeTrayAction({ action: "record_unmute" }, paused)).toEqual({ kind: "unmute" });
+    for (const recPhase of ["idle", "starting", "stopping", "stopped", "error"] as RecPhase[]) {
+      expect(routeTrayAction({ action: "record_mute" }, { recPhase, transcribing: false })).toBeNull();
+      expect(routeTrayAction({ action: "record_unmute" }, { recPhase, transcribing: false })).toBeNull();
+    }
   });
 
   test("종료·북마크는 녹음 중에만", () => {

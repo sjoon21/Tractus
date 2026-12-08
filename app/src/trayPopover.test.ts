@@ -29,12 +29,12 @@ describe("popoverSeconds", () => {
 });
 
 describe("TrayPopoverView", () => {
-  test("녹음 중: 점·시각과 글자 없는 일시정지·녹음 종료·북마크 단추", () => {
+  test("녹음 중: 점·시각과 글자 없는 일시정지·마이크 끄기·녹음 종료·북마크 단추", () => {
     const h = html(st({ phase: "recording", started_at_ms: 0, can: { pause: true, stop: true, bookmark: true } }), 16_000);
     expect(h).toContain("00:16");
     expect(h).toContain("animate-rec-pulse");
     const b = iconButtons(h);
-    expect(b.map((x) => x.label)).toEqual(["북마크 남기기", "일시정지", "녹음 종료"]);
+    expect(b.map((x) => x.label)).toEqual(["북마크 남기기", "일시정지", "마이크 끄기", "녹음 종료"]);
     for (const x of b) {
       expect(x.text).toBe("");
       expect(x.off).toBe(false);
@@ -46,6 +46,11 @@ describe("TrayPopoverView", () => {
     expect(h).toContain("12:34");
     expect(h).not.toContain("animate-rec-pulse");
     expect(iconButtons(h)[1].label).toBe("계속");
+  });
+
+  test("마이크를 끄면 같은 자리가 마이크 켜기가 된다 (일시정지 중에도)", () => {
+    const h = html(st({ phase: "paused", elapsed_ms: 1_000, muted: true, can: { resume: true, stop: true, bookmark: true } }));
+    expect(iconButtons(h)[2]).toMatchObject({ label: "마이크 켜기", off: false });
   });
 
   test("대기 중: 상태 문구와 녹음 시작 단추 하나 (변환 중에 못 쓰면 숨김)", () => {

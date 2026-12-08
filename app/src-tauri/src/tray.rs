@@ -47,6 +47,9 @@ const ID_START: &str = "tray:record_start";
 const ID_PAUSE: &str = "tray:record_pause";
 const ID_RESUME: &str = "tray:record_resume";
 const ID_STOP: &str = "tray:record_stop";
+/// 마이크 끄기·켜기: 팝오버·미니 창의 단추만 (메뉴 항목은 없다)
+const ID_MUTE: &str = "tray:record_mute";
+const ID_UNMUTE: &str = "tray:record_unmute";
 const ID_BOOKMARK: &str = "tray:bookmark";
 const ID_OPEN: &str = "tray:open";
 const ID_QUIT: &str = "tray:quit";
@@ -97,12 +100,14 @@ pub struct Payload {
     pub progress_pct: Option<u8>,
     pub can_record: bool,
     pub can_bookmark: bool,
+    /// 녹음 중·일시정지에서 마이크를 껐다
+    pub muted: bool,
     pub recent: Vec<Recent>,
 }
 
 impl Default for Payload {
     fn default() -> Self {
-        Payload { ready: false, phase: Phase::Idle, started_at_ms: None, elapsed_ms: None, progress_pct: None, can_record: false, can_bookmark: false, recent: Vec::new() }
+        Payload { ready: false, phase: Phase::Idle, started_at_ms: None, elapsed_ms: None, progress_pct: None, can_record: false, can_bookmark: false, muted: false, recent: Vec::new() }
     }
 }
 
@@ -144,6 +149,7 @@ pub fn parse_payload(v: &Value, prev: &[Recent]) -> Payload {
         progress_pct: v.get("progress_pct").and_then(Value::as_f64).filter(|f| f.is_finite()).map(|f| f.clamp(0.0, 100.0).round() as u8),
         can_record: v.get("can_record").and_then(Value::as_bool).unwrap_or(true),
         can_bookmark: v.get("can_bookmark").and_then(Value::as_bool).unwrap_or(false),
+        muted: v.get("muted").and_then(Value::as_bool).unwrap_or(false),
         recent: v.get("recent").map(parse_recent).unwrap_or_else(|| prev.to_vec()),
     }
 }
@@ -255,6 +261,7 @@ pub fn popover_state(p: &Payload, now_ms: i64) -> Value {
         "started_at_ms": p.started_at_ms,
         "elapsed_ms": p.elapsed_ms,
         "progress_pct": p.progress_pct,
+        "muted": p.muted,
         "can": {
             "start": enabled(ID_START),
             "pause": enabled(ID_PAUSE),
@@ -454,6 +461,8 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
         ID_START => emit_action(app, "record_start", None),
         ID_PAUSE => emit_action(app, "record_pause", None),
         ID_RESUME => emit_action(app, "record_resume", None),
+        ID_MUTE => emit_action(app, "record_mute", None),
+        ID_UNMUTE => emit_action(app, "record_unmute", None),
         ID_STOP => emit_action(app, "record_stop", None),
         ID_BOOKMARK => emit_action(app, "bookmark", None),
         ID_OPEN => show_main(app),
@@ -758,6 +767,8 @@ mod tests {
         assert_eq!(paused["elapsed_ms"], 754_000);
         assert_eq!(paused["can"]["resume"], true);
         assert_eq!(paused["can"]["pause"], false);
+        assert_eq!(paused["muted"], false);
+        assert_eq!(popover_state(&Payload { muted: true, ..recording(1_000) }, 2_000)["muted"], true);
 
         let starting = popover_state(&Payload { started_at_ms: None, ..recording(1) }, 2);
         assert_eq!(starting["phase"], "starting");
@@ -773,7 +784,7 @@ mod tests {
 
     #[test]
     fn popover_stays_open_for_recording_buttons() {
-        for id in [ID_START, ID_PAUSE, ID_RESUME, ID_STOP, ID_BOOKMARK] {
+        for id in [ID_START, ID_PAUSE, ID_RESUME, ID_MUTE, ID_UNMUTE, ID_STOP, ID_BOOKMARK] {
             assert!(!popover_closes_on(id), "{id}");
         }
         assert!(popover_closes_on(ID_OPEN) && popover_closes_on(ID_QUIT) && popover_closes_on("tray:note:01A"));
@@ -976,6 +987,8 @@ mod tests {
         let paused = parse_payload(&json!({"phase": "paused", "elapsed_ms": 754_000.4}), &[]);
         assert_eq!((paused.phase, paused.elapsed_ms), (Phase::Paused, Some(754_000)));
         assert_eq!(parse_payload(&json!({"phase": "paused", "elapsed_ms": 0}), &[]).elapsed_ms, Some(0));
+        assert!(parse_payload(&json!({"phase": "recording", "muted": true}), &[]).muted);
+        assert!(!parse_payload(&json!({"phase": "recording", "muted": "yes"}), &[]).muted, "불리언이 아니면 켜진 것으로 본다");
         for bad in [json!(-1), json!("12"), json!(null), json!(f64::MAX / 1e300)] {
             let got = parse_payload(&json!({"phase": "paused", "elapsed_ms": bad}), &[]).elapsed_ms;
             assert!(got.is_none_or(|ms| ms >= 0), "{bad}");
