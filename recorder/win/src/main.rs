@@ -39,6 +39,7 @@ fn run_record(args: &[String]) -> ! {
         (None, None)
     } else {
         win::com();
+        win::keep_awake(); // rec.run이 이 스레드에서 끝까지 돈다
         (Some(win::opener()), win::watch(tx.clone()))
     };
     #[cfg(not(windows))]

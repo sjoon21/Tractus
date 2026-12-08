@@ -65,6 +65,14 @@ pub fn com() {
     }
 }
 
+/// 녹음하는 동안 컴퓨터가 유휴 잠자기에 들지 않게 한다 (화면은 꺼져도 된다). 이 스레드가 끝나면(프로세스 종료) 풀린다.
+pub fn keep_awake() {
+    use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
+    unsafe {
+        let _ = SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+    }
+}
+
 fn enumerator() -> WinResult<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
