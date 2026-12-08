@@ -140,3 +140,7 @@ The full rules are in [CLAUDE.md](CLAUDE.md). The ones contributors hit most:
 - Do not commit `models/`, `data/` or API keys. AI Hub data and its transcripts must not be redistributed or sent to a remote LLM.
 - No copyleft dependencies (GPL, LGPL, AGPL). `scripts/check_licenses.py` checks npm and Rust.
 - Report security issues privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+Tractus is licensed under the [GNU AGPL v3](LICENSE) (`AGPL-3.0-only`). By opening a pull request you agree that your contribution is licensed under the same terms. Releases up to v0.7.2 were published under Apache-2.0; see [NOTICE](NOTICE).

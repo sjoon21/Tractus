@@ -5,7 +5,7 @@
 > - **스마트 검색 임베딩:** `PR #163`에서 Upstage 원격 임베딩(`solar-embedding-2`)을 제거하고, macOS(`KURE-v3-mlx-8bit`)·Windows(`KURE-v3-onnx-int8`) 기본값으로 **로컬 `KURE-v3`(Matryoshka 1024차원)**를 채택했습니다(macOS에서는 경량 `Qwen3-Embedding-0.6B-8bit` 선택 가능).
 > - **문서 성격:** §0~§9는 2026-10 초기 설계부터 누적된 **역사적 결정 기록**을 보존하며, 현행 Rust 구조 세부는 [docs/design/rust-core.md](docs/design/rust-core.md)와 [CLAUDE.md](CLAUDE.md)를 기준으로 합니다.
 >
-> **라이선스: Apache-2.0** · **원칙: Local-first + LLM은 OpenAI 호환 API로 접근** · **제품 정체성: 메모·노트 앱 (화면 `노트`, 코드/CLI/JSON `meeting`)**
+> **라이선스: AGPL-3.0-only (v0.7.2까지 Apache-2.0)** · **원칙: Local-first + LLM은 OpenAI 호환 API로 접근** · **제품 정체성: 메모·노트 앱 (화면 `노트`, 코드/CLI/JSON `meeting`)**
 
 ## 변경 이력
 

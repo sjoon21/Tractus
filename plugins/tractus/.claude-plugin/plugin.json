@@ -6,7 +6,7 @@
   "author": { "name": "sjoon21", "url": "https://github.com/sjoon21" },
   "homepage": "https://github.com/sjoon21/Tractus",
   "repository": "https://github.com/sjoon21/Tractus",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "keywords": ["meetings", "notes", "transcription", "local-first", "mcp", "korean", "macos"],
   "userConfig": {
     "tractus_bin": {

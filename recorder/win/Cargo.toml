@@ -7,7 +7,7 @@ name = "tractus-rec"
 version = "0.1.0"
 edition = "2021"
 publish = false
-license = "MIT"
+license = "AGPL-3.0-only" # WASAPI·무음 채우기는 Yogurt(MIT)에서 옮겼다: NOTICE
 
 [[bin]]
 name = "tractus-rec"
