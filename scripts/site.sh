@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 cp -R "$REPO/site/." "$OUT/"
 mkdir -p "$OUT/assets/en" "$OUT/assets/ko"
 cp "$REPO/docs/images/icon.png" "$OUT/assets/icon.png"
-for s in note ask home; do
+for s in note ask home record; do
   for m in light dark; do
     cp "$REPO/docs/images/en/$s-$m.png" "$OUT/assets/en/"
     cp "$REPO/docs/images/$s-$m.png" "$OUT/assets/ko/"
