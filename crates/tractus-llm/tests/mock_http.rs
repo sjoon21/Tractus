@@ -675,3 +675,160 @@ fn stream_chat_cancellable_aborts_promptly_on_cancel() {
     assert_eq!(err.code, "cancelled");
     assert!(t0.elapsed() < Duration::from_secs(2));
 }
+
+#[test]
+fn complete_json_does_not_retry_503_auth_unavailable_and_redacts_token() {
+    let transcript = json!({
+        "meeting_id": "01AUTH",
+        "title": "주간 회의",
+        "speakers": {"S1": {"name": "김민수"}},
+        "segments": [{"id": "s0001", "start": 0.0, "end": 2.0, "speaker": "S1", "text": "다음 주 배포합니다."}]
+    });
+    let srv = MockServer::start(vec![
+        ScriptReply::Json {
+            status: 503,
+            headers: vec![],
+            body: json!({
+                "error": {
+                    "code": "auth_unavailable",
+                    "message": "no auth available; Refresh token: rt_short12345"
+                }
+            }),
+            delay: Duration::ZERO,
+        },
+        ScriptReply::Json {
+            status: 200,
+            headers: vec![],
+            body: json!({"choices": [{"message": {"content": "{}"}}]}),
+            delay: Duration::ZERO,
+        },
+    ]);
+
+    let client = LlmClient::new().unwrap().with_retry_delays(5, 20);
+    let words = LlmWords::korean();
+    let custom = provider_for("custom", srv.base_url());
+    let schema = meeting_summary_schema();
+    let err = client
+        .complete_json(
+            &custom,
+            "claude-sonnet-5-5",
+            KEY,
+            "sys",
+            "usr",
+            "MeetingSummary",
+            &schema,
+            |raw| parse_and_check_summary(raw, &transcript),
+            &words,
+        )
+        .unwrap_err();
+
+    assert_eq!(err.code, "llm_auth");
+    assert_eq!(srv.requests.lock().unwrap().len(), 1);
+    assert!(err.message.contains("HTTP 503"));
+    assert!(err.message.contains("no auth available"));
+    assert!(!err.message.contains("rt_short12345"));
+}
+
+#[test]
+fn stream_chat_does_not_retry_503_authentication_error() {
+    let srv = MockServer::start(vec![
+        ScriptReply::Json {
+            status: 503,
+            headers: vec![],
+            body: json!({
+                "type": "error",
+                "error": {
+                    "type": "authentication_error",
+                    "message": "invalid key"
+                }
+            }),
+            delay: Duration::ZERO,
+        },
+        ScriptReply::SseChunks {
+            chunks: vec![("data: {\"choices\":[{\"delta\":{\"content\":\"안녕\"}}]}\n\n".into(), Duration::ZERO)],
+        },
+    ]);
+
+    let client = LlmClient::new().unwrap().with_retry_delays(5, 20);
+    let words = LlmWords::korean();
+    let custom = provider_for("custom", srv.base_url());
+    let err = client
+        .stream_chat(
+            &custom,
+            "m",
+            KEY,
+            &[ChatMessage {
+                role: "user".into(),
+                content: "hi".into(),
+            }],
+            |_| {},
+            &words,
+        )
+        .unwrap_err();
+
+    assert_eq!(err.code, "llm_auth");
+    assert_eq!(srv.requests.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn genuine_503_with_token_word_still_retries_and_maps_to_llm_busy() {
+    let srv = MockServer::start(vec![
+        ScriptReply::Json {
+            status: 503,
+            headers: vec![],
+            body: json!({"error": {"message": "token throughput temporarily exceeded"}}),
+            delay: Duration::ZERO,
+        },
+        ScriptReply::Json {
+            status: 200,
+            headers: vec![],
+            body: json!({"object": "list", "data": [{"id": "m1"}]}),
+            delay: Duration::ZERO,
+        },
+        ScriptReply::Json {
+            status: 503,
+            headers: vec![],
+            body: json!({"error": {"message": "token throughput temporarily exceeded"}}),
+            delay: Duration::ZERO,
+        },
+    ]);
+
+    let client = LlmClient::new().unwrap().with_retry_delays(5, 20);
+    let words = LlmWords::korean();
+    let custom = provider_for("custom", srv.base_url());
+
+    let models = client.list_models(&custom, KEY, &words).unwrap();
+    assert_eq!(models, vec!["m1"]);
+    assert_eq!(srv.requests.lock().unwrap().len(), 2);
+
+    let err = client.check_connection(&custom, "m", KEY, &words).unwrap_err();
+    assert_eq!(err.code, "llm_busy");
+}
+
+#[test]
+fn safe_hint_redacts_short_credentials_and_preserves_model_ids() {
+    let h1 = safe_hint("no auth available; Refresh token: rt_short123", "");
+    assert!(h1.contains("Refresh token: ***"));
+    assert!(!h1.contains("rt_short123"));
+
+    let h2 = safe_hint(r#"{"refresh_token": "abc12345", "max_tokens": 4096}"#, "");
+    assert!(h2.contains(r#""refresh_token": "***""#));
+    assert!(h2.contains(r#""max_tokens": 4096"#));
+    assert!(!h2.contains("abc12345"));
+
+    let h3 = safe_hint("Authorization Bearer short_jwt_123 failed", "");
+    assert!(h3.contains("Bearer ***"));
+    assert!(!h3.contains("short_jwt_123"));
+
+    let h4 = safe_hint("bad sk-ant-ort01-12345678-abcdefgh-87654321 key", "");
+    assert!(!h4.contains("sk-ant-ort01"));
+    assert!(h4.contains("***"));
+
+    let h5 = safe_hint(
+        "use claude-sonnet-5-5 or gemini-3.8-flash-preview-image-generation, max_tokens: 4096",
+        "",
+    );
+    assert!(h5.contains("claude-sonnet-5-5"));
+    assert!(h5.contains("gemini-3.8-flash-preview-image-generation"));
+    assert!(h5.contains("max_tokens: 4096"));
+}

@@ -30,6 +30,8 @@ export interface TactMenuAction {
   hint: string;
   /** 못 하는 이유 (메뉴 줄을 잠근다). 없으면 할 수 있다 */
   blocked: string | null;
+  /** 항목 아래 작은 보조 표시 (예: 스마트 교정에 쓰이는 AI 공급자) */
+  meta?: string | null;
 }
 
 /**
@@ -43,6 +45,7 @@ export function tactActions(n: {
   hasSegments: boolean;
   polishOff: string | null;
   polishAgain: boolean;
+  polishProvider?: string | null;
   summaryOff: string | null;
   minutesOff: string | null;
   enhanceOff: string | null;
@@ -51,7 +54,7 @@ export function tactActions(n: {
   const summary: TactMenuAction = { id: "summary", label: t("요약 만들기"), hint: t("핵심·할 일을 근거와 함께"), blocked: why(n.summaryOff) };
   if (n.memoNote) return [summary];
   return [
-    { id: "polish", label: POLISH_LABEL, hint: n.polishAgain ? POLISH_AGAIN_TITLE : t("잘못 알아들은 말을 고치자고 제안해요"), blocked: why(n.hasSegments ? n.polishOff : t("대화 내용이 없습니다")) },
+    { id: "polish", label: POLISH_LABEL, hint: n.polishAgain ? POLISH_AGAIN_TITLE : t("잘못 알아들은 말을 고치자고 제안해요"), blocked: why(n.hasSegments ? n.polishOff : t("대화 내용이 없습니다")), meta: n.polishProvider ?? null },
     summary,
     { id: "minutes", label: t("회의록 만들기"), hint: t("결정·담당·기한 칸 채우기"), blocked: why(n.minutesOff) }, // words-ok: 회의록은 문서 이름
     { id: "enhance", label: t("노트 완성"), hint: t("내 메모를 뼈대로 정리"), blocked: why(n.enhanceOff) },

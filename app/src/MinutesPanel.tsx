@@ -71,6 +71,7 @@ export function MinutesPanel(p: {
   const launchSeq = useRef(0);
   const saving = useRef(Promise.resolve());
   const services = useLlmServices("summary");
+  const [runProvider, setRunProvider] = useState<string | null>(null);
 
   const reload = useCallback(
     async (alive: () => boolean = () => true) => {
@@ -106,6 +107,7 @@ export function MinutesPanel(p: {
     setAsking(null);
     if (running || p.disabled || !(await p.prepare())) return;
     launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 만들기 직전 저장이 낡음으로 남지 않게
+    setRunProvider(services.providerLabel);
     void job.runJob("summary_start", { id, template: MINUTES_KEY, custom: null, provider: services.provider });
   };
   // 택트 메뉴의 `회의록 만들기`: 읽은 뒤 시작한다. 회의록이 있으면 열기만 한다  // words-ok: 회의록은 문서 이름
@@ -180,7 +182,7 @@ export function MinutesPanel(p: {
       {running && (
         <TactWorking>{RUNNING}</TactWorking>
       )}
-      <Failure job={job.job} />
+      <Failure job={job.job} provider={runProvider} />
 
       {m && shown ? (
         <article className="flex flex-col gap-5" aria-label={DOC}>
@@ -304,9 +306,9 @@ export function MinutesPanel(p: {
   );
 }
 
-function Failure({ job }: { job: Pick<JobState, "error" | "errorCode"> }) {
+function Failure({ job, provider }: { job: Pick<JobState, "error" | "errorCode">; provider: string | null }) {
   if (!job.error) return null;
-  const e = llmErrorView("summarize", job.error, job.errorCode);
+  const e = llmErrorView("summarize", job.error, job.errorCode, provider);
   return (
     <div className="text-xs leading-5 text-destructive" role="alert">
       {e.text}

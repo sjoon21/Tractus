@@ -397,6 +397,7 @@ export function MeetingView({
     hasSegments,
     polishOff,
     polishAgain: (detail.polish?.length ?? 0) > 0,
+    polishProvider: llm.providerLabel,
     summaryOff: saving || attach?.lock ? t("저장이 끝난 뒤에 요약할 수 있습니다") : null,
     minutesOff: makeBlockedReason({ recorded, hasSegments, busy: saving }, t("저장이 끝난 뒤에 만들 수 있습니다")),
     enhanceOff: makeBlockedReason({ recorded, hasSegments, busy: saving }, t("저장이 끝난 뒤에 완성할 수 있습니다")),

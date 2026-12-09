@@ -7,7 +7,7 @@ import { ErrorDetail } from "./ErrorDetail";
 import { t } from "./i18n";
 import { answerParts, askReduce, citeLabel, citeTarget, isAsking, isMemoCite, isNoteGone, askFolder, isTaggedMemo, scopeLabel, sendNotice, START_ASK, trimHistory, turnsHistory, type AskEvent, type AskPhase, type AskSource, type AskState, type LlmConfig } from "./ask";
 import { APP_ERROR, fmtTime, isImeKey } from "./lib";
-import { KEY_CHANGED, llmErrorView } from "./llmKey";
+import { KEY_CHANGED, llmErrorView, providerDisplayName } from "./llmKey";
 import { LlmServicePicker, useLlmServices } from "./LlmServicePicker";
 import { OpenSettings } from "./OpenSettings";
 import { flushMemos } from "./memo";
@@ -31,7 +31,7 @@ import { cn } from "@/components/ui/utils";
  * 메모 노트는 대화가 곧 줄이고, 녹음 노트는 사용자가 적은 메모의 줄(`m0003`)이 들어 있다. 메모는 시각이 없다
  */
 export type AskScope = { kind: "meeting"; id: string; starts: Map<string, number>; memoLines?: Map<string, number>; memoNote?: boolean } | { kind: "global" };
-type Turn = { id: string; question: string; state: AskState };
+type Turn = { id: string; question: string; state: AskState; providerLabel?: string | null };
 type OnCite = (meetingId: string, segId: string, t: number) => void;
 
 const fromEntry = (e: ChatEntry, i: number): Turn => ({
@@ -142,8 +142,9 @@ export function AskPanel({
     if (!saved) return;
     const job = crypto.randomUUID();
     const history = trimHistory(turnsHistory(turns));
+    const providerLabel = services.providerLabel ?? providerDisplayName(llm?.provider, null, llm?.host);
     pinned.current = true;
-    setTurns((ts) => [...ts, { id: job, question, state: START_ASK }]);
+    setTurns((ts) => [...ts, { id: job, question, state: START_ASK, providerLabel }]);
     if (text === undefined) setDraft("");
     try {
       await api.askStart({ job, meeting: meetingId, from: range.from || null, to: range.to || null, folder: folder || null, question, history, provider });
@@ -284,7 +285,7 @@ const SHIMMER = "bg-[linear-gradient(90deg,var(--subtle-foreground)_0%,var(--sub
 const FACE: Partial<Record<AskState["phase"], BotState>> = { starting: "thinking", retrieve: "retrieve", answer: "writing", error: "error" };
 const DONE_FACE_MS = 2000;
 
-function TurnItem({ turn: { question, state: s }, index, scope, onCite, notes, memoIds }: { turn: Turn; index: number; scope: AskScope; onCite: OnCite; notes?: ReadonlySet<string> | null; memoIds?: ReadonlySet<string> }) {
+function TurnItem({ turn: { question, state: s, providerLabel }, index, scope, onCite, notes, memoIds }: { turn: Turn; index: number; scope: AskScope; onCite: OnCite; notes?: ReadonlySet<string> | null; memoIds?: ReadonlySet<string> }) {
   const ctx = { meetingId: scope.kind === "meeting" ? scope.id : undefined, citations: s.citations, sources: s.sources, starts: scope.kind === "meeting" ? scope.starts : undefined };
   const asking = isAsking(s);
   const line = tactLine(scope.kind, s, scope.kind === "meeting" ? scope.starts.size : 0);
@@ -339,7 +340,7 @@ function TurnItem({ turn: { question, state: s }, index, scope, onCite, notes, m
             {s.phase === "cancelled" && t("멈췄습니다")}
           </p>
           {s.phase === "done" && scopeLabel(s.scope) && <p className="m-0 text-xs text-subtle-foreground">{scopeLabel(s.scope)}</p>}
-          {s.error && <AskError error={s.error} code={s.errorCode} />}
+          {s.error && <AskError error={s.error} code={s.errorCode} provider={providerLabel} />}
           {s.warning && <p className="m-0 text-xs text-memo">{s.warning}</p>}
           {s.sources.length > 0 && <Sources sources={s.sources} scope={scope} onCite={onCite} notes={notes} memoIds={memoIds} />}
         </div>
@@ -349,8 +350,8 @@ function TurnItem({ turn: { question, state: s }, index, scope, onCite, notes, m
 }
 
 /** 실패: 코드 문장 또는 "답변을 받지 못했습니다" + 원래 문구(자세히) */
-function AskError({ error, code }: { error: string; code: string | null }) {
-  const e = llmErrorView("ask", error, code);
+function AskError({ error, code, provider }: { error: string; code: string | null; provider?: string | null }) {
+  const e = llmErrorView("ask", error, code, provider);
   return (
     <div className="text-xs leading-5 text-destructive" role="alert">
       {e.text}

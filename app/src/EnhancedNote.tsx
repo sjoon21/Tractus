@@ -60,6 +60,7 @@ export function EnhancedNote(p: {
   const [madeSeq, setMadeSeq] = useState(0); // 이 노트 완성이 반영한 편집 횟수 (그 뒤 편집이 있으면 낡음)
   const launchSeq = useRef(0);
   const services = useLlmServices("summary");
+  const [runProvider, setRunProvider] = useState<string | null>(null);
 
   const reload = useCallback(
     async (alive: () => boolean = () => true) => {
@@ -93,6 +94,7 @@ export function EnhancedNote(p: {
   const start = async () => {
     if (running || p.disabled || !(await p.prepare())) return;
     launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 요약 직전 저장이 낡음으로 남지 않게
+    setRunProvider(services.providerLabel);
     void job.runJob("summary_start", { id, template: ENHANCED_KEY, custom: null, provider: services.provider });
   };
   // 택트 메뉴의 `노트 완성`: 읽은 뒤 시작한다. 완성된 노트가 있으면 열기만 한다
@@ -161,7 +163,7 @@ export function EnhancedNote(p: {
       {running && (
         <TactWorking>{RUNNING_TEXT}</TactWorking>
       )}
-      <Failure job={job.job} />
+      <Failure job={job.job} provider={runProvider} />
 
       <div hidden={showing !== "mine"}>{p.mine}</div>
       {showing === "done" && doc && (
@@ -171,9 +173,9 @@ export function EnhancedNote(p: {
   );
 }
 
-function Failure({ job }: { job: Pick<JobState, "error" | "errorCode"> }) {
+function Failure({ job, provider }: { job: Pick<JobState, "error" | "errorCode">; provider: string | null }) {
   if (!job.error) return null;
-  const e = llmErrorView("summarize", job.error, job.errorCode);
+  const e = llmErrorView("summarize", job.error, job.errorCode, provider);
   return (
     <div className="text-xs leading-5 text-destructive" role="alert">
       {e.text}

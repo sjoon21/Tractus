@@ -23,7 +23,9 @@ import {
   llmErrorView,
   normalizeBaseUrl,
   PRIVACY_NOTE,
+  PROVIDER_ERROR_CODES,
   PROVIDER_NOTE,
+  providerDisplayName,
   testOkText,
   toForm,
   toStored,
@@ -202,9 +204,32 @@ describe("new error codes", () => {
     for (const code of ["llm_config", "llm_auth", "llm_model"]) expect(llmErrorView("ask", "d", code).settings, code).toBe(true);
     for (const code of ["llm_rate", "llm_busy", "llm_conn", "llm_context", "llm_api", "llm_invalid", "llm_local_only"]) expect(llmErrorView("ask", "d", code).settings, code).toBe(false);
   });
-  it("never names a service in the missing-key sentence", () => {
+  it("never names a service in the missing-key sentence and only shows the chosen provider when passed", () => {
     expect(llmErrorView("summarize", "x", "llm_config").text).not.toMatch(/Upstage|OpenAI|Claude|Gemini/);
+    expect(llmErrorView("summarize", "x", "llm_config", "Claude").text).not.toMatch(/Upstage|OpenAI|Claude|Gemini/);
     expect(llmErrorView("ask", "x", "llm_auth").text).not.toMatch(/Upstage/);
+    const withClaude = llmErrorView("ask", "x", "llm_auth", "Claude").text;
+    expect(withClaude).toContain("AI 공급자: Claude");
+    expect(withClaude).not.toMatch(/Upstage|OpenAI|Gemini/);
+  });
+});
+
+describe("providerDisplayName and provider error attribution", () => {
+  it("formats standard providers and includes host for custom", () => {
+    expect(providerDisplayName("claude")).toBe("Claude");
+    expect(providerDisplayName("custom", "http://127.0.0.1:8317/v1")).toBe("직접 입력 · 127.0.0.1:8317");
+    expect(providerDisplayName("custom", "", "gw.example.com")).toBe("직접 입력 · gw.example.com");
+    expect(providerDisplayName("custom", "")).toBe("직접 입력");
+    expect(providerDisplayName(null)).toBeNull();
+  });
+
+  it("appends provider info only for provider-related error codes", () => {
+    for (const code of PROVIDER_ERROR_CODES) {
+      expect(llmErrorView("polish", "d", code, "직접 입력 · 127.0.0.1:8317").text, code).toContain("(AI 공급자: 직접 입력 · 127.0.0.1:8317)");
+    }
+    for (const code of ["llm_config", "llm_context", "llm_invalid", "llm_local_only", null]) {
+      expect(llmErrorView("polish", "d", code, "Claude").text, String(code)).not.toContain("AI 공급자:");
+    }
   });
 });
 

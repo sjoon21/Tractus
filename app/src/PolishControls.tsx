@@ -1,11 +1,11 @@
 // AI 다듬기 화면 부품 (docs/design/transcript-polish.md): 실행(구간별 제안을 그때그때 모은다)·제안 막대(모두 받기·버리기)·줄 안의 diff.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Play, X } from "lucide-react";
 import { Tact } from "@/components/ui/tact";
 import { useJob } from "./api";
 import type { Notify } from "./App";
 import { t } from "./i18n";
-import { llmErrorView } from "./llmKey";
+import { llmErrorView, requestSettings } from "./llmKey";
 import { useLlmServices } from "./LlmServicePicker";
 import {
   ACCEPT,
@@ -39,6 +39,7 @@ export function usePolish(id: string, notify: Notify, onDone: () => Promise<void
   const services = useLlmServices("summary"); // 요약과 같은 AI 공급자 선택 (요약 탭에서 고른 것)
   const [live, setLive] = useState<PolishSuggestion[]>([]);
   const [ranges, setRanges] = useState<[string, string][]>([]);
+  const runProvider = useRef<string | null>(null);
   const clear = () => {
     setLive([]);
     setRanges([]);
@@ -56,16 +57,22 @@ export function usePolish(id: string, notify: Notify, onDone: () => Promise<void
   const { running, error, errorCode } = job.job;
   useEffect(() => {
     if (running || !error) return;
-    const e = llmErrorView("polish", error, errorCode);
-    notify({ text: e.text, detail: e.detail, error: true });
+    const e = llmErrorView("polish", error, errorCode, runProvider.current);
+    notify({
+      text: e.text,
+      detail: e.detail,
+      error: true,
+      action: e.settings ? { label: t("설정 열기"), run: requestSettings } : undefined,
+    });
   }, [running, error, errorCode, notify]);
   const start = useCallback(
     async (prepare: () => Promise<boolean>) => {
       if (running || !(await prepare())) return;
       clear();
+      runProvider.current = services.providerLabel;
       void job.runJob("polish_start", { id, provider: services.provider });
     },
-    [running, job, id, services.provider],
+    [running, job, id, services.provider, services.providerLabel],
   );
   return { running, done: job.job.done, total: job.job.total, live, ranges, start, services };
 }

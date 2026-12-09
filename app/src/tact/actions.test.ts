@@ -44,3 +44,8 @@ test("단추 이름은 일하는 동안 진행 글을 담는다", () => {
   expect(tactName(null)).toBe(t("택트"));
   expect(tactName(polishRunning(12, 40))).toBe(t("택트 · {busy}", { busy: polishRunning(12, 40) }));
 });
+test("스마트 교정 줄에만 현재 AI 공급자 표시(meta)를 붙인다", () => {
+  const list = tactActions({ ...note, polishProvider: "직접 입력 · 127.0.0.1:8317" });
+  expect(list.find((a) => a.id === "polish")?.meta).toBe("직접 입력 · 127.0.0.1:8317");
+  expect(list.filter((a) => a.id !== "polish").every((a) => a.meta == null)).toBe(true);
+});

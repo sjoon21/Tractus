@@ -55,6 +55,7 @@ export function TactMenu({ anchor, side, actions, onAction, onOpenChat, onClose 
             >
               <span>{a.label}</span>
               <span className="text-xs text-muted-foreground">{a.hint}</span>
+              {a.meta && <span className="max-w-full truncate text-[11px] text-subtle-foreground">{a.meta}</span>}
             </button>
           ))}
           <button
