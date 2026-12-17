@@ -201,7 +201,8 @@ impl Settings {
 
     fn choice<'a>(&'a self, provider: &'a str) -> llm_key::Choice<'a> {
         let profile = self.llm_profiles.get(provider);
-        llm_key::Choice { provider, base_url: profile.map_or("", |p| &p.base_url), model: profile.map_or("", |p| &p.model) }
+        let own_url = provider != crate::chatgpt::ID;
+        llm_key::Choice { provider, base_url: profile.filter(|_| own_url).map_or("", |p| &p.base_url), model: profile.map_or("", |p| &p.model) }
     }
 
     pub(crate) fn registered(&self) -> Vec<&str> {

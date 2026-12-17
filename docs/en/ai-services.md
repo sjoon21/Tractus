@@ -7,6 +7,7 @@ Summaries, Enhance, and Tact require an OpenAI-compatible LLM API. Recording, tr
 - **App Settings:** Under Settings › `AI summaries and questions`, pick an AI provider, enter its URL, API key, and AI model, and click `Test connection` (Settings saves your input first). Each provider's key is stored per-provider only in the app settings directory (macOS `~/Library/Application Support/dev.tractus.app/` `0600`, Windows `%APPDATA%\dev.tractus.app\`) and never in your notes folder.
   - Default provider URLs are pre-filled. OpenAI and `Custom` require an AI model name; Gemini defaults to `gemini-flash-latest` when left empty.
   - **OpenRouter:** Click `Sign in with OpenRouter`, approve in your browser, and the key is saved for you. You can also paste a key. Every request asks OpenRouter to skip hosts that collect user data (`data_collection: deny`).
+  - **ChatGPT (preview):** Click `Continue with ChatGPT` and approve in your browser. Summaries and questions then count toward your Plus or Pro plan, with no API key. Manage usage and limits in [ChatGPT settings](https://chatgpt.com/settings/usage). Sign-in details are stored only in `chatgpt.json` in the app settings directory. OpenAI offers this as a preview, so it may change.
   - **AI on this Mac:** When Ollama or LM Studio is open, Settings marks it `Running`. No key is needed; just choose an AI model. For Ollama, Tractus raises the context size to fit the note. If the note still does not fit, you see an error instead of a silently shortened note.
   - **OpenAI-compatible servers:** Register several servers (vLLM, a company gateway), each with its own name. Loopback addresses (`localhost`, `127.0.0.1`, `::1`) require no API key.
   - When multiple providers are registered, you can switch providers per request from the Summary tab or Tact input (`Use as default` sets the initial choice). `Load AI models` populates suggestions from the provider's `/models` endpoint. API keys must be at least 5 characters.
@@ -32,12 +33,13 @@ Select a provider via `TRACTUS_LLM_PROVIDER` or `--provider`, override URL with 
 | `claude` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | Uses Anthropic OpenAI-compatibility endpoint; temperature omitted |
 | `gemini` | `GEMINI_API_KEY` | `gemini-flash-latest` (alias avoids `gemini-2.5-flash` 404s) | URL `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `openrouter` | `OPENROUTER_API_KEY` | None (`--model` required) | Temperature omitted. Lists only AI models with structured output |
+| `chatgpt` | Sign in from the app (`CHATGPT_ACCESS_TOKEN` in a terminal) | None (`--model` required) | Uses only the Responses endpoint; temperature omitted |
 | `ollama` | None (`OLLAMA_API_KEY` if you turned on authentication) | None (`--model` required) | URL `http://localhost:11434/v1`; chats use Ollama's own `/api/chat` |
 | `lmstudio` | None (`LMSTUDIO_API_KEY` if you turned on authentication) | None (`--model` required) | URL `http://localhost:1234/v1`. Set the context size in LM Studio |
 | `custom` | `TRACTUS_LLM_API_KEY` (optional for `localhost`) | None (`TRACTUS_LLM_BASE_URL` and `--model` required) | Any OpenAI-compatible server |
 | `gemma-local` | None (`localhost:11434`) | `gemma4:31b` | Requires local server (e.g. Ollama) |
 
-With `TRACTUS_LOCAL_ONLY=1`, any provider URL whose parsed host is not `localhost`, `127.0.0.1`, or `::1` is blocked. Ollama cloud models (`…-cloud`, `…:cloud`) are blocked too, because they leave this Mac even when called through localhost. Today the app calls AI with an API key or a local server. Tools such as Claude Code and Codex can connect over [MCP](mcp.md) and read your notes with their own account.
+With `TRACTUS_LOCAL_ONLY=1`, any provider URL whose parsed host is not `localhost`, `127.0.0.1`, or `::1` is blocked. Ollama cloud models (`…-cloud`, `…:cloud`) are blocked too, because they leave this Mac even when called through localhost. The app calls AI with an API key, a ChatGPT sign-in, or a local server. Tools such as Claude Code and Codex can connect over [MCP](mcp.md) and read your notes with their own account.
 
 ### Smart search embeddings (100% local)
 

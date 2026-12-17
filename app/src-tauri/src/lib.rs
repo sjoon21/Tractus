@@ -3,6 +3,7 @@ mod ask;
 mod attach;
 mod calendar;
 mod calls;
+mod chatgpt;
 mod connect;
 mod mini;
 mod deferred;
@@ -449,7 +450,10 @@ pub fn run() {
             llm_key::llm_server_remove,
             llm_key::llm_local_find,
             llm_key::openrouter_login,
-            llm_key::openrouter_cancel,
+            llm_key::signin_cancel,
+            chatgpt::chatgpt_login,
+            chatgpt::chatgpt_logout,
+            chatgpt::chatgpt_usage_open,
             links::note_link_take,
             connect::ai_apps,
             connect::ai_app_set,

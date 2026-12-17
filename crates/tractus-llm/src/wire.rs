@@ -26,6 +26,7 @@ pub(crate) fn path(wire: Wire) -> &'static str {
     match wire {
         Wire::Chat => "chat/completions",
         Wire::Ollama => "api/chat",
+        Wire::Responses => "responses",
     }
 }
 
@@ -39,7 +40,9 @@ pub(crate) fn context_size(messages: &[ChatMessage]) -> usize {
 pub(crate) fn body(provider: &Provider, ask: &Ask) -> Value {
     let mut b = Map::new();
     b.insert("model".into(), json!(ask.model));
-    b.insert("messages".into(), json!(ask.messages));
+    if provider.wire != Wire::Responses {
+        b.insert("messages".into(), json!(ask.messages));
+    }
     match provider.wire {
         Wire::Chat => {
             if ask.stream {
@@ -78,6 +81,18 @@ pub(crate) fn body(provider: &Provider, ask: &Ask) -> Value {
                 b.insert("format".into(), schema.clone());
             }
         }
+        Wire::Responses => {
+            let (system, input): (Vec<_>, Vec<_>) = ask.messages.iter().partition(|m| m.role == "system");
+            if !system.is_empty() {
+                b.insert("instructions".into(), json!(system.iter().map(|m| m.content.as_str()).collect::<Vec<_>>().join("\n\n")));
+            }
+            b.insert("input".into(), json!(input));
+            b.insert("store".into(), json!(false));
+            b.insert("stream".into(), json!(true));
+            if let Some((name, schema)) = ask.schema {
+                b.insert("text".into(), json!({"format": {"type": "json_schema", "name": name, "strict": true, "schema": schema}}));
+            }
+        }
     }
     Value::Object(b)
 }
@@ -92,14 +107,34 @@ pub(crate) fn answer(wire: Wire, v: &Value) -> Option<String> {
     let message = match wire {
         Wire::Chat => v.get("choices")?.as_array()?.first()?.get("message"),
         Wire::Ollama => Some(v.get("message")?),
+        Wire::Responses => return None,
     };
     Some(message.and_then(|m| m.get("content")).and_then(Value::as_str).unwrap_or("").to_string())
+}
+
+fn response_event(v: &Value) -> StreamItem {
+    let error = match v["type"].as_str().unwrap_or_default() {
+        "response.output_text.delta" => return StreamItem::Delta(v["delta"].as_str().unwrap_or_default().into()),
+        "response.completed" => return StreamItem::Done,
+        "response.failed" => v["response"]["error"].clone(),
+        "response.incomplete" => json!({"code": "incomplete", "message": v["response"]["incomplete_details"]["reason"]}),
+        "error" => v.get("error").filter(|e| e.is_object()).unwrap_or(v).clone(),
+        _ => return StreamItem::Skip,
+    };
+    let status = match error["code"].as_str().unwrap_or_default() {
+        c if c.contains("limit_exceeded") => 429,
+        c if c.contains("unavailable") || c.contains("overloaded") => 503,
+        c if c.contains("not_eligible") => 403,
+        "context_length_exceeded" => 400,
+        _ => 500,
+    };
+    StreamItem::Error { status, body: json!({"error": error}).to_string() }
 }
 
 pub(crate) fn stream_line(wire: Wire, line: &str) -> StreamItem {
     let line = line.trim();
     let data = match wire {
-        Wire::Chat => match line.strip_prefix("data:") {
+        Wire::Chat | Wire::Responses => match line.strip_prefix("data:") {
             Some(d) => d.trim(),
             None => return StreamItem::Skip,
         },
@@ -111,12 +146,15 @@ pub(crate) fn stream_line(wire: Wire, line: &str) -> StreamItem {
     let Ok(v) = serde_json::from_str::<Value>(data) else {
         return StreamItem::Skip;
     };
+    if wire == Wire::Responses {
+        return response_event(&v);
+    }
     if let Some((status, body)) = error_in(&v) {
         return StreamItem::Error { status, body };
     }
     let text = match wire {
         Wire::Chat => v.pointer("/choices/0/delta/content"),
-        Wire::Ollama => v.pointer("/message/content"),
+        _ => v.pointer("/message/content"),
     };
     match text.and_then(Value::as_str) {
         Some(t) if !t.is_empty() => StreamItem::Delta(t.to_string()),
@@ -155,6 +193,39 @@ mod tests {
         assert_eq!(body(&p, &ask(None))["provider"], json!({"data_collection": "deny", "require_parameters": false}));
         assert_eq!(body(&p, &ask(Some(("s", &schema))))["provider"], json!({"data_collection": "deny", "require_parameters": true}));
         assert!(body(&find_provider("upstage").unwrap(), &ask(None)).get("provider").is_none());
+    }
+
+    #[test]
+    fn a_chatgpt_request_stays_inside_what_the_plan_allows() {
+        let p = find_provider("chatgpt").unwrap();
+        let schema = json!({"type": "object"});
+        let m = [("system", "규칙"), ("user", "질문"), ("assistant", "답"), ("user", "다시")].map(|(role, content)| ChatMessage { role: role.into(), content: content.into() });
+        let b = body(&p, &Ask { model: "m", messages: &m, schema: Some(("s", &schema)), max_tokens: Some(9), stream: false });
+        assert_eq!(
+            b,
+            json!({
+                "model": "m", "instructions": "규칙", "store": false, "stream": true,
+                "input": [{"role": "user", "content": "질문"}, {"role": "assistant", "content": "답"}, {"role": "user", "content": "다시"}],
+                "text": {"format": {"type": "json_schema", "name": "s", "strict": true, "schema": schema}}
+            })
+        );
+    }
+
+    #[test]
+    fn chatgpt_events_end_only_on_completed() {
+        let on = |data: &str| stream_line(Wire::Responses, &format!("data: {data}"));
+        assert_eq!(stream_line(Wire::Responses, "event: response.created"), StreamItem::Skip);
+        assert_eq!(on(r#"{"type":"response.output_text.delta","delta":"a"}"#), StreamItem::Delta("a".into()));
+        assert_eq!(on(r#"{"type":"response.output_text.done","text":"a"}"#), StreamItem::Skip);
+        assert_eq!(on(r#"{"type":"response.completed","response":{"error":null}}"#), StreamItem::Done);
+        for (event, status) in [
+            (r#"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"m"}}}"#, 429),
+            (r#"{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_unavailable"}}}"#, 503),
+            (r#"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#, 500),
+            (r#"{"type":"error","code":"context_length_exceeded","message":"m"}"#, 400),
+        ] {
+            assert!(matches!(on(event), StreamItem::Error { status: s, .. } if s == status), "{event}");
+        }
     }
 
     #[test]

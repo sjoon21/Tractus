@@ -169,7 +169,7 @@ export interface LlmConfig {
   name?: string | null;
 }
 
-export type ProviderGroup = "key" | "local" | "server" | "cli";
+export type ProviderGroup = "key" | "account" | "local" | "server" | "cli";
 
 export interface ProviderInfo {
   label: string;
@@ -180,6 +180,8 @@ export interface ProviderInfo {
 }
 
 const LABEL: Record<string, string> = { custom: t("직접 입력"), "gemma-local": t("이 Mac의 AI") };
+
+export const CHATGPT = "chatgpt";
 
 export const PROVIDERS: Record<string, ProviderInfo> = Object.fromEntries(
   table.map((p) => [p.id, { label: LABEL[p.id] ?? p.label, group: p.group as ProviderGroup, key: p.key as ProviderInfo["key"], model: p.model, url: p.base_url || null }]),
@@ -205,6 +207,7 @@ export function sendNotice(c: LlmConfig): { text: string; warn: boolean } {
   const local = !cloud && host !== null && isLoopbackHost(host);
   if (c.local_only && !local) return { text: t("로컬 전용 모드라 외부 AI 공급자({service})로 보내지 않습니다", { service }), warn: true };
   if (!model) return { text: t("설정에서 {service}의 AI 모델을 지정하세요", { service }), warn: true };
+  if (c.provider === CHATGPT) return { text: t("질문과 관련 대화 일부가 ChatGPT({model})로 전송됩니다. ChatGPT 요금제를 사용합니다", { model }), warn: false };
   return local
     ? { text: t("질문과 관련 대화 일부를 이 Mac의 AI({model})가 처리합니다", { model }), warn: false }
     : host && !cloud

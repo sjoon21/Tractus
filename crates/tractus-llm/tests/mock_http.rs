@@ -912,3 +912,31 @@ fn local_only_refuses_ollama_cloud_models() {
         assert_eq!(resolve_provider(None, None, true, env(cloud), &words).unwrap_err().code, "llm_local_only");
     }
 }
+
+#[test]
+fn chatgpt_answers_stream_and_plan_limits_are_not_retried() {
+    let sse = |events: &[Value]| ScriptReply::SseChunks { chunks: events.iter().map(|e| (format!("event: x\ndata: {e}\n\n"), Duration::ZERO)).collect() };
+    let delta = |t: &str| json!({"type": "response.output_text.delta", "delta": t});
+    let done = json!({"type": "response.completed", "response": {}});
+    let fail = |status, body| ScriptReply::Json { status, headers: vec![], body, delay: Duration::ZERO };
+    let srv = MockServer::start(vec![
+        sse(&[delta("O"), delta("K"), done]),
+        sse(&[delta("O")]),
+        fail(429, json!({"error": {"code": "subscription_sharing_usage_limit_exceeded", "message": "m"}})),
+        fail(403, json!({"detail": "no"})),
+        fail(200, json!({"models": [{"slug": "b", "visibility": "list"}, {"slug": "h", "visibility": "hide"}, {"slug": "a", "visibility": "list"}]})),
+    ]);
+    let client = LlmClient::new().unwrap().with_retry_delays(5, 20);
+    let words = LlmWords::korean();
+    let p = provider_for("chatgpt", srv.base_url());
+    assert!(!client.check_connection(&p, "m", KEY, &words).unwrap().empty);
+    let ask = |out: &mut String| client.stream_chat(&p, "m", KEY, &[ChatMessage { role: "user".into(), content: "q".into() }], |t| out.push_str(t), &words);
+    let mut out = String::new();
+    assert_eq!(ask(&mut out).unwrap_err().code, "llm_api");
+    assert_eq!(out, "O");
+    assert_eq!(ask(&mut out).unwrap_err().code, "chatgpt_limit");
+    assert_eq!(ask(&mut out).unwrap_err().code, "chatgpt_denied");
+    assert_eq!(client.list_models(&p, KEY, &words).unwrap(), ["b", "a"]);
+    let seen = srv.requests.lock().unwrap();
+    assert_eq!(seen.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), ["/v1/responses", "/v1/responses", "/v1/responses", "/v1/responses", "/v1/models"]);
+}

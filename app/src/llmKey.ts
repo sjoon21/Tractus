@@ -3,7 +3,7 @@ import { errorView, JOB_ERROR } from "./lib";
 import { t } from "./i18n";
 
 export const choicesIn = (group: ProviderGroup): string[] => Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].group === group);
-export const LLM_CHOICES = [...choicesIn("key"), ...choicesIn("local"), ...choicesIn("server")];
+export const LLM_CHOICES = [...choicesIn("key"), ...choicesIn("account"), ...choicesIn("local"), ...choicesIn("server")];
 export const isLlmChoice = (id: string): boolean => LLM_CHOICES.includes(id) || isAddedServer(id);
 export const isServer = (id: string): boolean => providerInfo(id)?.group === "server";
 export const isLocalAi = (id: string): boolean => providerInfo(id)?.group === "local";
@@ -25,7 +25,7 @@ export function keyProblem(raw: string): string | null {
 
 export const KEY_ERROR_CODE = "llm_config";
 
-export const SETTINGS_FIX_CODES: readonly string[] = [KEY_ERROR_CODE, "llm_auth", "llm_model"];
+export const SETTINGS_FIX_CODES: readonly string[] = [KEY_ERROR_CODE, "llm_auth", "llm_model", "chatgpt_signin", "chatgpt_limit", "chatgpt_denied"];
 
 export const PROVIDER_ERROR_CODES: readonly string[] = ["llm_auth", "llm_model", "llm_rate", "llm_busy", "llm_conn", "llm_api"];
 
@@ -158,6 +158,7 @@ const PROVIDER_NOTE: Record<string, string> = {
   claude: t("키는 console.anthropic.com에서 받을 수 있습니다."),
   gemini: t("키는 aistudio.google.com에서 받을 수 있습니다."),
   openrouter: t("키 하나로 여러 회사의 AI 모델을 씁니다. 사용자 데이터를 수집하는 곳으로는 보내지 않도록 요청합니다."),
+  chatgpt: t("ChatGPT Plus·Pro 요금제의 사용량으로 요약하고 질문합니다. API 키가 필요 없습니다."),
   ollama: t("이 Mac에서 실행 중인 Ollama를 씁니다. 키가 필요 없습니다."),
   lmstudio: t("이 Mac에서 실행 중인 LM Studio를 씁니다. 키가 필요 없습니다."),
   custom: t("OpenAI 호환 서버(vLLM, 사내 서버 등)의 주소와 키를 입력합니다."),

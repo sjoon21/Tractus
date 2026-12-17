@@ -8,6 +8,8 @@ import { Row, Section } from "@/components/ui/section";
 import { cn } from "@/components/ui/utils";
 import { OK_TEXT } from "@/components/settings/tone";
 import { api, errDetail, errText, type LlmSettings, type LocalAi } from "./api";
+import { CHATGPT } from "./ask";
+import { ChatGptAccount } from "./ChatGptAccount";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmbeddingSection } from "./EmbeddingSettings";
 import { ErrorDetail } from "./ErrorDetail";
@@ -45,6 +47,7 @@ const formOf = (s: LlmSettings, provider: string): LlmForm => toForm(provider, s
 const nameOf = (s: LlmSettings, provider: string): string => providerDisplayName(provider, s.profiles[provider]?.base_url, null, s.profiles[provider]?.name) ?? "";
 const GROUPS = [
   { group: "key", title: t("API 키") },
+  { group: "account", title: t("계정으로 로그인") },
   { group: "local", title: t("이 Mac의 AI") },
   { group: "server", title: t("OpenAI 호환 서버") },
 ] as const;
@@ -80,7 +83,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   useEffect(() => {
     void load();
     void api.llmLocalFind().then(setFound, () => {});
-    return () => void api.openrouterCancel().catch(() => {});
+    return () => void api.signinCancel().catch(() => {});
   }, []);
 
   if (!form || !cfg) {
@@ -102,6 +105,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
 
   const server = isServer(form.provider);
   const local = isLocalAi(form.provider);
+  const account = form.provider === CHATGPT;
   const note = providerNote(form.provider);
   const saved = !!cfg.saved[form.provider];
   const registered = cfg.registered.includes(form.provider);
@@ -208,6 +212,24 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     }
   };
 
+  const onChatGptSignedIn = async () => {
+    changed();
+    const list = (await api.llmModels(CHATGPT)).models;
+    setModels(list);
+    const model = form.model.trim() || list[0] || "";
+    await api.llmSettingsSave(CHATGPT, "", model);
+    if (cfg.registered.length === 0) await api.llmDefaultSave(CHATGPT);
+    setForm({ ...form, model });
+    await load();
+    setMsg({ text: t("ChatGPT에 연결했습니다."), detail: null, ok: true });
+  };
+
+  const onChatGptSignedOut = async (revoked: boolean) => {
+    changed();
+    await load();
+    setMsg({ text: revoked ? t("ChatGPT에서 로그아웃했습니다.") : t("이 컴퓨터에서 로그아웃했지만 ChatGPT에 알리지 못했습니다. ChatGPT 설정에서 Tractus 연결을 끊으세요."), detail: null });
+  };
+
   const makeDefault = async () => {
     setBusy(true);
     try {
@@ -303,7 +325,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
             {form.provider === "openrouter" && (
               <div className="mt-2">
                 {signingIn ? (
-                  <Button variant="outline" size="sm" onClick={() => void api.openrouterCancel()}>
+                  <Button variant="outline" size="sm" onClick={() => void api.signinCancel()}>
                     {t("로그인 취소")}
                   </Button>
                 ) : (
@@ -323,94 +345,105 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
               }
             />
           )}
-          <Row
-            label={t("공급자 주소")}
-            htmlFor={ids.url}
-            hint={warning && <span className="text-memo">{warning}</span>}
-            control={
-              <Input
-                id={ids.url}
-                className={FIELD}
-                type="text"
-                name="llm-base-url"
-                value={form.baseUrl}
-                placeholder={defaultBaseUrl(form.provider) || "https://…/v1"}
-                onChange={(e) => change({ baseUrl: e.target.value })}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
+          {account && <ChatGptAccount signedIn={saved} email={cfg.chatgpt_email ?? ""} onSignedIn={onChatGptSignedIn} onSignedOut={onChatGptSignedOut} onError={fail} />}
+          {!account && (
+            <>
+              <Row
+                label={t("공급자 주소")}
+                htmlFor={ids.url}
+                hint={warning && <span className="text-memo">{warning}</span>}
+                control={
+                  <Input
+                    id={ids.url}
+                    className={FIELD}
+                    type="text"
+                    name="llm-base-url"
+                    value={form.baseUrl}
+                    placeholder={defaultBaseUrl(form.provider) || "https://…/v1"}
+                    onChange={(e) => change({ baseUrl: e.target.value })}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                }
               />
-            }
-          />
-          <Row
-            label={t("{name} API 키", { name: label })}
-            htmlFor={ids.key}
-            control={
-              <Input
-                id={ids.key}
-                className={FIELD}
-                type="password"
-                name="llm-api-key"
-                value={key}
-                placeholder={saved ? "••••••••" : local ? t("필요할 때만 입력") : "sk-…"}
-                onChange={(e) => setKey(e.target.value)}
-                onCompositionStart={() => (composing.current = true)}
-                onCompositionEnd={() => (composing.current = false)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && isImeKey(e.nativeEvent, composing.current)) e.preventDefault();
-                }}
-                autoComplete="new-password"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
+              <Row
+                label={t("{name} API 키", { name: label })}
+                htmlFor={ids.key}
+                control={
+                  <Input
+                    id={ids.key}
+                    className={FIELD}
+                    type="password"
+                    name="llm-api-key"
+                    value={key}
+                    placeholder={saved ? "••••••••" : local ? t("필요할 때만 입력") : "sk-…"}
+                    onChange={(e) => setKey(e.target.value)}
+                    onCompositionStart={() => (composing.current = true)}
+                    onCompositionEnd={() => (composing.current = false)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && isImeKey(e.nativeEvent, composing.current)) e.preventDefault();
+                    }}
+                    autoComplete="new-password"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                }
               />
-            }
-          />
-          <Row
-            label={t("AI 모델")}
-            htmlFor={ids.model}
-            control={
-              <>
-                <Input
-                  id={ids.model}
-                  className={FIELD}
-                  type="text"
-                  name="llm-model"
-                  list="llm-model-list"
-                  value={form.model}
-                  placeholder={model || t("AI 모델 이름을 입력하세요")}
-                  onChange={(e) => change({ model: e.target.value })}
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                />
-                <datalist id="llm-model-list">
-                  {models.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-              </>
-            }
-          />
-          <div className="flex flex-wrap items-center gap-1.5 bg-muted/50 px-3 py-2.5">
-            <Button variant="ghost" size="sm" disabled={busy || !registered || isDefault} onClick={() => void makeDefault()}>
-              {t("기본으로 사용")}
-            </Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void loadModels()}>
-              {t("AI 모델 목록 불러오기")}
-            </Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" disabled={busy || !removable} onClick={() => setAsking(true)}>
-              {local ? t("연결 해제") : t("삭제")}
-            </Button>
-            <div className="ml-auto flex items-center gap-1.5">
-              <Button variant="outline" size="sm" disabled={busy} title={TEST_HINT} onClick={() => void onTest()}>
-                {t("연결 테스트")}
-              </Button>
-              <Button type="submit" size="sm" disabled={busy}>
-                {t("저장")}
-              </Button>
-            </div>
-          </div>
+            </>
+          )}
+          {(!account || saved) && (
+            <>
+              <Row
+                label={t("AI 모델")}
+                htmlFor={ids.model}
+                control={
+                  <>
+                    <Input
+                      id={ids.model}
+                      className={FIELD}
+                      type="text"
+                      name="llm-model"
+                      list="llm-model-list"
+                      value={form.model}
+                      placeholder={model || t("AI 모델 이름을 입력하세요")}
+                      onChange={(e) => change({ model: e.target.value })}
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                    <datalist id="llm-model-list">
+                      {models.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  </>
+                }
+              />
+              <div className="flex flex-wrap items-center gap-1.5 bg-muted/50 px-3 py-2.5">
+                <Button variant="ghost" size="sm" disabled={busy || !registered || isDefault} onClick={() => void makeDefault()}>
+                  {t("기본으로 사용")}
+                </Button>
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => void loadModels()}>
+                  {t("AI 모델 목록 불러오기")}
+                </Button>
+                {!account && (
+                  <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" disabled={busy || !removable} onClick={() => setAsking(true)}>
+                    {local ? t("연결 해제") : t("삭제")}
+                  </Button>
+                )}
+                <div className="ml-auto flex items-center gap-1.5">
+                  <Button variant="outline" size="sm" disabled={busy} title={TEST_HINT} onClick={() => void onTest()}>
+                    {t("연결 테스트")}
+                  </Button>
+                  <Button type="submit" size="sm" disabled={busy}>
+                    {t("저장")}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
           {msg && (
             <div className={cn("px-4 py-2.5 text-xs leading-relaxed", msg.ok ? "text-foreground" : "text-muted-foreground")} role="status">
               {msg.text}

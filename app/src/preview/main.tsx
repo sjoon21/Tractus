@@ -130,7 +130,7 @@ const aiApps: T[] = [
 ];
 const llm = {
   default: "upstage",
-  profiles: Object.fromEntries(["upstage", "openai", "claude", "gemini", "openrouter", "ollama", "lmstudio", "custom", "custom-team"].map((p) => [p, p === "custom-team" ? { base_url: "https://llm.example.com/v1", model: "qwen3", name: EN ? "Team server" : "팀 서버" } : { base_url: "", model: "" }])),
+  profiles: Object.fromEntries(["upstage", "openai", "claude", "gemini", "openrouter", "chatgpt", "ollama", "lmstudio", "custom", "custom-team"].map((p) => [p, p === "custom-team" ? { base_url: "https://llm.example.com/v1", model: "qwen3", name: EN ? "Team server" : "팀 서버" } : { base_url: "", model: "" }])),
   saved: { upstage: true, claude: true },
   registered: ["upstage", "claude"],
   env_override: false,
@@ -455,7 +455,17 @@ const handlers: Record<string, (a: T) => unknown> = {
   },
   set_mcp_live: ({ enabled }: T) => void Object.assign(settings, { mcp_live: enabled }),
   openrouter_login: () => false,
-  openrouter_cancel: () => null,
+  signin_cancel: () => null,
+  llm_models: ({ provider }: T) => ({ models: provider === "chatgpt" ? ["gpt-6.2-sol", "gpt-6.1-terra"] : [], code: null, message: null }),
+  chatgpt_login: () => {
+    Object.assign(llm, { chatgpt_email: "me@example.com", saved: { ...llm.saved, chatgpt: true }, registered: [...llm.registered, "chatgpt"] });
+    return true;
+  },
+  chatgpt_logout: () => {
+    Object.assign(llm, { chatgpt_email: "", saved: { ...llm.saved, chatgpt: false }, registered: llm.registered.filter((p) => p !== "chatgpt") });
+    return true;
+  },
+  chatgpt_usage_open: () => null,
   mic_permission: () => "undetermined",
   open_privacy: () => null,
   llm_config: () => ({ provider: "upstage", model: "solar-pro2", host: "api.upstage.ai", remote: true, key_present: true }),
