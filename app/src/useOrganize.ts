@@ -1,6 +1,3 @@
-// 노트 정리 상태 (docs/desktop.md §2.12): 사이드바의 폴더·태그 걸러내기, 목록 순서, 즐겨찾기·태그·폴더 바꾸기.
-// 노트 목록과 폴더 목록은 App이 들고 있고, 여기서는 낙관적으로 먼저 보이고 노트별 저장 줄(editQueue)에 세워 코어에 저장한다.
-// 저장하지 못하면 바꾼 키만 이전 값으로 되돌리고 알린다. 컨텍스트로 사이드바와 노트 머리가 같은 상태를 본다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Notify } from "./App";
 import { api, errDetail, errText, type MeetingInfo } from "./api";
@@ -33,9 +30,7 @@ export interface OrganizeValue {
   tree: TreeNode[];
   tags: TagCount[];
   filter: NoteFilter;
-  /** 태그를 걸러내기에 넣거나 뺀다 (여럿이면 모두 붙은 노트) */
   toggleTag: (tag: string) => void;
-  /** null: 폴더로 거르지 않음, "none": 폴더 없는 노트 */
   selectFolder: (id: string | "none" | null) => void;
   clearFilters: () => void;
   sort: SortKey;
@@ -45,14 +40,11 @@ export interface OrganizeValue {
   metaOf: (id: string) => NoteMeta;
   setFavorite: (id: string, on: boolean) => Promise<boolean>;
   setTags: (id: string, tags: string[]) => Promise<boolean>;
-  /** 노트를 폴더로 (null이면 폴더에서 뺀다). 성공하면 알림 */
   moveNote: (id: string, folder: string | null) => Promise<boolean>;
   createFolder: (name: string, parent: string | null) => Promise<Folder | null>;
   renameFolder: (id: string, name: string) => Promise<boolean>;
-  /** 폴더를 다른 폴더 아래(null이면 최상위)로 옮긴다. 자기 안으로·3단계 넘게·같은 이름이 있는 곳은 코어가 거절하고 문장을 알린다 */
   moveFolder: (id: string, parent: string | null) => Promise<boolean>;
   deleteFolder: (id: string) => Promise<boolean>;
-  /** 노트 머리의 태그 입력창에 초점을 달라는 요청 (사이드바 줄 메뉴의 `태그 편집`). nonce가 바뀌면 새 요청 */
   tagFocus: { id: string; nonce: number } | null;
   requestTagFocus: (id: string) => void;
 }
@@ -70,7 +62,6 @@ interface Args {
   setMeetings: Dispatch<SetStateAction<MeetingInfo[]>>;
   folders: Folder[];
   setFolders: Dispatch<SetStateAction<Folder[]>>;
-  /** 노트 목록과 폴더를 디스크에서 다시 읽는다 */
   refresh: () => Promise<void>;
   notify: Notify;
 }
@@ -84,7 +75,6 @@ export function useOrganizeState({ meetings, setMeetings, folders, setFolders, r
   const foldersRef = useRef(folders);
   foldersRef.current = folders;
 
-  // 순서는 설정에 저장해 둔다. 처음에 읽는다 (읽지 못하면 기본값: 최근 수정 순)
   useEffect(() => {
     api.getSettings().then(
       (s) => setPrefs(readSortPrefs(s)),
@@ -104,7 +94,6 @@ export function useOrganizeState({ meetings, setMeetings, folders, setFolders, r
   const tree = useMemo(() => buildFolderTree(folders, meetings), [folders, meetings]);
   const tags = useMemo(() => collectTags(meetings), [meetings]);
 
-  // 지워진 폴더나 더는 쓰지 않는 태그를 걸러내기에 남겨 두지 않는다 (목록이 이유 없이 비어 보이지 않게)
   useEffect(() => {
     setFilter((f) => {
       const ids = new Set(folders.map((x) => x.id));
@@ -185,7 +174,7 @@ export function useOrganizeState({ meetings, setMeetings, folders, setFolders, r
   const deleteFolder = useCallback(
     async (id: string) => {
       const next = await folderOp(() => api.foldersDelete(id));
-      if (next) await refresh(); // 노트가 상위 폴더로 올라갔다
+      if (next) await refresh();
       return next !== null;
     },
     [folderOp, refresh],

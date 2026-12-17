@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// 노트 데이터·편집 훅의 동작 (useNote가 조립한 것): 낙관적 반영, 실패 복구, 되돌리기, 삭제를 기다리는 동안의 막힘, 제목·녹음 중 메모 고치기.
-// 코어(api)만 가짜로 바꾸고 훅·저장 줄(editQueue)·상태 전이는 진짜를 쓴다.
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MeetingDetail } from "../api";
@@ -26,7 +24,6 @@ const note = (title = "제목", texts = ["안녕하세요", "반갑습니다"], 
   ({ info: { title, updated_at: updated }, segments: texts.map((t, i) => seg(`s000${i + 1}`, t)), memos: [], speakers: {} }) as unknown as MeetingDetail;
 const shown = (d: MeetingDetail | null) => d?.segments.map(segText);
 
-/** 끝낼 때를 정할 수 있는 약속 (저장 중인 상태를 들여다보려고) */
 const deferred = <T,>() => {
   let resolve!: (v: T) => void;
   let reject!: (e: unknown) => void;
@@ -36,7 +33,7 @@ const deferred = <T,>() => {
 
 let n = 0;
 function setup(summaryStale = false) {
-  const id = `note-${++n}`; // 저장 줄은 모듈에 있으므로 테스트마다 다른 노트로 쓴다
+  const id = `note-${++n}`;
   const notify = vi.fn();
   const onEdited = vi.fn();
   const onChanged = vi.fn();
@@ -55,9 +52,9 @@ describe("문장 편집", () => {
     api.editSegments.mockReturnValue(saving.promise);
 
     act(() => result.current.text.saveText([{ id: "s0001", text: "고친 문장" }]));
-    expect(shown(result.current.data.detail)).toEqual(["고친 문장", "반갑습니다"]); // 낙관적 반영
+    expect(shown(result.current.data.detail)).toEqual(["고친 문장", "반갑습니다"]);
     expect(result.current.queue.editing).toBe(true);
-    await act(async () => {}); // 저장 줄은 작업을 다음 틱에 시작한다
+    await act(async () => {});
     expect(api.editSegments).toHaveBeenCalledWith(id, [{ id: "s0001", text: "고친 문장" }]);
 
     const saved = note("제목", ["고친 문장", "반갑습니다"], "2026-11-03T11:00:00+09:00");
@@ -135,9 +132,9 @@ describe("문장 편집", () => {
       result.current.text.saveText([{ id: "s0001", text: "하나" }]);
       result.current.text.saveText([{ id: "s0002", text: "둘" }]);
     });
-    expect(shown(result.current.data.detail)).toEqual(["하나", "둘"]); // 둘 다 낙관적으로 보인다
+    expect(shown(result.current.data.detail)).toEqual(["하나", "둘"]);
     await act(async () => {});
-    expect(api.editSegments).toHaveBeenCalledTimes(1); // 둘째는 첫째가 끝나길 기다린다
+    expect(api.editSegments).toHaveBeenCalledTimes(1);
     await act(async () => first.resolve({ changed: 1, meeting: note("제목", ["하나", "반갑습니다"]) }));
     expect(api.editSegments).toHaveBeenCalledTimes(2);
     expect(api.editSegments).toHaveBeenNthCalledWith(2, id, [{ id: "s0002", text: "둘" }]);

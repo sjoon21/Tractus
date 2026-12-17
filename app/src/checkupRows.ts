@@ -1,6 +1,3 @@
-// 시작 점검 (docs/desktop.md §2.15, WORDS.md §4.14)의 행 모델. 화면(Checkup.tsx)은 이 구조를 그리기만 한다.
-// 상태: ok = 문제 없음, warn = 일부 기능이 줄어듦, blocked = 핵심 기능이 안 됨, info = 안내(앱이 미리 확인할 수 없음).
-// 점검은 앱을 막지 않는다: blocked여도 노트 쓰기·검색·녹음 보관은 된다.
 import type { DoctorReport, Fix } from "./caps";
 import { FIX_MODELS } from "./caps";
 import { fmtBytes, MEMORY_WARN_WINDOWS, memoryWarned, type ModelRow, type ModelsList } from "./models";
@@ -16,7 +13,6 @@ export interface CheckupRow {
   status: RowStatus;
   detail: string;
   fix?: Fix;
-  /** 눌러서 복사할 터미널 명령 */
   copy?: string;
 }
 
@@ -27,11 +23,10 @@ export interface CheckupSection {
   rows: CheckupRow[];
 }
 
-export const BREW_FFMPEG = forOs("brew install ffmpeg"); // Windows는 winget
+export const BREW_FFMPEG = forOs("brew install ffmpeg");
 export const MIN_MACOS = [14, 4] as const;
 export const MIN_MEMORY_GB = 8;
 export const STANDARD_MEMORY_GB = 16;
-/** 구성을 받을 때 필요한 디스크: 표준 약 4.6 GB(스마트 검색이 8bit가 된 2026-10-15 이후, 전에는 5.2), 저사양 약 1.2 GB (코어 레지스트리의 크기 합). 여유가 이 값의 1.1배(코어의 확인)보다 많으면 문제 없다 */
 export const STANDARD_DISK = 4.6e9;
 export const LITE_DISK = 1.2e9;
 export const MIN_DISK = LITE_DISK * 1.25;
@@ -43,7 +38,6 @@ const fixFor = (kind: BinKind, kindOfFix: "pick" | "auto", label: string): Fix =
 
 export const STATUS_LABEL: Record<RowStatus, string> = { ok: t("문제 없음"), warn: t("확인 필요"), blocked: t("사용할 수 없음"), info: t("안내") };
 
-/** "14.4.1" → 14.4 이상인가. 읽지 못하면 null */
 export function macosAtLeast(version: string | null | undefined, min: readonly [number, number] = MIN_MACOS): boolean | null {
   const m = /^(\d+)(?:\.(\d+))?/.exec((version ?? "").trim());
   if (!m) return null;
@@ -59,7 +53,6 @@ function systemRows(report: DoctorReport | null, models: ModelsList | null, wind
   const rows: CheckupRow[] = [];
   const arch = sys.arch;
   if (windows) {
-    // Apple Silicon·macOS 줄 대신 코어 점검의 Windows 판정 (doctor.system.problems: unsupported_arch·windows_too_old, x64·빌드 19041 이상)
     const problems = sys.problems ?? [];
     const bad = [
       problems.includes("unsupported_arch") ? t("x64 Windows가 필요합니다 (지금: {arch})", { arch: arch ?? "?" }) : null,
@@ -85,7 +78,7 @@ function systemRows(report: DoctorReport | null, models: ModelsList | null, wind
   rows.push(
     gb === null
       ? unknown("memory", t("메모리"))
-      : windows && gb >= MIN_MEMORY_GB // Windows는 고를 작은 엔진이 없어 16 GB 미만이면 막지 않고 알리기만 한다 (설계 asr-onnx.md 4.4)
+      : windows && gb >= MIN_MEMORY_GB
         ? memoryWarned(sys.standard_recommended ?? gb >= STANDARD_MEMORY_GB, windows)
           ? { id: "memory", label: t("메모리"), status: "warn", detail: `${gb} GB — ${MEMORY_WARN_WINDOWS}` }
           : { id: "memory", label: t("메모리"), status: "ok", detail: `${gb} GB` }
@@ -116,7 +109,6 @@ function toolRows(report: DoctorReport | null, windows: boolean): CheckupRow[] {
   if (r && core && !core.found) {
     rows.push({ id: "core", label: t("Tractus 엔진"), status: "blocked", detail: t("실행 파일을 찾지 못했습니다 ({path}). 설정에서 tractus 실행 파일 경로를 확인하세요.", { path: core.path }), fix: fixFor("tractus", "pick", BROWSE) });
   } else if (r && core && !r.doctor && r.tractus_source === "bundle") {
-    // 앱 안의 엔진이 안 돈다 = 앱이 손상된 것이라 '엔진이 오래됐다'가 아니다. 날것의 한 줄은 뒤에 붙인다
     rows.push({ id: "core", label: t("Tractus 엔진"), status: "blocked", detail: t("Tractus 안의 엔진이 손상되었습니다. 앱을 다시 받아 설치하세요.") + (r.core_error ? ` (${r.core_error.split("\n")[0]})` : "") });
   } else if (r && core && !r.doctor) {
     rows.push({ id: "core", label: t("Tractus 엔진"), status: "warn", detail: r.core_error
@@ -149,7 +141,7 @@ function toolRows(report: DoctorReport | null, windows: boolean): CheckupRow[] {
     );
   }
   const helper = r?.doctor?.tools.diar_helper;
-  if (helper && !windows) { // 9명 이상 구분 도구(Swift·CoreML)는 macOS 전용이다
+  if (helper && !windows) {
     rows.push(
       helper.found
         ? { id: "diar-helper", label: t("9명 이상 구분 도구"), status: "ok", detail: helper.path ?? "tractus-diar" }
@@ -159,7 +151,6 @@ function toolRows(report: DoctorReport | null, windows: boolean): CheckupRow[] {
   return rows;
 }
 
-/** 데이터 폴더: 동기화 폴더나 Obsidian 볼트 안이면 주의 (노트가 함께 동기화될 수 있다). 점검을 못 읽었으면 행이 없다 */
 function dataRows(report: DoctorReport | null): CheckupRow[] {
   if (!report?.home) return [];
   const risk = report.home_risk;
@@ -172,13 +163,11 @@ function dataRows(report: DoctorReport | null): CheckupRow[] {
 
 const installed = (list: ModelRow[], id: string) => list.some((m) => m.id === id && m.installed);
 
-/** 모델 상태: 목록(models list)이 있으면 그것을, 없으면 점검(doctor)의 요약을 쓴다 */
 function modelRows(report: DoctorReport | null, models: ModelsList | null): CheckupRow[] {
   const list: ModelRow[] | null = models?.models ?? null;
   const fromDoctor = report?.doctor?.models;
   const has = (id: string) => (list ? installed(list, id) : !!fromDoctor?.some((m) => m.id === id && m.installed));
   if (!list && !fromDoctor?.length) return [unknown("models", t("모델"))];
-  // 이 운영체제의 등록 목록에 있는 모델만 말한다 (Windows 미리보기는 vad·asr-std뿐, 설계 asr-onnx.md 4.4). macOS는 모두 있다
   const listed = (id: string) => (list ? list.some((m) => m.id === id) : !!fromDoctor?.some((m) => m.id === id));
   const twoEngines = listed("asr-lite");
   const rows: CheckupRow[] = [];
@@ -217,7 +206,6 @@ function modelRows(report: DoctorReport | null, models: ModelsList | null): Chec
 export type MicPermission = "granted" | "denied" | "undetermined";
 export const OPEN_PRIVACY = t("시스템 설정 열기");
 
-/** 마이크는 녹음 프로그램이 읽은 실제 상태(permissions.rs), 시스템 오디오는 미리 알 수 없어 안내만. mic가 null이면 읽지 못했다 */
 export function permissionRows(mic: MicPermission | null): CheckupRow[] {
   const micRow: CheckupRow =
     mic === "granted"
@@ -255,7 +243,6 @@ export function checkupSections(o: { report: DoctorReport | null; models: Models
   ];
 }
 
-/** 점검 결과 한 줄: `사용할 수 없는 항목 2개 · 확인 필요 1개` / 모두 괜찮으면 `모두 괜찮습니다` */
 export function checkupHeadline(sections: CheckupSection[]): string {
   const rows = sections.flatMap((s) => s.rows);
   const blocked = rows.filter((r) => r.status === "blocked").length;

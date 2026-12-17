@@ -1,4 +1,3 @@
-// AI 다듬기 화면 부품 (docs/design/transcript-polish.md): 실행(구간별 제안을 그때그때 모은다)·제안 막대(모두 받기·버리기)·줄 안의 diff.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Play, X } from "lucide-react";
 import { Tact } from "@/components/ui/tact";
@@ -34,9 +33,8 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { isImeKey } from "./lib";
 
-/** 실행 상태: 돌아가는 동안 끝난 구간의 제안(live)과 범위(ranges)를 모은다. 끝나면 onDone(노트를 다시 읽는다: polish.json이 원본). 실패는 알림으로 */
 export function usePolish(id: string, notify: Notify, onDone: () => Promise<void>) {
-  const services = useLlmServices("summary"); // 요약과 같은 AI 공급자 선택 (요약 탭에서 고른 것)
+  const services = useLlmServices("summary");
   const [live, setLive] = useState<PolishSuggestion[]>([]);
   const [ranges, setRanges] = useState<[string, string][]>([]);
   const runProvider = useRef<string | null>(null);
@@ -77,8 +75,6 @@ export function usePolish(id: string, notify: Notify, onDone: () => Promise<void
   return { running, done: job.job.done, total: job.job.total, live, ranges, start, services };
 }
 
-/** 제안이 있을 때 대화 내용 위에 붙는 막대: 개수 + 남은 제안의 위치 눈금(누르면 이동) + 다음 제안 + 모두 받기(표시 없는 것만)·모두 버리기.
- * 종류가 둘 이상이면 아래 줄에 종류별 한꺼번에 수락(문장 다듬기만 받고 용어·이름은 하나씩 보는 식, v3.116) */
 export function PolishBar({ live, marks, running, busy, onDecide, onJump }: { live: Map<string, PolishSuggestion>; marks: { id: string; at: number }[]; running: boolean; busy: boolean; onDecide: (ids: string[], accept: boolean) => void; onJump: (id?: string) => void }) {
   if (live.size === 0) return null;
   const all = [...live.keys()];
@@ -122,9 +118,6 @@ export function PolishBar({ live, marks, running, busy, onDecide, onJump }: { li
   );
 }
 
-/** 줄 안의 제안: 지운 말(줄 긋기) → 새 말, 표시, 받기·버리기.
- * 키보드로 넘기기(v3.116): 정하면 다음 제안의 수락 단추로 초점이 가므로(usePolishReview) Enter = 수락, ⌫ = 거절만 이어 누르면 된다. 키 안내는 초점이 있는 제안에만.
- * 확인 표시가 있는 제안은 R·`듣기`로 그 문장만 듣는다(v3.135). 넘어올 때 저절로 재생하지 않는다 */
 export function PolishDiff({ s, busy, onDecide, onListen }: { s: PolishSuggestion; busy: boolean; onDecide: (ids: string[], accept: boolean) => void; onListen?: () => void }) {
   return (
     <div
@@ -133,7 +126,6 @@ export function PolishDiff({ s, busy, onDecide, onListen }: { s: PolishSuggestio
       aria-label={t("교정 제안")}
       onKeyDown={(e) => {
         if (isImeKey(e.nativeEvent) || e.metaKey || e.ctrlKey || e.altKey) return;
-        // R: 노트 화면의 '직전 문장 다시 듣기' 대신 이 제안의 문장 (preventDefault라 MeetingView 단축키는 건너뛴다)
         if (onListen && e.code === "KeyR" && !e.shiftKey) {
           e.preventDefault();
           onListen();

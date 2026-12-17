@@ -1,4 +1,3 @@
-// 홈 택트의 조용히 하기와 눌렀을 때 통 튀기 (docs/design/tact.md "홈 자리")
 import { describe, expect, test } from "vitest";
 import { poke, sampleBot } from "./engine";
 import { QUIET_AFTER_MS, stepQuiet } from "./follow";
@@ -18,7 +17,6 @@ describe("조용히 하기", () => {
     expect(q).toBeLessThan(0.1);
     for (let i = 0; i < 300; i++) q = stepQuiet(q, QUIET_AFTER_MS, 1 / 30);
     expect(q).toBeGreaterThan(0.99);
-    // 포인터가 움직이면 다시 깨어난다
     expect(stepQuiet(q, 0, 1 / 30)).toBeLessThan(q);
   });
 

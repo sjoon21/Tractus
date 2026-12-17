@@ -26,7 +26,7 @@ describe("택트 엔진", () => {
     expect(all("idle")).toContain('style="fill:var(--tact)"');
     expect(all("retrieve")).toContain('style="fill:var(--tact-led)"');
     expect(all("error")).toContain('style="fill:var(--tact-muted)"');
-    for (const s of STATES) expect(all(s)).not.toMatch(/#[0-9a-f]{6}/i); // 몸·귀·헤드셋·볼·눈에 hex 없음
+    for (const s of STATES) expect(all(s)).not.toMatch(/#[0-9a-f]{6}/i);
   });
   test("몸 기울기(bodyRot)가 유한하며 오류·찾기에서 기울어진다", () => {
     for (const s of STATES) expect(Number.isFinite(sampleBot({ state: s, time: 1 }).bodyRot)).toBe(true);

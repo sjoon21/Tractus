@@ -1,4 +1,3 @@
-// 화자 표시·편집 (docs/desktop.md §2.1). 편집은 전부 코어(`tractus speakers`)가 하고 앱은 고친 회의를 다시 받는다.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { FIX_MODELS, OK, type Decision } from "./caps";
@@ -8,7 +7,6 @@ import { fmtTime, renameRequest, SPEAKER_INKS, suggestionText, VOICE_MODEL_MISSI
 import { useCapabilities } from "./useCapabilities";
 import { Button } from "@/components/ui/button";
 
-/** 목소리 인식 파일을 쓸 수 있는지 한 번 물어 두고 잠시 기억한다 (코어를 띄우는 일이라 이름 바꾸기를 열 때마다 묻지 않는다). 읽지 못하면 쓸 수 있다고 본다 */
 const VOICE_MODEL_TTL_MS = 30_000;
 let voiceModelSeen: { at: number; ready: boolean } | null = null;
 
@@ -23,7 +21,7 @@ function useLegacyVoiceReady(enabled: boolean): boolean {
         voiceModelSeen = { at: Date.now(), ready: voiceModelReady(l) };
         if (alive) setReady(voiceModelSeen.ready);
       },
-      () => {}, // 알 수 없으면 그대로 둔다: 등록은 코어가 한 번 더 거절한다
+      () => {},
     );
     return () => {
       alive = false;
@@ -32,7 +30,6 @@ function useLegacyVoiceReady(enabled: boolean): boolean {
   return ready;
 }
 
-/** 목소리 등록을 쓸 수 있는가: 점검(caps "voices")이 기준이다. 점검을 못 읽는 옛 코어일 때만 `voices list`의 model_present를 쓴다 */
 function useVoicesGate(): Decision {
   const caps = useCapabilities();
   const hasDoctor = !!caps.report?.doctor;
@@ -41,8 +38,6 @@ function useVoicesGate(): Decision {
   return legacy ? OK : { ok: false, reason: VOICE_MODEL_MISSING, missing: [], fix: FIX_MODELS };
 }
 
-/** 화자 색 (SpeakerStat.slot). 화자 미상이면 무채색. 슬롯 8..15는 같은 잉크에 속 빈 점(--spk-fill)·빗금 막대(--spk-bar).
- *  세 변수를 늘 함께 정한다: 중첩된 요소가 바깥 화자의 표시를 물려받지 않게 */
 export const spkStyle = (slot: number | undefined) => {
   const ink = slot === undefined || slot < 0 ? "var(--subtle-foreground)" : `var(--spk-${slot % SPEAKER_INKS})`;
   const second = slot !== undefined && slot >= SPEAKER_INKS;
@@ -56,7 +51,6 @@ export const spkStyle = (slot: number | undefined) => {
 export type MenuTarget = { kind: "seg"; seg: Segment; anchor: HTMLElement } | { kind: "speaker"; label: string; anchor: HTMLElement };
 export type MergeAsk = { from: string; into: string };
 
-/** 세그먼트 앞 화자 칩. 발언의 첫 세그먼트에만 이름을 쓰고, 이어지는 세그먼트는 점만 둔다 */
 export const SpeakerChip = memo(function SpeakerChip({
   seg,
   display,
@@ -83,14 +77,8 @@ export const SpeakerChip = memo(function SpeakerChip({
   );
 });
 
-/**
- * 이름 입력 + '이 목소리 기억하기' (Phase 7.1). 한글 조합 중의 Enter는 조합을 끝낼 뿐 제출하지 않는다(WebKit은 compositionend가
- * keydown보다 먼저 와서 조합 플래그만으로는 못 거른다 → isComposing·keyCode 229로 본다). Esc·폼 밖으로 초점 이탈은 취소.
- * 기억하기는 동의 확인을 한 번 더 받는다(생체정보). 확인 전에는 제출하지 않는다.
- */
 export const ATTENDEE_PICKS = t("일정 참석자");
 
-/** 고를 수 있는 일정 참석자: 이미 다른 참석자에게 붙인 이름은 뺀다 */
 export function unusedNames(attendees: string[], stats: Pick<SpeakerStat, "named" | "display">[]): string[] {
   const used = new Set(stats.filter((s) => s.named).map((s) => s.display));
   return attendees.filter((n) => !used.has(n));
@@ -103,10 +91,8 @@ export function RenameForm({
   onCancel,
   picks = [],
 }: {
-  /** 지금 보이는 이름 ("참석자 1" 또는 붙인 이름) */
   display: string;
   initial: string;
-  /** 캘린더 일정의 참석자 이름: 누르면 그 이름으로 정한다 (docs/design/calendar.md) */
   picks?: string[];
   onSubmit: (name: string, remember: boolean) => void;
   onCancel: () => void;
@@ -127,7 +113,7 @@ export function RenameForm({
       className="spk-rename-form"
       role="group"
       aria-label={t("{name} 이름 바꾸기", { name: display })}
-      // WebKit은 클릭으로 체크박스에 초점을 주지 않는다 → 입력란이 초점을 잃어 취소되지 않게 누르기만 막는다(체크는 click으로 바뀐다)
+      // Quirk: WebKit은 클릭으로 체크박스에 초점을 주지 않는다.
       onMouseDown={(e) => e.target !== input.current && e.preventDefault()}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onCancel()}
       onKeyDown={(e) => {
@@ -137,7 +123,7 @@ export function RenameForm({
           submit();
         } else if (e.key === "Escape") {
           e.preventDefault();
-          e.stopPropagation(); // 팝오버까지 닫지 않는다
+          e.stopPropagation();
           onCancel();
         }
       }}
@@ -158,7 +144,7 @@ export function RenameForm({
           checked={modelReady && remember}
           aria-disabled={!modelReady || undefined}
           onChange={(e) => {
-            if (!modelReady) return; // 못 쓰는 동안은 아무 일도 하지 않는다 (이유는 아래 안내)
+            if (!modelReady) return;
             setRemember(e.target.checked);
             setError(null);
           }}
@@ -209,7 +195,6 @@ export function SpeakersBar({
   onDismiss,
   attendees = [],
 }: {
-  /** 캘린더 일정의 참석자 이름 (이름 정하기에서 고를 수 있다) */
   attendees?: string[];
   stats: SpeakerStat[];
   only: string | null;
@@ -224,7 +209,6 @@ export function SpeakersBar({
   onMerge: () => void;
   onCancelMerge: () => void;
   onMenu: (label: string, anchor: HTMLElement) => void;
-  /** 목소리 제안 확정 (= 그 이름으로 rename) / 거절 (dismiss) */
   onConfirm: (label: string, name: string) => void;
   onDismiss: (label: string) => void;
 }) {
@@ -349,7 +333,6 @@ export function SpeakersBar({
   );
 }
 
-/** 칩·화자 막대의 편집 메뉴. 네이티브 popover라 Esc·바깥 클릭으로 닫힌다 */
 export function SpeakerMenu({
   target,
   stats,
@@ -386,7 +369,6 @@ export function SpeakerMenu({
     el.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
   }, [target]);
 
-  /** 메뉴로 한 일은 칩으로 초점을 돌려준다 (바깥 클릭으로 닫힐 때는 그 클릭이 초점을 가져간다) */
   const done = (act?: () => void) => {
     ref.current?.hidePopover();
     target.anchor.focus();
@@ -470,7 +452,6 @@ export function SpeakerMenu({
   );
 }
 
-/** 번역한 문장의 `{이름}` 자리에 요소를 넣는다 (합치기 확인 문장의 색 있는 이름) */
 function withNames(text: string, parts: Record<string, ReactNode>): ReactNode {
   return text.split(/(\{\w+\})/).map((p, i) => <Fragment key={i}>{parts[p.slice(1, -1)] ?? p}</Fragment>);
 }

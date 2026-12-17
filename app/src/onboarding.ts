@@ -1,4 +1,3 @@
-// 첫 사용자 온보딩 ① 체크리스트 (WORDS.md §4.25). 단계는 할 수 있으면 노트·모델 상태에서 읽고, 그렇지 않은 것만 이 Mac에 기억한다.
 import { useEffect, useState } from "react";
 import type { MeetingInfo } from "./api";
 import { ONBOARD_MODELS } from "./caps";
@@ -26,7 +25,6 @@ export interface OnboardState {
   dismissed: boolean;
   sampleOpened: boolean;
   enhancedSeen: boolean;
-  /** 택트가 처음 보일 때 자기를 소개했다 (docs/design/tact.md 6절 8번) */
   tactIntro: boolean;
 }
 const EMPTY: OnboardState = { dismissed: false, sampleOpened: false, enhancedSeen: false, tactIntro: false };
@@ -41,14 +39,12 @@ export function readOnboard(): OnboardState {
   }
 }
 
-/** 한 칸만 바꿔 기억한다 (이미 그 값이면 아무것도 하지 않는다) */
 export function markOnboard(key: keyof OnboardState, value = true) {
   const cur = readOnboard();
   if (cur[key] === value) return;
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...cur, [key]: value }));
   } catch {
-    /* 막혀 있으면 기억하지 못한다: 목록이 다시 보일 뿐이다 */
   }
   window.dispatchEvent(new Event(EVENT));
 }
@@ -57,7 +53,6 @@ export function resetOnboard() {
   try {
     localStorage.removeItem(KEY);
   } catch {
-    /* 위와 같다 */
   }
   window.dispatchEvent(new Event(EVENT));
 }
@@ -72,7 +67,6 @@ export function useOnboard(): OnboardState {
   return s;
 }
 
-/** 단계와 끝났는지. convertOk: 녹음을 텍스트로 바꿀 모델이 있다 (caps `convert`) */
 export function onboardSteps(s: OnboardState, notes: MeetingInfo[], convertOk: boolean): Step[] {
   const recorded = notes.some((n) => n.kind !== "memo" && !n.sample);
   return [

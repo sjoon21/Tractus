@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 중앙 스케줄러: 활동 상태가 바뀔 때 규칙(jobSchedule)대로 다음 것을 시작한다. 규칙 자체의 표는 jobSchedule.test.ts에 있다.
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Activity } from "./jobSchedule";
@@ -25,7 +24,6 @@ const startNextImport = vi.fn();
 function setup(activity: Partial<Activity> = {}, listLoaded = true) {
   let current = { activity: { ...idle, ...activity }, listLoaded, startNextTranscribe, tryStartConvert, convertWatch: [] as unknown, startNextImport, waitKey: [] as unknown, importKey: [] as unknown };
   const hook = renderHook((p: typeof current) => useWorkScheduler(p), { initialProps: current });
-  /** 활동 상태를 (누적해서) 바꾸고 다시 그린다 */
   const update = (a: Partial<Activity>, rest: Partial<typeof current> = {}) => {
     current = { ...current, ...rest, activity: { ...current.activity, ...a } };
     hook.rerender(current);
@@ -96,7 +94,7 @@ describe("우선순위", () => {
     expect(startNextImport).not.toHaveBeenCalled();
     update({ transcribeWaiting: false });
     expect(tryStartConvert).toHaveBeenLastCalledWith(true, true);
-    expect(startNextImport).not.toHaveBeenCalled(); // 변환 줄이 아직 있다
+    expect(startNextImport).not.toHaveBeenCalled();
     update({ converting: false });
     expect(startNextImport).toHaveBeenCalledTimes(1);
   });

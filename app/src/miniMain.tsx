@@ -1,4 +1,3 @@
-// 녹음 미니 창(mini.html, mini.rs)의 시작점. trayMain.tsx처럼 언어를 먼저 정하고 나머지를 불러온다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./theme.css";
 import { invoke } from "@tauri-apps/api/core";

@@ -4,7 +4,6 @@ import { t } from "../../i18n";
 import { Box, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// 사이드바 아래 줄 (App에서 옮김, 동작 그대로): 설정 · 모델.
 export function SidebarFooter({ viewKind, go }: { viewKind: string; go: (v: View) => Promise<void> }) {
   return (
     <>

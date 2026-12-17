@@ -1,4 +1,3 @@
-// 화자 편집: 코어가 파일과 색인을 고치고(약 3초) 고친 노트를 돌려준다. 이름 바꾸기에는 목소리 기억하기(7.1)가 붙는다.
 import { useCallback } from "react";
 import { api, errText, type SpeakerEdit } from "../api";
 import type { Notify } from "../App";
@@ -23,7 +22,6 @@ export function useSpeakerEditing({ id, data, queue, notify }: { id: string; dat
     },
     [id, serial, commit, setEditError],
   );
-  // 코어가 rename까지 하므로 편집 한 번이다. 등록이 실패하면 이름만 바꾼다(renameRemembering). 동의 확인은 RenameForm이 받았다
   const renameSpeaker = useCallback(
     (label: string, name: string, remember: boolean) => {
       if (!remember) return void editSpeakers({ op: "rename", label, name });

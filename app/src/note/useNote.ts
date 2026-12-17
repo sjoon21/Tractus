@@ -1,9 +1,3 @@
-// 노트 화면의 노트 데이터와 편집 (한 노트): 작은 훅들을 조립한다. 각 훅은 책임 하나만 갖고 필요한 것만 받는다.
-//   data     코어가 확인한 노트와 화면에 그리는 노트 (noteState: 순수 상태 전이)
-//   queue    저장 줄 (editQueue): 도는 동안 editing, 막힘·오류 줄
-//   seq      요약이 낡았는지 가리는 편집 횟수
-//   noteSaved 코어가 고친 노트를 돌려줬을 때 공통으로 하는 일
-//   text·speakers·marks·rename·memo  각 편집 동작
 import type { Notify } from "../App";
 import { useEditQueue } from "./useEditQueue";
 import { useEditSeq } from "./useEditSeq";

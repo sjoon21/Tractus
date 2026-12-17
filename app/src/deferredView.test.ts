@@ -1,4 +1,3 @@
-// 녹음과 변환 나누기의 화면 조각 (docs/desktop.md §3.3): 정적 마크업으로 단추·문구·접근성 속성을 본다. 순수 로직은 각 모듈의 테스트가 맡는다.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
@@ -81,7 +80,6 @@ describe("RecordView (일시정지·끝낸 뒤)", () => {
     expect(h).toContain("12:34");
     expect(h).toContain("is-paused");
     expect(h).not.toContain("is-live");
-    // 단추들이 disabled가 아니다 (일시정지 중에도 된다)
     expect(h).not.toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(북마크|녹음 종료)/);
     expect(h).not.toMatch(/<(input|textarea)[^>]*disabled/);
   });
@@ -169,7 +167,6 @@ describe("AfterRecordDialog (끝낸 뒤 묻는 창)", () => {
     expect(h).toMatch(/<button[^>]*aria-disabled="true"[^>]*>바로 변환하기<\/button>/);
     expect(h).toContain(GATED.reason);
     expect(h).toContain("모델 설치");
-    // `나중에 변환하기`는 눌린다
     expect(h).not.toMatch(/<button[^>]*aria-disabled[^>]*>나중에 변환하기/);
   });
 });

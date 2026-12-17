@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 찾아 바꾸기: 일치 목록, 현재 일치 하나 / 모두 바꾸기, 바꿔도 같을 때의 안내, 바꾼 말을 사전에 추가.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Segment } from "../lib";
@@ -22,7 +21,7 @@ function setup() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal("CSS", {}); // jsdom에는 CSS Custom Highlight API가 없다: 강조는 건너뛴다
+  vi.stubGlobal("CSS", {});
 });
 
 describe("찾기", () => {
@@ -88,7 +87,7 @@ describe("바꾸기", () => {
     api.glossaryAdd.mockResolvedValue({ added: 1, skipped: 0 });
     act(() => result.current.setFind({ q: "예산", r: " 비용 ", glossary: true }));
     await act(async () => result.current.replace(false));
-    expect(api.glossaryAdd).toHaveBeenCalledWith(["비용"]); // 앞뒤 공백은 뗀다
+    expect(api.glossaryAdd).toHaveBeenCalledWith(["비용"]);
     expect(notify).toHaveBeenCalledWith({ text: expect.stringContaining("추가했습니다") });
   });
 

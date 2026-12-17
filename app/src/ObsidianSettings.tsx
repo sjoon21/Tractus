@@ -1,4 +1,3 @@
-// 설정의 Obsidian 섹션: 볼트, 오디오 함께 보내기, 자동으로 보내기. 저장 단추 없이 바로 저장한다 (set_obsidian)
 import { useState } from "react";
 import { api, errText, type Settings } from "./api";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,6 @@ export function ObsidianSection({ initial }: { initial: Settings }) {
       setErr(errText(e));
     }
   };
-  // 값은 이벤트 때 읽어 둔다: await 뒤에는 React가 제어 입력의 checked를 이전 값으로 되돌려 놓았다
   const save = (nextAudio: boolean, nextAuto: boolean) =>
     void run(async () => {
       await api.setObsidian(vault, nextAudio, nextAuto);

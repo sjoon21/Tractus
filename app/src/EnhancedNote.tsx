@@ -1,6 +1,3 @@
-// 녹음 노트의 메모 탭: `내 메모 | 완성된 노트` 전환과 `노트 완성` (docs/design/enhanced-notes.md, WORDS.md §4.22).
-// 만들기는 요약과 같은 작업(summary_start --template enhanced)이고, 결과는 요약 목록의 한 칸(summaries/enhanced.json)이다.
-// 내 메모 편집기는 전환해도 언마운트하지 않는다 (쓰던 글을 잃지 않게 숨기기만 한다).
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Copy } from "lucide-react";
 import { api, errText, useJob, type JobState } from "./api";
@@ -24,40 +21,34 @@ import { markOnboard } from "./onboarding";
 import { Tact, TactWorking } from "@/components/ui/tact";
 import { cn } from "@/components/ui/utils";
 
-const NO_DETAIL = t("대화에서 관련 내용을 찾지 못했습니다"); // 코어 summaries.NO_DETAIL과 같은 문장 (내보낸 문서와 화면이 같게)
+const NO_DETAIL = t("대화에서 관련 내용을 찾지 못했습니다");
 
 export function EnhancedNote(p: {
   id: string;
-  /** 노트를 다시 읽을 때마다 오른다 (MeetingView summaryRev): 요약 파일을 다시 읽는다 */
   rev: number;
-  /** 지금 만들 수 없는 이유 (변환 전, 저장 중 …). 없으면 null */
   disabled: string | null;
-  /** 쓰던 메모를 먼저 저장한다. 저장하지 못하면 만들지 않는다 (오류는 편집기가 보인다) */
   prepare: () => Promise<boolean>;
   editSeq: number;
   editSeqRef: MutableRefObject<number>;
   editKinds: MutableRefObject<EditKind[]>;
   chip: (ids: string[]) => ReactNode;
   onSeek: (t: number) => void;
-  /** 만들었다: 요약 탭·노트 목록을 새로 읽는다 */
   onMade: () => void;
   onRunning: (running: boolean) => void;
   notify: Notify;
-  /** 내 메모 화면 (안내 줄 + 편집기) */
   mine: ReactNode;
-  /** 편집기가 고를 줄 (요약·AI 질문의 `메모 n번째 줄` 칩). 사용자가 마지막으로 보기를 바꾼 뒤에 온 줄 요청이면 내 메모를 보인다 */
   pick: MemoTarget | null;
 }) {
   const { id, rev, onRunning, onMade, notify } = p;
   const [doc, setDoc] = useState<SummaryDoc | null>(null);
-  const [loaded, setLoaded] = useState(false); // 요약 파일을 처음 읽었다 (택트 지름길이 기다린다)
+  const [loaded, setLoaded] = useState(false);
   const [view, setViewState] = useState<"mine" | "done">("done");
-  const [viewAt, setViewAt] = useState(0); // 보기를 바꾼 시각: 이보다 나중의 줄 요청만 내 메모로 돌린다
+  const [viewAt, setViewAt] = useState(0);
   const setView = (v: "mine" | "done") => {
     setViewState(v);
     setViewAt(Date.now());
   };
-  const [madeSeq, setMadeSeq] = useState(0); // 이 노트 완성이 반영한 편집 횟수 (그 뒤 편집이 있으면 낡음)
+  const [madeSeq, setMadeSeq] = useState(0);
   const launchSeq = useRef(0);
   const services = useLlmServices("summary");
   const [runProvider, setRunProvider] = useState<string | null>(null);
@@ -93,18 +84,17 @@ export function EnhancedNote(p: {
 
   const start = async () => {
     if (running || p.disabled || !(await p.prepare())) return;
-    launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 요약 직전 저장이 낡음으로 남지 않게
+    launchSeq.current = p.editSeqRef.current;
     setRunProvider(services.providerLabel);
     void job.runJob("summary_start", { id, template: ENHANCED_KEY, custom: null, provider: services.provider });
   };
-  // 택트 메뉴의 `노트 완성`: 읽은 뒤 시작한다. 완성된 노트가 있으면 열기만 한다
   const note = useTactReq();
   useTactRequest(note.tactReq, note.doneTact, "enhance", loaded && services.loaded, doc !== null, () => void start());
 
   const showing = memoTabShowing(!!doc, view, viewAt, p.pick);
   const seeingDone = showing === "done" && !!doc;
   useEffect(() => {
-    if (seeingDone) markOnboard("enhancedSeen"); // 온보딩: 완성된 노트를 봤다
+    if (seeingDone) markOnboard("enhancedSeen");
   }, [seeingDone]);
   const changed = p.editKinds.current.slice(madeSeq);
   return (

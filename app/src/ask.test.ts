@@ -57,7 +57,7 @@ describe("인용 → 이동할 시각", () => {
     const other = "01K6X3ZZZZZZZZZZZZZZZZZZZZ";
     expect(citeTarget({ meetingId: other, segId: "s0040" }, { citations: [], sources: [src("s0040", 1200)] })).toBeNull();
     expect(citeTarget({ meetingId: null, segId: "s9999" }, { meetingId: ID, citations: [], sources: [], starts })).toBeNull();
-    expect(citeTarget({ meetingId: null, segId: "s0012" }, { citations: [], sources: [] })).toBeNull(); // 전체 범위에 회의 없는 인용
+    expect(citeTarget({ meetingId: null, segId: "s0012" }, { citations: [], sources: [] })).toBeNull();
   });
 });
 
@@ -88,14 +88,14 @@ describe("askReduce", () => {
       { event: "warning", code: "chat_save_failed", message: "기록을 저장하지 못했습니다" },
       { event: "done", answer: "3억", citations: [], provider: "upstage", model: "solar-pro4" },
     ]);
-    expect(s).toMatchObject({ phase: "done", answer: "3억", warning: "질문 기록을 저장하지 못했습니다. 답변은 그대로 볼 수 있습니다." }); // 코어는 저장(경고) 뒤에 done을 보낸다 (코드 → WORDS 문장)
+    expect(s).toMatchObject({ phase: "done", answer: "3억", warning: "질문 기록을 저장하지 못했습니다. 답변은 그대로 볼 수 있습니다." });
     const w = run([{ event: "warning", code: "x", message: "경고" }, { event: "mystery" } as never, { event: "delta", text: "a" }]);
     expect(w).toMatchObject({ phase: "answer", answer: "a", warning: "경고" });
   });
   test("error 이벤트 메시지, 없으면 stderr 끝, 취소는 그대로", () => {
     expect(run([{ event: "error", message: "UPSTAGE_API_KEY가 없습니다", code: "llm_config" }, { event: "exit", code: 1, stderr: "Traceback" }])).toMatchObject({ phase: "error", error: "UPSTAGE_API_KEY가 없습니다", errorCode: "llm_config" });
     expect(run([{ event: "stage", stage: "answer" }, { event: "exit", code: 1, stderr: "a\nb\nError: 죽음" }])).toMatchObject({ phase: "error", error: "답변을 받지 못했습니다 (종료 코드 1)\na\nb\n죽음", errorCode: null });
-    expect(run([{ event: "exit", code: null, stderr: "" }]).error).toBe("답변을 받지 못했습니다"); // 신호로 끝남: 괄호 없이
+    expect(run([{ event: "exit", code: null, stderr: "" }]).error).toBe("답변을 받지 못했습니다");
     const cancelled = { ...START_ASK, phase: "cancelled" as const, answer: "예산은" };
     expect(run([{ event: "delta", text: " 3억" }, { event: "exit", code: null, stderr: "" }], cancelled)).toEqual(cancelled);
   });
@@ -151,7 +151,7 @@ describe("전송 안내", () => {
     expect(n.text).toContain("로 전송됩니다");
     expect(n.text).toContain("보내는 곳: api.example.com");
     expect(sendNotice({ provider: "gemma-local", model: "g", local_only: true, host: "api.example.com" }).warn).toBe(true);
-    expect(sendNotice({ provider: "gemma-local", model: "g", local_only: true }).warn).toBe(false); // 주소가 없으면 서비스 기본(이 Mac)
+    expect(sendNotice({ provider: "gemma-local", model: "g", local_only: true }).warn).toBe(false);
   });
   test("공급자 없음·로컬 전용 모드는 경고", () => {
     expect(sendNotice({ provider: null, model: null, local_only: false })).toEqual({ text: "AI 공급자가 설정되지 않았습니다. 설정에서 API 키를 등록하세요", warn: true });
@@ -159,7 +159,6 @@ describe("전송 안내", () => {
     expect(sendNotice({ provider: "mystery", model: null, local_only: false })).toEqual({ text: "알 수 없는 AI 공급자입니다: mystery", warn: true });
     expect(sendNotice({ provider: "openai", model: null, local_only: false })).toEqual({ text: "설정에서 OpenAI의 AI 모델을 지정하세요", warn: true });
     expect(sendNotice({ provider: "claude", model: null, local_only: true })).toEqual({ text: "로컬 전용 모드라 외부 AI 공급자(Claude)로 보내지 않습니다", warn: true });
-    // Gemini는 기본 AI 모델이 있다: 모델 이름을 비워 둬도 경고하지 않는다
     expect(sendNotice({ provider: "gemini", model: null, local_only: false })).toMatchObject({ warn: false, text: expect.stringContaining("Gemini(gemini-flash-latest)") });
   });
 });
@@ -181,7 +180,6 @@ describe("삭제된 노트의 인용", () => {
 });
 
 describe("코어가 실제로 낸 메모 질문 이벤트", () => {
-  // `tractus ask --progress-json`을 메모 노트에 실제로 돌려 받은 줄 (가상 메모, 줄 번호는 line)
   const MID = "01M4SQKXTMEQ5BPCG841527FXK";
   const lines = [
     String.raw`{"job":"j","event":"stage","stage":"retrieve"}`,
@@ -218,7 +216,7 @@ describe("scopeLabel", () => {
     expect(scopeLabel({ tag: ["출시", "QA"], from: "2026-11-03" })).toBe("검색 범위: #출시 #QA · 11/3–");
     expect(scopeLabel({ to: "2026-01-09" })).toBe("검색 범위: –1/9");
     expect(scopeLabel({})).toBeNull();
-    expect(scopeLabel(undefined)).toBeNull(); // 옛 기록·노트 안 질문
+    expect(scopeLabel(undefined)).toBeNull();
   });
 
   test("done의 scope를 턴 상태에 남긴다", () => {

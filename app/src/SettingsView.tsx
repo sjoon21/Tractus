@@ -31,19 +31,15 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { UPDATE_SECTION_ID, CHECK_LABEL, INSTALL_LABEL, NOTES_LABEL, noUpdateNote, notesVersion, RELAUNCH_LABEL, RELAUNCH_WAIT, remembered, updateReduce, updateText, versionLine, type UpdateEvent, type UpdateState } from "./update";
 
-// 변환 엔진 위치는 모델 화면에서 바꾼다 (옮기기까지 함께 한다). 실행 파일 경로는 BinField (자동 / 직접 지정)
 const FIELDS: { key: "home"; label: string; hint: string }[] = [{ key: "home", label: t("데이터 위치"), hint: t("노트와 녹음이 저장되는 폴더") }];
-/** 저장 단추로 저장하는 값 (나머지는 바꾸면 바로 적용된다). 하나라도 바뀌면 아래 저장 줄이 나타난다 */
 const FORM_KEYS = ["home", "tractus_bin", "rec_bin", "fake_recorder", "live_captions"] as const;
 const LIVE_FULL = t("미리보기는 저장하지 않고, 녹음을 끝내면 정식으로 변환합니다. 메모리 16 GB 미만 Mac에서는 켜지지 않습니다.");
 
-/** relaunchBlocked: 녹음·변환·가져오기 중(App의 idleBlockers와 같은 조건). 업데이트 절의 `다시 열기`를 잠근다 */
-/** toUpdate: 값이 바뀔 때마다 업데이트 절로 내려가 초점을 준다 (시작 때 새 버전 창·알림) */
 export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, installUpdate }: { onSaved: () => void; relaunchBlocked: boolean; onBack: () => void; toUpdate?: number; installUpdate?: number }) {
   const [s, setS] = useState<Settings | null>(null);
-  const [base, setBase] = useState<Settings | null>(null); // 마지막으로 읽거나 저장한 값 (바뀐 것이 있는지 본다)
+  const [base, setBase] = useState<Settings | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [msgDetail, setMsgDetail] = useState<string | null>(null); // 저장 실패의 원래 문구(OS 사유)
+  const [msgDetail, setMsgDetail] = useState<string | null>(null);
   const [status, setStatus] = useState<McpStatus | { text: string; detail: string | null } | null>(null);
   const caps = useCapabilities();
   const liveGate = caps.can("live");
@@ -62,7 +58,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
     );
   }, []);
 
-  // 스마트 검색 상태를 열어 둔 채로 문장을 고쳐 백그라운드 갱신이 끝나면 그 줄을 조용히 새로 읽는다
   const statusShown = useRef(false);
   statusShown.current = status !== null;
   useEffect(() => onIndexed(() => statusShown.current && void api.status().then(setStatus, () => {})), []);
@@ -72,7 +67,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
     api.status().then(setStatus, (e) => setStatus({ text: errText(e), detail: errDetail(e) }));
   };
 
-  // 메뉴 막대 아이콘 설정은 저장 단추를 기다리지 않고 바로 적용한다 (Rust가 아이콘을 만들거나 없앤다). 옛 설정 파일에는 값이 없고, 없으면 켜짐이다
   const trayOn = s?.tray_enabled !== false;
   const keepOn = s?.keep_in_tray !== false;
   const setTray = async (show: boolean, keep: boolean) => {
@@ -87,7 +81,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
     }
   };
 
-  // 녹음 미니 창도 바로 적용한다 (mini.rs). 옛 설정 파일에는 값이 없고, 없으면 켜짐이다
   const miniOn = s?.mini_recorder !== false;
   const setMini = async (on: boolean) => {
     try {
@@ -101,7 +94,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
     }
   };
 
-  // 통화 감지 (calls.rs)도 바로 적용한다. 옛 설정 파일에는 값이 없다: 묻기는 켜짐, 저절로 끝내기는 꺼짐
   const callOn = s?.call_detect !== false;
   const autoStopOn = s?.call_autostop === true;
   const setCall = async (detect: boolean, autostop: boolean) => {
@@ -116,7 +108,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
     }
   };
 
-  // `녹음을 끝내면`도 저장 단추를 기다리지 않고 바로 저장한다 (끝낼 때 묻는 창의 `다음부터 묻지 않기`와 같은 값)
   const after = afterRecord(s?.after_record);
   const setAfter = async (value: AfterRecord) => {
     try {
@@ -134,7 +125,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
     e.preventDefault();
     if (!s) return;
     try {
-      // 코어(save_settings)가 이 화면이 고치는 칸만 저장한다: 녹음 방식·정렬처럼 다른 곳에서 바로 저장하는 값은 되돌리지 않는다
       await api.saveSettings(s);
       setBase(s);
       setMsg(t("저장했습니다."));
@@ -187,7 +177,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
             htmlFor="mini-recorder"
             control={<Switch id="mini-recorder" checked={miniOn} onChange={(e) => void setMini(e.target.checked)} />}
           />
-          {/* 통화 감지는 macOS 앱(번들 ID)만 본다 (calls.rs start가 다른 플랫폼에서 돌지 않는다) */}
           {!windows && (
             <>
               <Row label={CALL_DETECT_LABEL} hint={CALL_DETECT_HINT} htmlFor="call-detect" control={<Switch id="call-detect" title={CALL_DETECT_TITLE} checked={callOn} onChange={(e) => void setCall(e.target.checked, autoStopOn)} />} />
@@ -222,7 +211,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
                 checked={s.live_captions}
                 title={LIVE_FULL}
                 aria-disabled={!liveGate.ok && !s.live_captions ? true : undefined}
-                // 변환 엔진(0.6B)이 없으면 켤 수 없다. 이미 켜져 있던 것을 끄는 것은 언제나 된다. 이유는 아래 안내
                 onChange={(e) => (liveGate.ok || !e.target.checked) && setS({ ...s, live_captions: e.target.checked })}
               />
             }
@@ -257,7 +245,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
         <TemplatesSection />
         <VoicesSection />
 
-        {/* 캘린더는 녹음 프로그램의 EventKit(macOS)으로 읽는다. Windows 녹음 프로그램에는 calendar 명령이 없다 */}
         {!windows && <CalendarSection />}
 
         <ObsidianSection initial={s} />
@@ -324,8 +311,6 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
   );
 }
 
-/** 도움말: 처음 사용 안내(체크리스트·기능 안내)를 다시 보거나 기능 안내를 끈다. 이 Mac에만 기억한다 (onboarding.ts·tips.ts) */
-/** 머리 아래 구역 바로가기: 긴 설정 페이지에서 자주 찾는 구역으로 (구역은 제목이 aria-label이다) */
 const NAV_SECTIONS = [t("화면"), t("녹음"), t("AI 요약·질문"), t("업데이트")];
 function SettingsNav() {
   const go = (title: string) => {
@@ -403,7 +388,6 @@ function HelpSection() {
 const SEGMENT =
   "h-6 whitespace-nowrap rounded-[5px] px-3 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs";
 
-/** 셋 중 하나를 고르는 칸 (테마·언어) */
 function Segmented<V extends string>({ label, value, options, onPick }: { label: string; value: V; options: readonly { value: V; label: string }[]; onPick: (v: V) => void }) {
   return (
     <div className="grid grid-cols-3 gap-0.5 rounded-md bg-secondary p-0.5" role="radiogroup" aria-label={label}>
@@ -416,7 +400,6 @@ function Segmented<V extends string>({ label, value, options, onPick }: { label:
   );
 }
 
-/** 화면 테마·언어: 저장 단추 없이 바로 적용한다. 테마는 이 Mac의 브라우저 저장소(themePref.ts), 언어는 settings.json(Rust i18n.rs)이고 시작할 때 정하므로 화면을 다시 연다 */
 function ThemeSection() {
   const [theme, setTheme] = useState<ThemePref>(readTheme);
   const lang = readLangPref();
@@ -459,17 +442,13 @@ function ThemeSection() {
   );
 }
 
-/** 업데이트 (v3.34, docs/desktop.md §3.5). 자동 설치는 없다: 확인·설치·다시 열기 모두 단추로만. 미리 만든 앱(번들)에서만 확인한다 */
 function UpdateSection({ relaunchBlocked, toUpdate, installUpdate }: { relaunchBlocked: boolean; toUpdate?: number; installUpdate?: number }) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
-  const [bundle, setBundle] = useState<boolean | null>(null); // null: 아직 모른다 (단추를 그리지 않는다)
+  const [bundle, setBundle] = useState<boolean | null>(null);
   const [st, setStRaw] = useState<UpdateState>(() => remembered.state);
   const lastInstallRef = useRef<number | undefined>(undefined);
-  // 모듈의 상태(update.remembered)가 원본이다: 확인·받는 중에 화면을 떠나면 이 컴포넌트가 내려가 React의 setState 갱신 함수는 돌지 않으므로,
-  // 거기서 줄이면 `확인 중`·`받는 중`에 멈춘 채 남아 돌아와도 단추가 영영 잠긴다. 모듈에서 줄이고 React에는 결과만 준다
   const dispatch = (ev: UpdateEvent) => setStRaw((remembered.state = updateReduce(remembered.state, ev)));
-  // installed: 디스크의 앱은 이미 새 버전이라 다시 확인하면 같은 버전을 또 받게 된다. `다시 열기`만 남긴다
   const busy = st.phase === "checking" || st.phase === "downloading" || st.phase === "installed";
 
   const onInstall = async () => {
@@ -485,10 +464,9 @@ function UpdateSection({ relaunchBlocked, toUpdate, installUpdate }: { relaunchB
     }
   };
 
-  // 단추·릴리스 노트가 그려진 뒤(bundle을 안 뒤) 내려간다: 먼저 내려가면 늘어난 아래쪽이 잘린다
   useEffect(() => {
     if (!toUpdate) return;
-    setStRaw(remembered.state); // 설정이 이미 열려 있었으면 시작 때 찾은 결과(update.remembered)를 여기서 받는다: 처음 그릴 때만 읽으면 `업데이트 설치`가 안 보인다
+    setStRaw(remembered.state);
     if (bundle === null) return;
     const el = document.getElementById(UPDATE_SECTION_ID);
     el?.scrollIntoView({ block: "start" });
@@ -570,7 +548,6 @@ function UpdateSection({ relaunchBlocked, toUpdate, installUpdate }: { relaunchB
   );
 }
 
-/** 목소리 지우기 확인 문장: 이름만 굵게 (언어마다 이름 자리가 다르다) */
 function forgetText(p: VoicePerson) {
   const [before, after = ""] = t("{name}의 목소리 표본 {n}개를 지웁니다. 노트에 붙인 이름은 그대로 남고, 다음 녹음부터 이 사람을 제안하지 않습니다.", { n: p.samples }).split("{name}");
   return (
@@ -582,7 +559,6 @@ function forgetText(p: VoicePerson) {
   );
 }
 
-/** 목소리 프로필 (Phase 7.1). 지우기는 앱 안에서 한 번 더 묻는다 (window.confirm은 쓰지 않는다) */
 function VoicesSection() {
   const [list, setList] = useState<VoiceList | null>(null);
   const [msg, setMsg] = useState<string | null>(null);

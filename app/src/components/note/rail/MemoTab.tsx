@@ -1,4 +1,3 @@
-// 오른쪽 패널의 메모 탭 (녹음 노트만): 노트 완성 + 내가 적는 메모 편집기.
 import type { MeetingDetail } from "../../../api";
 import { EnhancedNote } from "../../../EnhancedNote";
 import { t } from "../../../i18n";
@@ -17,12 +16,9 @@ export function MemoTab({
   onSaved,
   onState,
 }: {
-  /** 요약 칩·검색으로 고른 메모 줄 */
   target: MemoTarget | null;
-  /** 내가 적은 메모 본문 */
   body: string;
   segments: Segment[];
-  /** 편집기를 새 본문으로 다시 여는 key (요약을 메모에 붙였을 때 오른다) */
   rev: number;
   onSaved: (m: MeetingDetail) => void;
   onState: (s: SaveState) => void;

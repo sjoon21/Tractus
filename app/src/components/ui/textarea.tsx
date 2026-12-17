@@ -8,12 +8,11 @@ export function Textarea({ className, ref, ...props }: TextareaHTMLAttributes<HT
   return <textarea ref={ref} className={cn(textareaClass, className)} {...props} />;
 }
 
-/** 한 줄에서 시작해 글에 맞춰 높이가 늘어나는 입력 (긴 메모가 옆으로 숨지 않게). Enter 처리는 부르는 쪽이 한다 */
 export function GrowTextarea({ className, onInput, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const el = useRef<HTMLTextAreaElement>(null);
   const fit = (t: HTMLTextAreaElement) => {
     t.style.height = "auto";
-    t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`; // 테두리까지
+    t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`;
   };
   useLayoutEffect(() => {
     if (el.current) fit(el.current);

@@ -1,8 +1,6 @@
-// 노트 목록·정리·요약·AI 질문·검색: SummariesPanel, AskPanel, FolderTree, NoteLibrary, remove, NoteOrganizer, organize, summaries, ask, NoteRow, SearchView, enhanced, FolderPicker, CustomSummaryDialog
 import type { Dict } from "../i18n";
 
 export default {
-  // 요약 (SummariesPanel, summaries, CustomSummaryDialog)
   "시작하는 중…": "Starting…",
   "어떤 형태로 요약할지 고릅니다. 여러 개를 고르면 한 번에 만듭니다": "Choose how to summarize. Pick several to make them all at once",
   "요약 유형 고르기": "Choose summary type",
@@ -46,8 +44,6 @@ export default {
   "원하는 요약 방법을 적으면 AI가 그대로 정리합니다. 항목마다 근거가 된 대화가 함께 표시됩니다.": "Describe how you want it summarized and AI follows your instructions. Each item shows the lines it’s based on.",
   "템플릿으로 저장 — 다음에도 이 요약 유형으로 고를 수 있습니다": "Save as template — pick it as a summary type next time",
 
-  // AI 질문 (AskPanel, ask)
-  // 택트 한마디 (tact/lines.ts, WORDS.md §4.33)
   "질문을 읽었어요": "Got your question",
   "대화 {n}개를 읽는 중이에요": ["Reading {n} line", "Reading {n} lines"],
   "노트를 찾는 중이에요": "Looking through your notes",
@@ -106,7 +102,6 @@ export default {
   "질문과 관련 대화 일부가 {service}({model})로 전송됩니다. 보내는 곳: {host}": "Your question and some relevant lines are sent to {service} ({model}). Destination: {host}",
   "질문과 관련 대화 일부가 {service}({model})로 전송됩니다": "Your question and some relevant lines are sent to {service} ({model})",
 
-  // 폴더 (FolderTree, FolderPicker, organize)
   "폴더 {name} 이름 (Enter 저장, Esc 취소)": "Folder {name} name (Enter to save, Esc to cancel)",
   "{name} 접기": "Collapse {name}",
   "{name} 펼치기": "Expand {name}",
@@ -142,7 +137,6 @@ export default {
   "같은 위치에 이름이 같은 폴더가 있습니다.": "A folder with this name already exists here.",
   "폴더는 {n}단계까지 만들 수 있습니다.": "Folders can be nested up to {n} levels.",
 
-  // 노트 목록·정리 (NoteLibrary, NoteRow, NoteOrganizer, organize)
   "{day}일 {weekday}요일": "{weekday} {day}",
   "즐겨찾기 노트": "Favorite notes",
   "태그 (여럿을 고르면 모두 붙은 노트)": "Tags (pick several to show notes with all of them)",
@@ -189,7 +183,6 @@ export default {
   "길이 순": "Length",
   "날짜 없음": "No date",
 
-  // 삭제 (remove)
   "노트를 삭제하는 중이라 지금은 수정할 수 없습니다": "This note is being deleted and can’t be edited now",
   "삭제된 노트입니다": "This note was deleted",
   "녹음 {date} {time}": "Recording {date} {time}",
@@ -210,7 +203,6 @@ export default {
   "‘{title}’ 노트를 삭제하지 못했습니다": "Couldn’t delete “{title}”",
   "녹음을 삭제하지 못했습니다": "Couldn’t delete the recording",
 
-  // 검색 (SearchView)
   "찾는 중… (첫 검색은 스마트 검색을 준비하느라 조금 걸립니다)": "Searching… (the first search takes a moment while smart search gets ready)",
   "결과 {n}건": ["{n} result", "{n} results"],
   "단어 일치로만 찾았습니다 (스마트 검색 준비 안 됨)": "Word match only (smart search isn’t ready)",
@@ -219,7 +211,6 @@ export default {
   "{month} {day}일 {weekday}": "{weekday} {day} · {month}",
   "맞는 대화가 없습니다. 다른 단어로 찾아보세요.": "No matching lines. Try different words.",
 
-  // 노트 완성 (enhanced)
   "노트 완성": "Enhance",
   "다시 완성": "Enhance again",
   "내 메모": "My memo",

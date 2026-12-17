@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NOTE_LINK, SIDE_HEAD } from "@/components/sidebar";
 
-// 사이드바의 `변환 대기 중인 녹음` 목록 (App에서 옮김, 동작 그대로).
 export function LeftoverRecordings({
   leftover,
   meetings,
@@ -40,7 +39,6 @@ export function LeftoverRecordings({
           <h2 className={SIDE_HEAD}>{t("변환 대기 중인 녹음")}</h2>
           <ul>
             {leftover.map((p) => {
-              // 글만 있는 노트에 추가하려던 녹음이면 그 노트(아직 글만 있을 때)에 이어서 추가한다. 노트가 없어졌으면 새 노트로 변환한다
               const into = pendingTarget(p, meetings);
               const label = into ? PENDING_LABEL(into.title) : recordingLabel(p.started_at);
               return (

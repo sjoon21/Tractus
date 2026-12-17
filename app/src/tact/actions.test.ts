@@ -1,4 +1,3 @@
-// 택트 메뉴의 지름길: 패널이 요청을 한 번만, 준비된 뒤에 처리한다.
 import { expect, test } from "vitest";
 import { t } from "../i18n";
 import { POLISH_AGAIN_TITLE, polishRunning } from "../polish";

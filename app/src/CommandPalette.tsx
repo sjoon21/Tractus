@@ -1,5 +1,3 @@
-// ⌘K 빠른 실행 (WORDS.md §4.30): 화면 가운데 창에서 노트를 열거나 앱 동작을 실행하거나 내용으로 검색한다.
-// 고르는 규칙은 palette.ts(테스트). 브라우저 `<dialog>` 모달이라 뒤 화면은 비활성이고 Esc·바깥 누르기는 닫기다
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileText, Search } from "lucide-react";
 import type { MeetingInfo } from "./api";
@@ -19,7 +17,6 @@ export function CommandPalette({ notes, actions, noteActions = NONE, jumps = NON
   const [pick, setPick] = useState(0);
   const id = useId();
   const optionId = (i: number) => `${id}-opt-${i}`;
-  // 입력이 바뀌면 첫 고를 수 있는 항목으로
   useEffect(() => {
     setPick(step(items, -1, 1));
   }, [items]);
@@ -28,20 +25,20 @@ export function CommandPalette({ notes, actions, noteActions = NONE, jumps = NON
     if (d && !d.open) d.showModal();
     return () => d?.close();
   }, []);
-  // 고른 항목이 보이게. 중괄호로 감싼다: 새 브라우저의 scrollIntoView는 Promise를 돌려주는데 effect가 그것을 돌려주면 React가 정리 함수로 부른다
+  // Quirk: 새 브라우저의 scrollIntoView는 Promise를 돌려줘 effect가 그대로 돌려주면 React가 정리 함수로 부른다.
   useEffect(() => {
     document.getElementById(`${id}-opt-${pick}`)?.scrollIntoView?.({ block: "nearest" });
   }, [id, pick]);
 
   const run = (item: PaletteItem | undefined) => {
     if (!item || !pickable(item)) return;
-    onClose(); // 먼저 닫는다: 동작이 여는 창·화면이 이 모달 뒤에 깔리지 않게
+    onClose();
     if (item.kind === "note") onOpenNote(item.note.id);
     else if (item.kind === "search") onSearch(item.q);
     else item.action.run();
   };
 
-  let n = -1; // 묶음을 지나며 매기는 항목 번호
+  let n = -1;
   return (
     <dialog
       ref={dialog}
@@ -51,7 +48,7 @@ export function CommandPalette({ notes, actions, noteActions = NONE, jumps = NON
         e.preventDefault();
         onClose();
       }}
-      onMouseDown={(e) => e.target === dialog.current && onClose()} // 뒤 화면(backdrop)을 누르면 닫는다
+      onMouseDown={(e) => e.target === dialog.current && onClose()}
     >
       <div className="flex items-center gap-2 border-b border-border px-4">
         <Search className="size-4 shrink-0 text-subtle-foreground" aria-hidden />
@@ -68,7 +65,7 @@ export function CommandPalette({ notes, actions, noteActions = NONE, jumps = NON
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return; // 글자 조합 중에는 키를 가로채지 않는다
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               setPick((p) => step(items, p, e.key === "ArrowDown" ? 1 : -1));
@@ -97,7 +94,7 @@ export function CommandPalette({ notes, actions, noteActions = NONE, jumps = NON
                   aria-disabled={blocked ? true : undefined}
                   className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-[13px] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground", i === pick && "bg-accent", blocked && "opacity-50")}
                   onMouseMove={() => !blocked && i !== pick && setPick(i)}
-                  onMouseDown={(e) => e.preventDefault()} // 입력칸의 초점을 지킨다
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => run(item)}
                 >
                   {item.kind === "note" ? (

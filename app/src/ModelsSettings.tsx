@@ -1,5 +1,3 @@
-// 모델 화면 (docs/desktop.md §2.15): 구성 단추, 모델 표(이름·용도·크기·필수/권장/선택·상태·이 기능에 필요), 받기 진행, 지우기.
-// 시작 점검(Checkup.tsx)도 구성 단추와 진행 표시를 같이 쓴다. 문구는 WORDS.md §4.14.
 import { AlertTriangle, CheckCircle2, FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { OK_BADGE, OK_TEXT, WARN_TEXT } from "@/components/settings/tone";
@@ -86,7 +84,6 @@ const LIST_FAILED = t("모델 목록을 읽지 못했습니다");
 const EXTERNAL_POLL_MS = 4000;
 const EXTERNAL_NOTICE = t("다른 곳(터미널 등)에서 모델을 받는 중입니다. 끝나면 이 화면이 새로 고쳐집니다.");
 
-/** 모델 목록을 읽는다. 받기가 끝나면 다시 읽는다 */
 export function useModelsList() {
   const [list, setList] = useState<ModelsList | null>(null);
   const [error, setError] = useState<{ text: string; detail: string | null } | null>(null);
@@ -108,7 +105,6 @@ export function useModelsList() {
     if (was.current && !dl.running) void load();
     was.current = dl.running;
   }, [dl.running, load]);
-  // 다른 곳(터미널)이 받는 중이면 끝날 때까지 가끔 다시 읽는다
   const external = !!list?.download_active && !dl.running;
   useEffect(() => {
     if (!external) return;
@@ -118,17 +114,14 @@ export function useModelsList() {
   return { list, error, load, dl, external };
 }
 
-/** 구성에 손상된 모델이 있으면 먼저 지운다 (코어는 손상된 모델 받기를 거부하고, 지우기는 `models remove`로만 한다) */
 async function startPreset(plan: PlanItem[], models: ModelRow[]): Promise<void> {
   try {
     for (const id of corruptIn(plan.map((p) => p.id), models)) await api.modelsRemove(id);
   } catch {
-    // 지우지 못해도 받기를 시도한다: 코어가 이유를 알려 준다
   }
   await startDownload(plan);
 }
 
-/** 구성 단추 세 개. 이미 받은 모델은 빼고 남은 것만 받는다 */
 export function PresetButtons({ list, dl }: { list: ModelsList; dl: DownloadState }) {
   const busy = dl.running || list.download_active;
   const { report } = useCapabilities();
@@ -158,7 +151,6 @@ export function PresetButtons({ list, dl }: { list: ModelsList; dl: DownloadStat
   );
 }
 
-/** 받기 진행·결과. 받는 중이면 멈추기, 끝나면 결과 한 줄, 실패하면 문장과 자세히 */
 export function DownloadPanel({ dl }: { dl: DownloadState }) {
   const frac = overallFraction(dl);
   const err = dl.error ? downloadErrorView(dl.error) : null;
@@ -205,13 +197,11 @@ export function DownloadPanel({ dl }: { dl: DownloadState }) {
   );
 }
 
-/** 이름 아래 한 줄: 이 모델이 무엇인지 (옛 코어면 아무것도 보이지 않는다) */
 function ModelSubtitle({ m }: { m: ModelRow }) {
   const subtitle = modelSubtitle(m);
   return subtitle ? <span className="block text-xs text-subtle-foreground">{subtitle}</span> : null;
 }
 
-/** 접힌 자세히. 표 읽기 도우미가 행 머리글로 읽지 않도록 이름 칸이 아니라 행 아래 칸에 둔다 */
 function ModelDetails({ m, rows }: { m: ModelRow; rows: DetailRow[] }) {
   return (
     <details className="mt-2">
@@ -233,7 +223,6 @@ function ModelDetails({ m, rows }: { m: ModelRow; rows: DetailRow[] }) {
   );
 }
 
-/** 변환 엔진 한 줄: 라디오(고르기) + 이름·설명 + 오른쪽 크기·상태·받기/삭제. 받지 않은 엔진도 고를 수 있다(고르면 받기 시작) */
 function EngineChoice({ id, checked, busy, title, note, meta, badge, label, actions, details, onPick }: { id: string; checked: boolean; busy: boolean; title: string; note: string; meta?: string | null; badge?: ReactNode; label?: string; actions?: ReactNode; details?: ReactNode; onPick: () => void }) {
   return (
     <div className={cn("px-4 py-3", checked && "bg-secondary/60")}>
@@ -256,7 +245,6 @@ function EngineChoice({ id, checked, busy, title, note, meta, badge, label, acti
 
 const STATE_TONE: Record<ModelRow["state"], string> = { installed: OK_BADGE, missing: "", partial: "bg-memo-wash text-memo", corrupt: "bg-rec-wash text-rec-ink" };
 
-/** 변환 엔진을 부르는 이름: 모델 이름(없으면 등록 이름). 줄 제목·안내·알림이 같은 이름을 쓴다 */
 const engineName = (m: Pick<ModelRow, "model_name" | "name">) => m.model_name || m.name;
 
 const needsHelperNote = (m: ModelRow, helperFound: boolean | undefined) => m.id === "fluid" && helperFound === false;
@@ -271,14 +259,12 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
   const [folderBusy, setFolderBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; detail: string | null; error?: boolean } | null>(null);
   const helperFound = caps.report?.doctor?.tools.diar_helper.found;
-  // 기본 변환 엔진 (docs/design/asr-engines.md): 비면 자동. 변환할 때 Rust가 `--engine`으로 넘긴다
   const [asrEngine, setAsrEngine] = useState<string | null>(null);
   useEffect(() => void api.getSettings().then((st) => setAsrEngine(st.asr_engine || null), () => setAsrEngine(null)), []);
   const [repo, setRepo] = useState("");
   const [adding, setAdding] = useState(false);
   const inUse = list ? engineInUse(list.models, asrEngine, caps.report?.doctor?.recommended_track) : null;
-  // 드롭다운: 모든 변환 엔진이 보이고, 받지 않은 엔진을 고르면 받기를 시작한다. 빈 값 = 자동
-  const { engines, picker, tableRows } = engineLayout(list?.models ?? []); // Windows 미리보기: 등록 목록의 변환 엔진이 asr-std 하나면 고르기·직접 추가가 없다
+  const { engines, picker, tableRows } = engineLayout(list?.models ?? []);
   const autoEngine = list ? list.models.find((m) => m.id === engineInUse(list.models, null, caps.report?.doctor?.recommended_track)) : undefined;
   const pickValue = asrEngine && engines.some((m) => m.id === asrEngine) ? asrEngine : "";
   const choose = async (m: ModelRow | null) => {
@@ -317,7 +303,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
     setMsg(null);
     void startDownload(planOf([m.id], list.models));
   };
-  // 손상된 모델은 지우고 새로 받는다 (코어는 지우는 일을 `models remove`로만 한다)
   const reinstall = async (m: ModelRow) => {
     if (!list) return;
     setMsg(null);
@@ -329,7 +314,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
       setMsg({ text: errText(e), detail: errDetail(e), error: true });
     }
   };
-  // 드롭다운에서 고른 엔진: 고른 것은 바로 저장하고, 받지 않은 엔진이면 이어서 받는다(다 받기 전에는 받아 둔 다른 엔진으로 변환한다)
   const pickEngine = async (m: ModelRow | null) => {
     if (!m || m.installed) return void (await choose(m));
     try {
@@ -342,7 +326,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
     else install(m);
     setMsg({ text: engineDownloading(engineName(m)), detail: null });
   };
-  // 모델 줄 오른쪽: 크기 · 상태 · 삭제/받기를 한 줄에 (모든 줄이 같은 자리)
   const renderActions = (m: ModelRow) => (
     <div className="flex shrink-0 items-center justify-end gap-2">
       <span className="text-xs tabular-nums text-muted-foreground">
@@ -380,8 +363,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
     }
   };
 
-  // 모델 폴더 위치 바꾸기(옮기기 포함)와 사용하지 않는 폴더 정리. 옮기기가 먼저 돌고, 성공해야 설정(models_dir)을 바꾼다
-  // ponytail: 옮기다 중간에 실패하면 일부만 옮겨진 채 남는다. 설정은 그대로라 다시 하면 남은 것만 옮긴다
   const runFolder = async (ask: NonNullable<typeof folderAsk>) => {
     setFolderBusy(true);
     try {
@@ -405,7 +386,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
     const dest = await pickPath(true);
     if (!dest || !list) return;
     setMsg(null);
-    // 옮길 모델이 없으면 묻지 않고 바로 바꾼다
     if (movable(list.models).count === 0) void runFolder({ kind: "move", dest });
     else setFolderAsk({ kind: "move", dest });
   };
@@ -521,7 +501,6 @@ export function ModelsView({ onBack }: { onBack: () => void }) {
         )}
 
         {list && (
-          // 엔진이 하나뿐이면(Windows 미리보기) 고를 것이 없어 엔진 고르기를 그리지 않고, 그 엔진은 이 표에 함께 둔다
           <Section title={picker ? OTHER_MODELS_TITLE : MODELS_LABEL}>
             {tableRows
               .map((m) => {

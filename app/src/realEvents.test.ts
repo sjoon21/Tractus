@@ -1,5 +1,3 @@
-// 실제 바이너리가 낸 줄을 그대로 화면 논리에 넣는다 (2026-10-14: `tractus-rec record --fake` 6초 → 일시정지 3초 → 6초, `tractus recording finish`, `tractus transcribe --into`).
-// 줄은 stdout에서 그대로 옮긴 것이다 (경로만 줄였다). 계약이 어긋나면 여기서 먼저 깨진다.
 import { describe, expect, test } from "vitest";
 import { deriveTrayState } from "./tray";
 import { IDLE_JOB, IDLE_REC, jobReduce, recReduce, type JobEvent, type RecEvent } from "./lib";
@@ -26,9 +24,9 @@ describe("실제 tractus-rec 이벤트", () => {
 
   test("일시정지 → 북마크·메모 → 계속 → 끝: 녹음 시각은 멈춘 시간을 뺀다", () => {
     expect(upTo(4)).toMatchObject({ phase: "paused", t: 6, mic: null, system: null });
-    expect(upTo(6).marks.map((m) => [m.kind, m.t])).toEqual([["bookmark", 6], ["memo", 6]]); // 일시정지 중에도 받고 멈춘 위치에 찍힌다
+    expect(upTo(6).marks.map((m) => [m.kind, m.t])).toEqual([["bookmark", 6], ["memo", 6]]);
     expect(upTo(7)).toMatchObject({ phase: "recording", t: 6 });
-    expect(upTo(8)).toMatchObject({ phase: "recording", t: 6.25 }); // level.t는 멈춘 위치에서 이어진다
+    expect(upTo(8)).toMatchObject({ phase: "recording", t: 6.25 });
     expect(upTo(evs.length)).toMatchObject({ phase: "stopped", t: 12.01, dir: "/h/recordings/R1" });
   });
 

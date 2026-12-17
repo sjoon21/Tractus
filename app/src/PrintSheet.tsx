@@ -1,6 +1,4 @@
-// PDF 인쇄 레이아웃 (docs/roadmap.md §3 6.5). 화면에는 보이지 않고 @media print에서만 나온다(styles.css).
-// body 바로 아래에 둬서 인쇄할 때 앱(#root)을 통째로 숨긴다. Tauri 2는 macOS에서 window.print()를
-// Webview::print(WKWebView printOperation)로 바꿔 놓으므로 인쇄 대화상자의 'PDF로 저장'을 그대로 쓴다.
+// Quirk: Tauri는 macOS에서 window.print()를 WKWebView의 printOperation으로 바꾼다.
 import { createPortal } from "react-dom";
 import type { PrintDoc } from "./print";
 import { getLang, t } from "./i18n";

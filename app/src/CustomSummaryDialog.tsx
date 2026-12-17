@@ -1,6 +1,3 @@
-// `직접 프롬프트로 요약…` 대화상자 (docs/desktop.md §2.13). 네이티브 모달 <dialog>(ConfirmDialog와 같다): Esc는 취소, Tab은 안에서만 돈다.
-// 요약 방법 입력은 여러 줄이라 Enter는 줄바꿈이고 ⌘Enter가 보낸다. 이름 칸에서는 Enter가 보낸다. 글자 조합(IME) 중에는 어떤 키도 가로채지 않는다.
-// 입력 검사는 summaries.checkCustom (코어와 같은 한도·문장). 화면에 올릴 때만 렌더한다(마운트 = 열림).
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "./i18n";
 import { isImeKey } from "./lib";
@@ -20,7 +17,7 @@ export function CustomSummaryDialog({ onCancel, onSubmit }: { onCancel: () => vo
   const [prompt, setPrompt] = useState("");
   const [save, setSave] = useState(false);
   const [name, setName] = useState("");
-  const [tried, setTried] = useState(false); // 보내 보기 전에는 오류를 보이지 않는다 (처음부터 빨갛지 않게)
+  const [tried, setTried] = useState(false);
   const [composing, setComposing] = useState(false);
   const ids = { prompt: useId(), name: useId(), promptErr: useId(), nameErr: useId(), hint: useId() };
   const check = checkCustom({ prompt, save, name });
@@ -51,7 +48,7 @@ export function CustomSummaryDialog({ onCancel, onSubmit }: { onCancel: () => vo
       aria-labelledby="custom-summary-title"
       aria-describedby={ids.hint}
       onCancel={(e) => {
-        e.preventDefault(); // Esc: 닫는 일은 상태가 한다
+        e.preventDefault();
         if (!composing) onCancel();
       }}
     >

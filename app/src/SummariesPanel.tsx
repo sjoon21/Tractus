@@ -1,5 +1,3 @@
-// 노트의 `요약` 탭 (docs/desktop.md §2.13): 요약 유형 고르기 + 만들기, 만든 요약의 탭, 선택한 요약(복사·다시 만들기·삭제).
-// 요약은 한 번에 하나씩 차례로 만든다(summaryQueue.ts). 요약 파일 읽기·복사·순서는 summaries.ts, 새 요약은 섹션 렌더러, 옛 요약(결정 사항·할 일·주제)은 옛 모양 그대로.
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errText, useJob, type JobState } from "./api";
 import type { Notify } from "./App";
@@ -45,25 +43,17 @@ import { TactWorking } from "@/components/ui/tact";
 export interface SummariesPanelProps {
   id: string;
   memoNote: boolean;
-  /** 바뀌면 요약을 다시 읽는다 (노트가 다시 불러와졌을 때) */
   rev: number;
-  /** 시작 전에 쓰던 메모를 저장한다. false면 시작하지 않는다 */
   prepare: () => Promise<boolean>;
-  /** 저장 중이거나 다른 작업이 노트를 잠갔을 때 */
   blocked: boolean;
-  /** 코어가 실제로 바꾼 편집 횟수와 종류. 요약마다 만들 때의 값과 견줘 '낡음'을 가른다 */
   editSeq: number;
   editSeqRef: { current: number };
   editKinds: { current: EditKind[] };
-  /** 항목의 근거 칩 (시각·메모 줄) */
   chip: (ids: string[]) => ReactNode;
   notify: Notify;
   onRunning: (running: boolean) => void;
-  /** 고른 요약 (복사·인쇄가 쓴다) */
   onSelect: (doc: SummaryDoc | null) => void;
-  /** 요약이 만들어졌거나 지워졌다 (노트 목록의 `요약 없음` 배지) */
   onChanged: () => void;
-  /** 녹음 노트만: 고른 요약(마크다운, 할 일은 `- [ ]`)을 내 메모 끝에 붙인다. 없으면 단추도 없다 */
   onToMemo?: (markdown: string) => Promise<void>;
 }
 
@@ -74,7 +64,7 @@ export function SummariesPanel(p: SummariesPanelProps) {
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [templatesFailed, setTemplatesFailed] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string[] | null>(null); // null = 아직 고르지 않음 → 기본 제안
+  const [picked, setPicked] = useState<string[] | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [custom, setCustom] = useState(false);
   const [asking, setAsking] = useState<SummaryDoc | null>(null);
@@ -123,7 +113,7 @@ export function SummariesPanel(p: SummariesPanelProps) {
         setSeqByKey((m) => ({ ...m, [made]: launchSeq.current }));
         setSelectedKey(made);
       }
-      if (cur?.custom?.save_as) loadTemplates(); // 새로 저장한 내 유형이 목록에 오게
+      if (cur?.custom?.save_as) loadTemplates();
       void reload();
       onChanged();
       setQ(queueAdvance);
@@ -131,7 +121,6 @@ export function SummariesPanel(p: SummariesPanelProps) {
     () => setQ(queueFail),
   );
 
-  // 대기열의 지금 것을 시작한다 (한 번에 하나)
   useEffect(() => {
     const cur = q.current;
     if (!cur) return;
@@ -150,7 +139,6 @@ export function SummariesPanel(p: SummariesPanelProps) {
   const selected = pickSelected(ordered, selectedKey);
   useEffect(() => onSelect(selected), [selected, onSelect]);
 
-  // 요약 유형 메뉴: 바깥을 누르거나 Esc면 닫는다
   useEffect(() => {
     if (!menuOpen) return;
     const outside = (e: PointerEvent) => !wrap.current?.contains(e.target as Node) && setMenuOpen(false);
@@ -165,7 +153,6 @@ export function SummariesPanel(p: SummariesPanelProps) {
     if (!(await p.prepare())) return;
     setQ((s) => queueStart(s, list));
   };
-  // 택트 메뉴의 `요약 만들기`: 유형·공급자를 읽은 뒤 지금 고른 것으로 시작한다. 요약이 있으면 열기만 한다
   const note = useTactReq();
   useTactRequest(note.tactReq, note.doneTact, "summary", loaded && (templates.length > 0 || templatesFailed) && services.loaded, docs.length > 0, () => void start(specs));
   const made = new Set(docs.map((d) => d.key));
@@ -388,7 +375,6 @@ export function SummariesPanel(p: SummariesPanelProps) {
   );
 }
 
-// 테스트가 찾는 클래스(pick-text·pick-name, summary-lead, rail-list, action-meta, topic-list)는 표시만 하고 모양은 감싼 요소가 정한다
 const PICK_GROUP =
   "m-0 min-w-0 border-0 p-0 [&_legend]:px-2 [&_legend]:pt-2 [&_legend]:pb-1 [&_legend]:text-xs [&_legend]:font-medium [&_legend]:text-muted-foreground [&_.pick-text]:grid [&_.pick-text]:min-w-0 [&_.pick-text]:gap-px [&_.pick-name]:text-[13px] [&_.pick-name]:font-medium [&_em]:ml-1.5 [&_em]:text-xs [&_em]:font-normal [&_em]:not-italic [&_em]:text-subtle-foreground [&_small]:text-xs [&_small]:leading-snug [&_small]:text-muted-foreground";
 
@@ -412,7 +398,6 @@ export function PickGroup({ title, items, pick, made, disabled, onToggle }: { ti
   );
 }
 
-/** ← → Home End로 탭을 옮긴다 (선택과 초점이 함께 간다). Shift+←→는 재생 단축키와 겹치므로 막는다 */
 function tabKey(e: React.KeyboardEvent, docs: SummaryDoc[], selected: SummaryDoc | null, select: (key: string) => void) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const i = docs.findIndex((d) => d.key === selected?.key);
@@ -423,7 +408,6 @@ function tabKey(e: React.KeyboardEvent, docs: SummaryDoc[], selected: SummaryDoc
   document.getElementById(`sumtab-${docs[next].key}`)?.focus();
 }
 
-/** 만들지 못했다: 코드 문장 또는 "요약하지 못했습니다" + 원래 문구(자세히). 여러 유형 중 하나가 실패했으면 어느 것인지 앞에 붙인다 */
 function SummaryFailure({ job, label, provider }: { job: Pick<JobState, "error" | "errorCode">; label: string | null; provider: string | null }) {
   if (!job.error) return null;
   const e = llmErrorView("summarize", job.error, job.errorCode, provider);
@@ -447,20 +431,17 @@ function Meta({ owner, due }: { owner: string | null; due: string | null }) {
   );
 }
 
-/** 요약 본문: 개요는 읽는 글, 섹션 제목 13px, 항목 14px. 근거 칩은 줄 끝 */
 const BODY =
   "flex flex-col gap-6 [&_.summary-lead]:m-0 [&_.summary-lead]:text-[14px] [&_.summary-lead]:leading-6 [&_.summary-lead]:text-foreground [&_.rail-list]:m-0 [&_.rail-list]:flex [&_.rail-list]:list-none [&_.rail-list]:flex-col [&_.rail-list]:gap-1 [&_.rail-list]:p-0 [&_.action-meta]:mt-0.5 [&_.action-meta]:flex [&_.action-meta]:flex-wrap [&_.action-meta]:gap-x-1.5 [&_.action-meta]:text-xs [&_.action-meta]:leading-5 [&_.action-meta]:text-muted-foreground [&_.action-meta>span+span]:before:mr-1.5 [&_.action-meta>span+span]:before:content-['·'] [&_.topic-list]:m-0 [&_.topic-list]:flex [&_.topic-list]:list-none [&_.topic-list]:flex-col [&_.topic-list]:gap-1 [&_.topic-list]:p-0 [&_.topic-list_li]:flex [&_.topic-list_li]:items-baseline [&_.topic-list_li]:gap-2.5 [&_.topic-list_li]:p-0 [&_.topic-list_li]:text-[14px] [&_.topic-list_li]:leading-6";
 
 type ListStyle = "numbered" | "checklist" | "bullets";
 
-/** 항목 앞 표시: 번호 / 빈 네모(할 일) / 점. 목록 요소가 이미 번호·항목을 말하므로 화면 읽기에서는 숨긴다 */
 function Marker({ style, n }: { style: ListStyle; n: number }) {
   if (style === "numbered") return <span className="w-4 shrink-0 pt-px text-right text-xs font-medium leading-6 text-subtle-foreground tabular-nums" aria-hidden>{n}</span>;
   if (style === "checklist") return <span className="mt-[5px] size-3.5 shrink-0 rounded-[4px] border-[1.5px] border-border-strong" aria-hidden />;
   return <span className="mt-[11px] ml-1.5 mr-0.5 size-1 shrink-0 rounded-full bg-subtle-foreground" aria-hidden />;
 }
 
-/** 한 항목: 표시 · 글(+담당·기한) · 근거 칩 */
 function Item({ style, n, text, meta, chip }: { style: ListStyle; n: number; text: ReactNode; meta?: ReactNode; chip: ReactNode }) {
   return (
     <li className="flex items-start gap-2.5 border-0 p-0 text-[14px] leading-6 before:content-none">
@@ -484,7 +465,6 @@ function Heading({ children, count }: { children: ReactNode; count?: number }) {
   );
 }
 
-/** 새 요약: 개요 + 유형이 정한 섹션들. 섹션 스타일: 번호 목록 / 체크리스트 / 글머리 */
 export function SectionsBody({ doc, chip }: { doc: SummaryDoc; chip: (ids: string[]) => ReactNode }) {
   return (
     <div className={BODY}>
@@ -504,7 +484,6 @@ export function SectionsBody({ doc, chip }: { doc: SummaryDoc; chip: (ids: strin
   );
 }
 
-/** 옛 요약(결정 사항·할 일·주제): 예전 구성 그대로 */
 export function LegacyBody({ doc, chip }: { doc: SummaryDoc; chip: (ids: string[]) => ReactNode }) {
   const s = doc.legacy!;
   return (

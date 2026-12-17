@@ -1,4 +1,3 @@
-// 제목 바꾸기: 낙관적으로 바꾸고 줄에 세워 저장한다. 실패하면 원래 제목으로 되돌리고 알린다. 폴더 이름은 그대로다 (코어).
 import { useCallback } from "react";
 import { api, errDetail, errText } from "../api";
 import type { Notify } from "../App";
@@ -20,7 +19,7 @@ export function useTitleEditing({ id, data, queue, notify, onChanged }: { id: st
           if (saved === undefined) throw new Error(EDIT_BLOCKED);
           patchConfirmed((d) => ({ ...d, info: { ...d.info, title: saved } }));
           setTitle(saved);
-          onChanged(); // 사이드바 제목
+          onChanged();
         })
         .catch((e) => {
           setTitle(before);

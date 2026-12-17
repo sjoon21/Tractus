@@ -6,10 +6,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/components/ui/utils";
 
-/**
- * 변환 전 노트의 가운데 안내 (WORDS.md §4.18): `아직 텍스트로 변환하지 않았습니다` + `텍스트로 변환`.
- * 변환 중이면 진행, 줄에서 기다리면 이유, 실패하면 이유와 `자세히`와 `다시 변환`. 단추는 변환 엔진·ffmpeg가 없으면 이유와 고치는 길을 보인다 (GatedButton).
- */
 export function ConvertPanel({ id, job, controls, kept }: { id: string; job: JobState; controls: ConvertControls; kept?: { line: string; warn: string | null } | null }) {
   const view = convertPanelView(job, controls.slot, controls.waitReason);
   const can = canQueueConvert(controls.slot, job);

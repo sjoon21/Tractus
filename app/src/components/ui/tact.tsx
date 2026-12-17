@@ -1,11 +1,3 @@
-// 택트(Tact) 얼굴: 앱의 AI 입구·상태를 보이는 봇 캐릭터 (docs/design/tact.md). 엔진은 app/src/tact/.
-// 첫 그림은 time 0 프레임이라 SSR·멈춘 자리에도 몸과 눈이 보인다. `animate`일 때만 rAF로 움직이고,
-// '동작 줄이기'·숨은 창·화면 밖이면 멈춘다. 상태가 바뀌면 0.42초 동안 섞는다(섞는 도중이면 보이는 모습을 얼려 거기서 이어 섞는다).
-// 시계는 ref에서 이어 가고 0으로 돌리지 않는다. 한 프레임은 0.064초까지만 세어 숨은 창에서 돌아와도 튀지 않는다.
-// seed는 useId에서 만들고 시계는 seed 위상에서 시작한다. 그래서 Dock과 답변 얼굴이 함께 깜빡이지 않는다.
-// 크기별 단계(lodFor): ≤20px는 몸 path·눈·깜빡임만(눈 1.5배) 30fps, 24–64px는 전부 30fps, ≥96px는 전부 60fps
-// `follow`는 큰 단계(≥96px)에서만 포인터를 따라본다(follow.ts). 움직일 때만 돌므로 '동작 줄이기'에서는 꺼진다.
-// follow일 때 누르면 한 번 통 튀고, 포인터가 20초 없으면 조용해진다(숨쉬기·깜빡임만, 30fps). 홈 자리(docs/design/tact.md)
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { LOD_FPS, SMALL_EYE_BOOST, getPalette, lodFor, renderBodyMarkup, renderEyesMarkup, renderPlushBodyMarkup, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
 import { eyeCenters, renderCheeksMarkup, renderHeadsetMarkup, renderSeamMarkup } from "@/tact/gear";
@@ -22,7 +14,6 @@ type Ids = { gloss: string; goo: string; h: string };
 
 function layers(frame: BotFrame, ids: Ids, size: number): [string, string] {
   const pal = getPalette(frame.state);
-  // 귀·꼬리는 몸 모양 안에(털), 헤드셋은 몸 위(눈 층)에. 작은 크기에서도 머리띠가 1.2px보다 가늘어지지 않게 한다
   const headset = renderHeadsetMarkup(frame.gear, pal.gear, pal.led, (1.2 * 208) / size, size >= 24, ids.h, pal.shade);
   if (lodFor(size) === "small") return [renderBodyMarkup(frame, pal, 0), headset + renderEyesMarkup(frame, pal)];
   const cheeks = frame.state === "error" ? "" : renderCheeksMarkup(eyeCenters(frame.eyes), frame.scale);
@@ -32,13 +23,11 @@ function layers(frame: BotFrame, ids: Ids, size: number): [string, string] {
   ];
 }
 
-// 몸을 상자의 약 70%로 키운다(엔진 기본 56%는 36px에서도 작아 보였다). 찾기 링은 상자 밖으로 조금 넘친다(overflow visible)
 const SCALE = 70;
 
 const sizing = (size: number): Pick<SampleOptions, "scale" | "size" | "style"> =>
   lodFor(size) === "small" ? { scale: SCALE, size, style: { eyeScale: SMALL_EYE_BOOST } } : { scale: SCALE, size };
 
-/** className: 상자 크기를 CSS로 바꿀 때(홈은 창 폭마다). 단계(lodFor)는 size로 정한다 */
 export function Tact({ state, size, animate = false, follow = false, label, className }: { state: BotState; size: number; animate?: boolean; follow?: boolean; label?: string; className?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo<Ids>(() => ({ gloss: `tact-gloss-${uid}`, goo: `tact-goo-${uid}`, h: `tact-h-${uid}` }), [uid]);
@@ -59,7 +48,6 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
     });
   };
 
-  // 시간은 0으로 돌리지 않고 앞 상태에서 섞는다. React가 방금 넣은 time 0 그림이 보이지 않게 칠하기 전에 다시 그린다
   useLayoutEffect(() => {
     const a = anim.current;
     if (a.track.state === state) return;
@@ -76,7 +64,6 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
     let seen = true;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      // 2ms 여유: rAF 간격이 16.6ms로 흔들려도 60fps가 30fps로 떨어지지 않는다
       if (now - a.last < 1000 / (a.quiet > 0.99 ? QUIET_FPS : LOD_FPS[lodFor(a.size)]) - 2) return;
       const dt = Math.min((now - a.last) / 1000, MAX_DT);
       a.clock += dt;
@@ -92,7 +79,6 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
       a.last = performance.now();
       if (a.running) raf = requestAnimationFrame(tick);
       else if (reduce.matches && a.fol.attention > 0) {
-        // 멈춘 얼굴이 포인터 쪽을 본 채로 남지 않게 한다
         a.fol = FOLLOW_REST;
         draw();
       }
@@ -125,7 +111,6 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
       document.removeEventListener("pointerout", away);
       window.removeEventListener("blur", blur);
     };
-    // draw는 ref와 ids만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animate, ids]);
 
@@ -162,7 +147,6 @@ export function Tact({ state, size, animate = false, follow = false, label, clas
   );
 }
 
-/** 요약·회의록·노트 완성의 "만드는 중" 줄: 쓰는 얼굴 + 원래 문장, 4초가 지나면 가벼운 한마디를 붙인다 (WORDS.md §4.33). 질문이 아니라 `질문이 꽤 넓네요`는 쓰지 않는다 */
 export function TactWorking({ children, className }: { children: React.ReactNode; className?: string }) {
   const slow = useElapsed(null, true) > FILLER_AFTER_MS;
   return (

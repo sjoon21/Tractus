@@ -1,6 +1,3 @@
-// 노트 화면 아래의 도구 막대 (MeetingView에서 옮김): 손잡이 · 택트 단추(메뉴) · 오른쪽 패널 탭 · 찾아 바꾸기 (docs/design/tact.md 3.2).
-// 탭 상태는 useRail이 들고 있고 여기서는 그리기만 한다. 택트 패널은 탭 대신 메뉴의 `대화 보기`로 간다.
-// 손잡이로 끌면 네 자리(아래 가운데·왼쪽·오른쪽, 오른쪽 세로) 중 가까운 곳에 붙는다. 누르거나 Enter·우클릭은 자리 메뉴를 연다.
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { GripHorizontal, GripVertical, TextSearch } from "lucide-react";
@@ -29,7 +26,6 @@ const ALIGN = { center: "center", left: "start", right: "end", side: "center" } 
 
 type Box = { left: number; top: number; width: number; height: number };
 
-/** 끄는 동안 놓을 자리의 점선 윤곽 (화면 기준). 크기는 지금 도크이고 가로↔세로가 바뀌면 너비·높이를 바꿔 어림한다 */
 function ghostBox(target: DockPos, area: Box, dock: Box, vertical: boolean): Box {
   const toSide = target === "side";
   const [w, h] = toSide === vertical ? [dock.width, dock.height] : [dock.height, dock.width];
@@ -55,33 +51,27 @@ export function NoteDock({
 }: {
   rail: Rail;
   memoNote: boolean;
-  /** 변환 전 노트: 대화가 없어 찾기를 보이지 않는다 */
   recorded: boolean;
-  /** 택트 단추의 얼굴과 글 (tact/actions.tactBusy) */
   busy: { state: BotState; text: string | null };
-  /** 교정이 맨 앞 작업일 때의 진행률 0..1 (없으면 막대 없음) */
   progress: number | null;
   actions: TactMenuAction[];
   onAction: (a: TactAction, question?: string) => void;
   onFind: () => void;
-  /** 고른 자리 (메뉴에 표시) */
   pos: DockPos;
-  /** 지금 그리는 자리: 좁은 창에서 세로는 아래 가운데다 (tact/prefs.effectiveDockPos) */
   shown: DockPos;
   onMove: (p: DockPos) => void;
-  /** 택트가 먼저 거는 말 (MeetingView가 고른다, tact/offer) */
   bubble?: { text: string; action?: string; onAction?: () => void; onClose: () => void } | null;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const { tabNow, memoSeen, minutesSeen, railCollapsed, showTab, pickTab, openTab } = rail;
   const tabs = rail.tabs.filter((k) => k !== "ask");
-  const focusTab = tabNow === "ask" ? tabs[0] : tabNow; // 택트 패널이 열려 있어도 탭 목록에 키보드로 들어올 수 있게
+  const focusTab = tabNow === "ask" ? tabs[0] : tabNow;
   const vertical = shown === "side";
   const grip = useRef<HTMLButtonElement>(null);
   const [posMenu, setPosMenu] = useState(false);
   const drag = useRef<{ x: number; y: number; moved: boolean; target: DockPos; area: Box; dock: Box; el: HTMLElement } | null>(null);
-  const dragged = useRef(false); // 끌기 뒤에 오는 click은 메뉴를 열지 않는다
+  const dragged = useRef(false);
   const [ghost, setGhost] = useState<{ box: Box; side: boolean } | null>(null);
   const endDrag = () => {
     if (drag.current) drag.current.el.style.transform = "";
@@ -94,7 +84,6 @@ export function NoteDock({
     const col = e.currentTarget.closest(".meeting")?.querySelector(".transcript-col");
     if (!el || !col) return;
     const r = col.getBoundingClientRect();
-    // 좁은 창에서는 본문이 길게 늘어나므로 보이는 부분만 잰다
     const top = Math.max(r.top, 0);
     const area = { left: r.left, top, width: r.width, height: Math.min(r.bottom, window.innerHeight) - top };
     const d = el.getBoundingClientRect();
@@ -120,7 +109,6 @@ export function NoteDock({
     dragged.current = true;
     if (g.target !== pos) onMove(g.target);
   };
-  // 택트는 알약 앞 끝에 걸쳐 솟은 원 안에 산다(목업 "가운데에 떠오른 봇", 2026-12-03 소유자 요청: Dock 높이에 맞춰 작게 그리면 자글자글하다)
   const tactBtn = (
     <button
       ref={btn}
@@ -133,10 +121,9 @@ export function NoteDock({
         setOpen((o) => !o);
       }}
       className="group grid size-15 place-items-center rounded-full border border-border bg-card p-0.5 shadow-pop outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
-      // 진행 고리: 교정 진행률만큼 원 둘레를 칠한다
       style={progress !== null ? { background: `conic-gradient(var(--primary) ${progress * 360}deg, var(--card) 0)` } : undefined}
     >
-      {/* 택트 SVG는 매 프레임 다시 그려져 누른 요소가 떼기 전에 사라진다: WebKit(앱 창)은 그러면 click을 보내지 않으므로 그림은 포인터를 받지 않는다 */}
+      {/* Quirk: 누른 요소가 떼기 전에 다시 그려지면 WebKit은 click을 보내지 않는다. */}
       <span className="pointer-events-none grid size-full place-items-center rounded-full bg-card group-aria-expanded:bg-accent">
         <Tact state={busy.state} size={56} animate />
       </span>
@@ -178,7 +165,6 @@ export function NoteDock({
             <div aria-hidden className={cn("pointer-events-none fixed z-50 border-2 border-dashed border-tact/45", ghost.side ? "rounded-[26px]" : "rounded-full")} style={{ left: ghost.box.left, top: ghost.box.top, width: ghost.box.width, height: ghost.box.height }} />,
             document.body,
           )}
-        {/* 일하는 동안 진행 글자(이름과 진행은 택트 단추의 aria-label에 있다). 세로에서는 단추 둘레 고리만 */}
         {!vertical && busy.text && (
           <span aria-hidden className="whitespace-nowrap px-1.5 text-[14px] font-medium tabular-nums">
             {busy.text}
@@ -194,10 +180,9 @@ export function NoteDock({
           aria-orientation={vertical ? "vertical" : undefined}
           className={cn("flex items-center gap-0.5", vertical && "flex-col")}
           onKeyDown={(e) => {
-            if (e.metaKey || e.ctrlKey || e.altKey) return; // Shift+←→도 탭을 옮긴다: 막지 않으면 재생 단축키가 큰 폭으로 되감는다
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
             const next = railKey(tabs, tabNow, e.code);
             if (!next) return;
-            // 재생 단축키(←→ 5초 이동)가 이 키를 다시 쓰지 않게 막는다: 전역 단축키는 defaultPrevented면 지나간다
             e.preventDefault();
             showTab(next);
             document.getElementById(`tab-${next}`)?.focus();

@@ -1,8 +1,6 @@
-// 앱 틀: lib.ts·App.tsx·pause.ts·panels.ts·rail.ts·menu.ts·print.ts·NewNoteMenu.tsx·trayText.ts·useOrganize.ts·ui/page.tsx·OpenSettings.tsx·GatedButton.tsx·ErrorDetail.tsx·ErrorBoundary.tsx
 import type { Dict } from "../i18n";
 
 export default {
-  // lib.ts: 참석자·목소리
   "참석자 {n}": "Speaker {n}",
   "{name} 님인가요? (일치율 {pct}%)": "Is this {name}? ({pct}% match)",
   "목소리를 등록하려면 이름을 입력하세요": "Enter a name to register this voice",
@@ -10,7 +8,6 @@ export default {
   "목소리 인식에 필요한 파일이 없어 목소리를 등록할 수 없습니다. 이름만 바꿀 수 있습니다.": "The files needed for voice recognition are missing, so voices can’t be registered. You can still rename the speaker.",
   "메모 {line}번째 줄": "Memo line {line}",
 
-  // lib.ts: 검색
   "검색하지 못했습니다": "Search failed",
   "검색 결과를 읽지 못했습니다": "Couldn’t read the search results",
   "스마트 검색 엔진이 변환 엔진 위치에 없어 단어 일치로만 찾습니다 (노트 {n}개)": [
@@ -23,7 +20,6 @@ export default {
   ],
   "스마트 검색 준비 완료 (노트 {n}개)": ["Smart search ready ({n} note)", "Smart search ready ({n} notes)"],
 
-  // lib.ts: 진행 단계
   "음성 파일 불러오는 중…": "Loading audio…",
   "목소리 구간 분석 중…": "Finding speech…",
   "말하는 사람 구분 중…": "Detecting speakers…",
@@ -41,13 +37,11 @@ export default {
   "실시간 텍스트 변환": "Live transcription",
   "준비 중…": "Preparing…",
 
-  // lib.ts: 프로세스 종료
   "{sentence} (종료 코드 {code})": "{sentence} (exit code {code})",
   "작업이 예기치 않게 끝났습니다": "The task ended unexpectedly",
   "녹음이 예기치 않게 끝났습니다": "The recording ended unexpectedly",
   "실시간 변환이 예기치 않게 끝났습니다": "Live transcription ended unexpectedly",
 
-  // lib.ts: 경고 (WARNING_TEXT)
   "이미 텍스트로 변환한 파일입니다.": "This file was already transcribed.",
   "참석자 구분에 필요한 파일이 없어 참석자 구분 없이 변환했습니다.": "The files needed for speaker detection are missing, so the file was transcribed without speakers.",
   "말하는 사람을 구분하지 못해 참석자 구분 없이 변환했습니다. 노트에서 참석자를 직접 지정할 수 있습니다.": "Couldn’t detect speakers, so the file was transcribed without them. You can assign speakers in the note.",
@@ -64,7 +58,6 @@ export default {
   "상대방 소리(시스템 오디오)가 5초 동안 들리지 않습니다. 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음 권한을 확인하세요.": "No sound from the other side (system audio) for 5 seconds. Check System Settings > Privacy & Security > Screen & System Audio Recording.",
   "에코 제거 없이 녹음을 계속합니다. 스피커 소리가 마이크에 섞여 같은 말이 두 번 기록될 수 있습니다.": "Recording continues without echo cancellation. Sound from the speakers may reach the microphone and be recorded twice.",
 
-  // lib.ts: 오류 (ERROR_TEXT)
   "음성 파일을 읽지 못했습니다. 소리가 있는 오디오·동영상 파일인지 확인하세요.": "Couldn’t read the audio. Make sure the file is audio or video with sound.",
   "음성 파일을 읽는 데 필요한 ffmpeg가 없습니다. 터미널에서 brew install ffmpeg로 설치하세요.": "ffmpeg is needed to read audio and isn’t installed. Install it in Terminal with brew install ffmpeg.",
   "녹음된 소리가 없습니다. 마이크 권한과 입력 장치를 확인하세요.": "No sound was recorded. Check microphone permission and the input device.",
@@ -94,7 +87,6 @@ export default {
   "노트를 찾을 수 없습니다. 삭제되었거나 옮겨졌을 수 있습니다.": "Can’t find the note. It may have been deleted or moved.",
   "이 Mac은 메모리가 16 GB 미만이라 실시간 텍스트 변환을 켜지 않습니다. 녹음은 정상 진행되고, 녹음 종료 후 텍스트로 변환합니다.": "This Mac has less than 16 GB of memory, so live transcription stays off. Recording works as usual and is transcribed when it ends.",
 
-  // lib.ts: 작업별 기본 오류 (JOB_ERROR)
   "텍스트로 변환하지 못했습니다": "Couldn’t transcribe",
   "녹음을 저장하지 못했습니다": "Couldn’t save the recording",
   "요약하지 못했습니다": "Couldn’t summarize",
@@ -102,13 +94,11 @@ export default {
   "답변을 받지 못했습니다": "Couldn’t get an answer",
   "실시간 변환이 일시 중지되었습니다 (녹음은 정상 진행 중)": "Live transcription paused (recording continues normally)",
 
-  // lib.ts: 녹음 방식
   "대면 녹음": "In person",
   "마이크 하나로 방 안의 모든 사람을 녹음합니다. 노트북을 테이블 가운데에 두세요.": "Records everyone in the room with one microphone. Place your laptop in the middle of the table.",
   "화상·하이브리드": "Video call or hybrid",
   "상대방 소리(시스템 오디오)와 내 마이크를 함께 녹음합니다. 스피커로 들어도 에코를 제거합니다.": "Records the other side (system audio) and your microphone together. Echo is removed even when you use speakers.",
 
-  // lib.ts: 내보내기·요약 복사
   텍스트: "Text",
   "[시각] 참석자: 대화 내용": "[time] Speaker: transcript",
   "대화 내용 + 요약": "Transcript + summary",
@@ -121,10 +111,8 @@ export default {
   "결정 사항": "Decisions",
   주제: "Topics",
 
-  // print.ts: "Fri, 2 October 2026"
   "{month} {day}일 ({weekday})": "{weekday}, {day} {month}",
 
-  // pause.ts·panels.ts: 녹음 단추
   "소리 받기를 잠시 멈춥니다. 멈춘 시간은 녹음에 들어가지 않습니다": "Stops listening for now. Paused time isn’t recorded",
   "녹음을 이어서 합니다. 마이크 사용 표시는 녹음을 끝낼 때까지 켜져 있습니다": "Continue recording. The microphone indicator stays on until you end the recording",
   "일시정지됨 {time}": "Paused {time}",
@@ -142,18 +130,15 @@ export default {
   "오른쪽 패널 펼치기": "Expand right panel",
   "변환 대기 중인 녹음 {n}개": ["{n} recording waiting to transcribe", "{n} recordings waiting to transcribe"],
 
-  // rail.ts
   "요약과 택트": "Summary and Tact",
   "요약, 회의록, 택트, 메모": "Summary, minutes, Tact, memo", // words-ok: 회의록은 문서 이름
 
-  // menu.ts·NewNoteMenu.tsx
   글쓰기: "Write",
   "파일 가져오기": "Import file",
   "새 노트": "New note",
   "새 노트: 글쓰기, 녹음, 파일 가져오기 (⌘N은 바로 글쓰기)": "New note: write, record, or import a file (⌘N starts writing)",
   "새 노트 만들기": "Create a note",
 
-  // trayText.ts
   "메뉴 막대에 Tractus 표시": "Show Tractus in the menu bar",
   "창을 닫아도 메뉴 막대에 남기기": "Keep in the menu bar when the window closes",
   "창을 닫아도 녹음과 변환이 이어집니다.": "Recording and transcription continue after you close the window.",
@@ -168,16 +153,13 @@ export default {
   "녹음을 끝낼까요?": "Stop recording?",
   "녹음할까요?": "Record it?",
 
-  // useOrganize.ts
   "목록 순서를 저장하지 못했습니다: {error}": "Couldn’t save the sort order: {error}",
   "‘{title}’ 노트를 ‘{folder}’ 폴더로 옮겼습니다": "Moved “{title}” to “{folder}”",
   "‘{title}’ 노트를 폴더에서 뺐습니다": "Removed “{title}” from its folder",
 
-  // ui/page.tsx·GatedButton.tsx
   뒤로: "Back",
   "지금 쓸 수 없는 이유": "Why this isn’t available",
 
-  // App.tsx
   "녹음 방식을 저장하지 못했습니다: {error}": "Couldn’t save the recording mode: {error}",
   파일: "File",
   "이미 텍스트로 변환한 파일입니다 — {name}": "Already transcribed — {name}",
@@ -242,7 +224,6 @@ export default {
   "노트 목록 폭 조절": "Resize note list",
   "오른쪽 패널 폭 조절": "Resize right panel",
 
-  // ErrorBoundary.tsx: 화면을 그리다 오류가 났을 때
   "화면을 그리지 못했습니다": "Something went wrong showing this screen",
   "다시 불러오면 대부분 해결됩니다. 노트는 그대로 있습니다.": "Reloading usually fixes it. Your notes are safe.",
   "다시 불러오기": "Reload",

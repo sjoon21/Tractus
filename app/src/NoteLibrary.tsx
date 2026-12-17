@@ -1,6 +1,3 @@
-// 사이드바의 노트 목록 전체 (docs/desktop.md §2.12): 제목 거르기·순서 → 즐겨찾기 → 폴더 → 태그 → 전체 노트.
-// 폴더·태그를 고르면 `전체 노트`가 그 노트만 보인다 (태그를 여럿 고르면 모두 붙은 노트). 즐겨찾기·폴더·태그 구역과 `전체 노트`의 달은 접을 수 있고 접은 상태는 이 Mac의 브라우저 저장소에 둔다.
-// 노트가 많아져도 길어지지 않게: 이번 달·지난달만 펼쳐 두고(`monthIsOpen`), 검색창과 달 머리글은 스크롤해도 위에 붙어 있다.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MeetingInfo } from "./api";
 import { FolderTree } from "./FolderTree";
@@ -23,7 +20,7 @@ function readFold(): SidebarFold {
   try {
     return parseFold(localStorage.getItem(FOLD_KEY));
   } catch {
-    return DEFAULT_FOLD; // 저장소를 못 쓰면(비공개 창 등) 기본값
+    return DEFAULT_FOLD;
   }
 }
 
@@ -51,11 +48,8 @@ export function NoteLibrary({
   notes: MeetingInfo[];
   activeId: string | null;
   onOpen: (id: string) => void;
-  /** 변환 줄에 있는 노트의 차례 (변환 전 노트의 줄 배지). 없으면 아무 노트도 변환 중이 아니다 */
   convertSlots?: ReadonlyMap<string, "running" | "queued">;
-  /** 변환 전 노트의 `텍스트로 변환` */
   onConvert?: (id: string) => void;
-  /** 노트 줄의 `삭제…`·밀어서 나온 `삭제`: 확인 창을 띄운다 (App.askDelete) */
   onDelete?: (target: DeleteTarget) => void;
 }) {
   const org = useOrganize();
@@ -64,7 +58,6 @@ export function NoteLibrary({
     try {
       localStorage.setItem(FOLD_KEY, JSON.stringify(fold));
     } catch {
-      /* 저장하지 못해도 이번 화면에서는 그대로 쓴다 */
     }
   }, [fold]);
   const toggle = (k: "favorites" | "folders" | "tags") => setFold((f) => ({ ...f, [k]: !f[k] }));
@@ -96,7 +89,6 @@ export function NoteLibrary({
   };
   const renderMonth = (m: MonthGroup<MeetingInfo>) => {
     const label = dayParts(`${m.key}-01`).month || m.key;
-    // 걸러 낸 결과는 모두 보인다. 직접 정한 값이 없으면 열어 둔 노트가 든 달과 이번 달·지난달을 편다
     const open = filtered || (m.key in fold.months ? fold.months[m.key] : m.days.some((d) => d.items.some((n) => n.id === activeId)) || monthIsOpen(fold, m.key));
     const id = `side-month-${m.key}`;
     return (
@@ -113,7 +105,7 @@ export function NoteLibrary({
     );
   };
 
-  if (notes.length === 0 && org.folders.length === 0) return null; // 아무것도 없을 때는 도구도 보이지 않는다 (App의 빈 상태 안내만)
+  if (notes.length === 0 && org.folders.length === 0) return null;
   return (
     <>
 

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// AI 공급자 선택: 한 화면(요약 탭)에서 고르면 같은 기능을 쓰는 다른 화면(스마트 교정)도 따라간다.
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -29,7 +28,7 @@ test("한 곳에서 고른 공급자를 다른 인스턴스도 따른다", async
   act(() => summary.result.current.choose("gemini"));
   expect(polish.result.current.provider).toBe("gemini");
   expect(polish.result.current.providerLabel).toBe("Gemini");
-  expect(ask.result.current.provider).toBe("upstage"); // 질문은 따로 기억한다
+  expect(ask.result.current.provider).toBe("upstage");
   act(() => summary.result.current.choose("custom"));
   expect(polish.result.current.providerLabel).toBe("직접 입력 · 127.0.0.1:8317");
   expect(polish.result.current.baseUrls.custom).toBe("http://127.0.0.1:8317/v1");

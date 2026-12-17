@@ -1,4 +1,3 @@
-// 밀어서 삭제: 쌓기 문턱·세로 무시·한 줄만 열림·바깥 누르기/Esc/스크롤로 닫힘. document는 EventTarget으로 흉내 낸다.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setSwiped, SWIPE_GAP_MS, SWIPE_PX, swipedId, swipeStep, swipeWheel } from "./noteSwipe";
 

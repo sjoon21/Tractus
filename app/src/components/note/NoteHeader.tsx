@@ -1,4 +1,3 @@
-// 노트 머리 막대 (MeetingView에서 옮김, 동작 그대로): 날짜·시각, 단어 싱크 맞추기, 파일로 추가(메모 노트), 내보내기, 더 보기(삭제).
 import { useState } from "react";
 import { AudioLines, MoreHorizontal, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -42,10 +41,8 @@ export function NoteHeader({
   hasAudio: boolean;
   align: ReturnType<typeof useAlign>;
   alignGate: Decision;
-  /** 글만 있는 노트에 녹음 추가 (attach.ts). 없으면 단추가 없다 */
   attach?: AttachControls;
   exp: ReturnType<typeof useNoteExport>;
-  /** 노트를 지울 수 없는 이유 (없으면 지울 수 있다) */
   deleteWhy: string | null;
   onDelete: () => void;
 }) {
@@ -85,7 +82,6 @@ export function NoteHeader({
           onPick={(f) => void exp.exportAs(f)}
           onObsidian={() => void exp.toObsidian()}
           onPrint={() => {
-            // 메모는 쓰던 글까지 인쇄한다
             void flushMemos().then((ok) => ok && exp.setPrintNonce((n) => n + 1));
           }}
         />

@@ -1,4 +1,3 @@
-// 요약 탭 화면이 그려지는지 (서버 렌더). 메뉴·대화상자의 상호작용은 순수 로직(summaries.test.ts, summaryQueue.test.ts)과 손으로 확인한다.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
@@ -38,7 +37,7 @@ describe("새 요약 섹션 렌더러", () => {
     expect(out).toContain('<span class="action-meta"><span>김민수</span><span>금요일</span></span>');
     expect(out).toContain('<i class="chip">s0003</i>');
     expect(out).toContain('<i class="chip">m0001</i>');
-    expect(out).toContain('<i class="chip">-</i>'); // 근거가 없는 항목도 칩 자리는 호출한다 (칩이 스스로 비운다)
+    expect(out).toContain('<i class="chip">-</i>');
   });
 });
 
@@ -73,7 +72,7 @@ describe("요약 탭", () => {
     const out = html(createElement(SummariesPanel, props));
     expect(out).toContain("요약 유형 고르기");
     expect(out).toContain('aria-haspopup="true"');
-    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>요약 만들기<\/button>/); // 유형을 읽기 전에는 만들 수 없다
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>요약 만들기<\/button>/);
     expect(out).not.toContain("role=\"tablist\"");
   });
 });
@@ -86,7 +85,7 @@ describe("직접 프롬프트 대화상자", () => {
     expect(out).toContain('placeholder="예: 고객이 말한 불만을');
     expect(out).toContain("0 / 4,000");
     expect(out).toContain("템플릿으로 저장");
-    expect(out).not.toContain("이름 (40자까지)"); // 저장을 켜기 전에는 이름 칸이 없다
+    expect(out).not.toContain("이름 (40자까지)");
   });
   test("처음부터 오류를 보이지 않는다", () => {
     expect(out).not.toContain("요약 방법을 입력하세요.");

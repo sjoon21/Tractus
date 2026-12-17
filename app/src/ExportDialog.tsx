@@ -8,10 +8,6 @@ import { cn } from "@/components/ui/utils";
 
 export type ExportPick = ReturnType<typeof exportSelection>;
 
-/**
- * Markdown·Word 내보내기에 넣을 내용을 고르는 창 (exportPick.ts). 네이티브 모달 `<dialog>`다.
- * 처음 선택은 지난번에 끈 종류만 뺀 전부이고, `내보내기`를 누르면 그 선택을 기억한 뒤 저장 대화상자로 간다. 아무것도 고르지 않으면 `내보내기`를 막는다. Esc는 취소.
- */
 export function ExportDialog({ label, items, onDone }: { label: string; items: ExportItem[]; onDone: (pick: ExportPick | null) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [checked, setChecked] = useState(() => initialPick(items, loadPicks()));

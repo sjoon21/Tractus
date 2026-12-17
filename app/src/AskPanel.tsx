@@ -1,5 +1,3 @@
-// 회의 질의 패널 (docs/roadmap.md §3 6.3). 회의 오른쪽 레일의 '질문' 탭과 전체 회의 패널(⌘J)이 같이 쓴다.
-// 인라인 인용 칩은 open-webui의 인용 UI에서 아이디어만 얻었다(코드는 쓰지 않음).
 import { listen } from "@tauri-apps/api/event";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, errFull, errText, type ChatEntry } from "./api";
@@ -26,10 +24,6 @@ import { Select } from "@/components/ui/select";
 import { Tact } from "@/components/ui/tact";
 import { cn } from "@/components/ui/utils";
 
-/**
- * memoNote: 이 노트가 메모 노트인가. memoLines: 줄 ID → 본문의 줄 번호 (인용 칩 `n번째 줄`).
- * 메모 노트는 대화가 곧 줄이고, 녹음 노트는 사용자가 적은 메모의 줄(`m0003`)이 들어 있다. 메모는 시각이 없다
- */
 export type AskScope = { kind: "meeting"; id: string; starts: Map<string, number>; memoLines?: Map<string, number>; memoNote?: boolean } | { kind: "global" };
 type Turn = { id: string; question: string; state: AskState; providerLabel?: string | null };
 type OnCite = (meetingId: string, segId: string, t: number) => void;
@@ -40,12 +34,6 @@ const fromEntry = (e: ChatEntry, i: number): Turn => ({
   state: { ...START_ASK, phase: "done", answer: e.answer, citations: e.citations, provider: e.provider, model: e.model },
 });
 
-/**
- * notes: 지금 있는 노트의 ID들 (전체 범위 질문용). 목록에 없는 노트를 가리키는 인용 칩은 삭제된 노트로 보고 누를 수 없게 한다.
- * 목록이 바뀔 때마다 새로 판단하므로 답을 쓰는 사이에 지워진 노트도 따라간다. 아직 목록을 못 읽었으면 null
- * folders: 전체 범위 질문의 폴더 고르기 (하위 폴더 포함). 고른 값은 저장하지 않는다
- * request: 택트 메뉴에서 보낸 질문 (nonce마다 한 번). onRequestDone: 받았다. onPhase: 묻는 중인 질문의 단계 (없으면 null)
- */
 export function AskPanel({
   scope,
   onCite,
@@ -73,8 +61,8 @@ export function AskPanel({
   const [llm, setLlm] = useState<LlmConfig | null>(null);
   const [draft, setDraft] = useState("");
   const [range, setRange] = useState({ from: "", to: "" });
-  const [rangeOpen, setRangeOpen] = useState(false); // 기간은 필요할 때만 편다 (값이 있으면 늘 보인다)
-  const [pickedFolder, setFolder] = useState(""); // "" 모든 노트, "none" 폴더 없는 노트, 폴더 ID
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [pickedFolder, setFolder] = useState("");
   const folder = askFolder(pickedFolder, folders.map((f) => f.id));
   const services = useLlmServices("ask");
   const provider = services.provider;
@@ -87,7 +75,6 @@ export function AskPanel({
     if (!meetingId) return;
     let alive = true;
     api.loadChat(meetingId).then(
-      // 기록을 읽는 사이에 보낸 질문은 뒤에 둔다
       (entries) => alive && setTurns((ts) => [...entries.map(fromEntry), ...ts]),
       (e) => alive && setLoadError(t("지난 질문을 읽지 못했습니다: {error}", { error: errText(e) })),
     );
@@ -97,7 +84,6 @@ export function AskPanel({
   }, [meetingId]);
 
   useEffect(() => {
-    // 보내기 전 안내는 고른 서비스 기준이다. 설정에서 키·서비스를 바꾸면 다시 읽는다 (질문 서랍은 닫아도 계속 떠 있다)
     const refetch = () => void api.llmConfig(provider).then(setLlm, () => setLlm(null));
     refetch();
     window.addEventListener(KEY_CHANGED, refetch);
@@ -109,15 +95,12 @@ export function AskPanel({
     return () => void un.then((f) => f());
   }, []);
 
-  // 묻는 중인 질문의 단계를 올린다 (택트 얼굴). 화면을 떠나면 null
   const phase = running?.state.phase ?? null;
   useEffect(() => onPhase?.(phase), [phase, onPhase]);
   useEffect(() => () => onPhase?.(null), [onPhase]);
 
-  // 화면을 떠나면 진행 중인 질문을 멈춘다 (프로세스가 남지 않게)
   useEffect(() => () => void (runningId.current && api.askCancel(runningId.current).catch(() => {})), []);
 
-  // 맨 아래를 보고 있으면 새 질문·스트리밍 답을 따라간다. 위로 올려 읽는 중이면 그대로 둔다
   const end = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   useEffect(() => {
@@ -132,11 +115,9 @@ export function AskPanel({
   }, [turns]);
 
   const flushing = useRef(false);
-  /** text가 있으면 입력칸 대신 그 질문을 보낸다 (택트 메뉴). 입력칸의 쓰던 글은 그대로 둔다 */
   const send = async (text?: string) => {
     const question = (text ?? draft).trim();
     if (!question || running || flushing.current) return;
-    // 쓰던 메모를 먼저 저장한다 (질문이 저장된 글을 읽는다). 저장하지 못하면 묻지 않고 질문을 남겨 둔다 (오류는 편집기가 보인다)
     flushing.current = true;
     const saved = await flushMemos().finally(() => (flushing.current = false));
     if (!saved) return;
@@ -152,7 +133,6 @@ export function AskPanel({
       setTurns((ts) => ts.map((x) => (x.id === job ? { ...x, state: { ...x.state, phase: "error", error: errFull(e), errorCode: APP_ERROR } } : x)));
     }
   };
-  // 택트 메뉴에서 보낸 질문: 공급자를 읽은 뒤, 답하는 중이면 그 답이 끝난 뒤 한 번만 보낸다 (send가 버리지 않게)
   useTactRequest(request ? { action: "ask", ...request } : null, onRequestDone, "ask", services.loaded && !running && !flushing.current, false, (r) => void send(r.question));
 
   const cancel = () => {
@@ -161,7 +141,6 @@ export function AskPanel({
     api.askCancel(running.id).catch(() => {});
   };
 
-  // 다음 질문이 갈 곳은 지금 설정(TRACTUS_LLM_PROVIDER)이다. 지난 답이 간 곳은 각 턴에 따로 적는다
   const notice = llm && sendNotice(llm);
 
   return (
@@ -200,7 +179,6 @@ export function AskPanel({
       <div ref={end} aria-hidden />
 
       <form
-        // 바닥에 붙는 입력: 위로 흘러가는 답이 비치지 않게 놓인 곳의 바탕을 깐다 (노트 패널은 본문 바탕, 질문 서랍은 muted)
         className={cn("sticky bottom-0 mt-4 flex flex-col gap-2 pt-2 pb-4", "bg-background")}
         onSubmit={(e) => {
           e.preventDefault();
@@ -250,7 +228,6 @@ export function AskPanel({
             onCompositionStart={() => (composing.current = true)}
             onCompositionEnd={() => (composing.current = false)}
             onKeyDown={(e) => {
-              // 한글 조합 중 Enter는 조합만 끝낸다 (lib.isImeKey)
               if (e.key !== "Enter" || e.shiftKey || isImeKey(e.nativeEvent, composing.current)) return;
               e.preventDefault();
               void send();
@@ -279,7 +256,6 @@ const EXAMPLES_ALL = [t("지난주에 정한 것을 정리해 줘"), t("내가 �
 const EXAMPLES_NOTE = [t("이 노트를 세 줄로 요약해 줘"), t("정한 것과 할 일을 알려 줘"), t("숫자나 날짜가 나온 부분은?")];
 
 const DATE = cn(inputClass, "h-7 w-auto px-1.5 text-xs");
-/** 기다리는 동안 상태 글자 위로 빛이 지나간다 (prompt-kit Text Shimmer). 움직임 줄이기면 그냥 글자 */
 const SHIMMER = "bg-[linear-gradient(90deg,var(--subtle-foreground)_0%,var(--subtle-foreground)_40%,var(--foreground)_50%,var(--subtle-foreground)_60%,var(--subtle-foreground)_100%)] bg-[length:200%_100%] bg-clip-text text-transparent animate-shine motion-reduce:animate-none motion-reduce:bg-none motion-reduce:text-subtle-foreground";
 
 const FACE: Partial<Record<AskState["phase"], BotState>> = { starting: "thinking", retrieve: "retrieve", answer: "writing", error: "error" };
@@ -289,9 +265,7 @@ function TurnItem({ turn: { question, state: s, providerLabel }, index, scope, o
   const ctx = { meetingId: scope.kind === "meeting" ? scope.id : undefined, citations: s.citations, sources: s.sources, starts: scope.kind === "meeting" ? scope.starts : undefined };
   const asking = isAsking(s);
   const line = tactLine(scope.kind, s, scope.kind === "meeting" ? scope.starts.size : 0);
-  // 같은 한마디가 4초 넘게 이어지면 가벼운 한마디로 (전체 질문은 찾은 곳이 오면 한마디가 바뀌므로 단계가 아니라 한마디로 잰다)
   const slow = useElapsed(line, asking) > FILLER_AFTER_MS;
-  // 지난 턴(기록)은 처음부터 쉬고, 방금 끝난 턴은 2초 동안 done 얼굴
   const [rested, setRested] = useState(() => !asking);
   useEffect(() => {
     if (s.phase !== "done" || rested) return;
@@ -320,7 +294,6 @@ function TurnItem({ turn: { question, state: s, providerLabel }, index, scope, o
                 const to = citeTarget(p, ctx);
                 const src = to && s.sources.find((x) => x.meeting_id === to.meetingId && x.segment_id === to.segId);
                 const memo = !!to && isMemoCite({ segment_id: to.segId, source: src?.source }, inMemoNote(scope, memoIds, to.meetingId, to.line));
-                // 줄 번호는 지금 노트의 줄을 먼저 보고(고쳐졌을 수 있다), 없으면 인용에 실린 줄
                 const label = to && chipLabel(to.t, { src: scope.kind === "global" ? src : undefined, memo, tagged: isTaggedMemo({ segment_id: to.segId, source: src?.source }), line: (scope.kind === "meeting" ? scope.memoLines?.get(to.segId) : undefined) ?? to.line });
                 return to ? (
                   <CiteChip
@@ -330,7 +303,7 @@ function TurnItem({ turn: { question, state: s, providerLabel }, index, scope, o
                     gone={scope.kind === "global" && isNoteGone(notes, to.meetingId)}
                     onClick={() => onCite(to.meetingId, to.segId, to.t)}
                   />
-                ) : null; // 풀리지 않은 인용은 그리지 않는다 (내부 ID를 보이지 않는다)
+                ) : null;
               })}
             </p>
           )}
@@ -349,7 +322,6 @@ function TurnItem({ turn: { question, state: s, providerLabel }, index, scope, o
   );
 }
 
-/** 실패: 코드 문장 또는 "답변을 받지 못했습니다" + 원래 문구(자세히) */
 function AskError({ error, code, provider }: { error: string; code: string | null; provider?: string | null }) {
   const e = llmErrorView("ask", error, code, provider);
   return (
@@ -361,10 +333,8 @@ function AskError({ error, code, provider }: { error: string; code: string | nul
   );
 }
 
-/** 회의 범위는 시각만, 전체 범위는 날짜도 ("10/2 5:31"). 메모는 시각 대신 줄 (ask.citeLabel) */
 const chipLabel = (sec: number, o: { src?: AskSource | null; memo?: boolean; tagged?: boolean; line?: number }): string => citeLabel(sec, { date: o.src?.date, memo: o.memo, tagged: o.tagged, line: o.line });
 
-/** gone: 삭제된 노트의 인용. 누를 수 없고 설명만 보인다 (오류 없이) */
 function CiteChip({ label, title, gone, onClick }: { label: string; title: string; gone?: boolean; onClick: () => void }) {
   return (
     <button type="button" className={cn(CHIP, "mx-0.5 align-[0.1em]", gone && "cursor-default line-through opacity-60 hover:border-border-strong hover:bg-transparent hover:text-muted-foreground")} title={gone ? NOTE_GONE : title} aria-disabled={gone || undefined} aria-label={gone ? `${label} (${NOTE_GONE})` : undefined} onClick={gone ? undefined : onClick}>
@@ -402,6 +372,5 @@ function Sources({ sources, scope, onCite, notes, memoIds }: { sources: AskSourc
   );
 }
 
-/** 인용이 메모 노트의 것인가: 노트 안 질문은 노트가 메모인지, 전체 질문은 노트 목록의 종류나 인용에 실린 줄 번호로 */
 const inMemoNote = (scope: AskScope, memoIds: ReadonlySet<string> | undefined, meetingId: string, line?: number): boolean =>
   scope.kind === "meeting" ? !!scope.memoNote : !!memoIds?.has(meetingId) || line !== undefined;

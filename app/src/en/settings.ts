@@ -1,8 +1,6 @@
-// SettingsView·LlmKeySettings·llmKey·LlmServicePicker·TemplatesSettings·obsidian·calendar·onboarding·tips·OnboardingCard·CoachMark (설정·AI 키·요약 템플릿·Obsidian·캘린더·처음 사용 안내)
 import type { Dict } from "../i18n";
 
 export default {
-  // 설정 화면
   "데이터 위치": "Data location",
   "노트와 녹음이 저장되는 폴더": "Folder where notes and recordings are stored",
   "미리보기는 저장하지 않고, 녹음을 끝내면 정식으로 변환합니다. 메모리 16 GB 미만 Mac에서는 켜지지 않습니다.": "The preview is not saved. Recordings are fully transcribed when you stop. Not available on Macs with less than 16 GB of memory.",
@@ -23,7 +21,6 @@ export default {
   업데이트: "Updates",
   "설정 구역": "Settings sections",
 
-  // 참석자 목소리 프로필
   "참석자 목소리 프로필": "Speaker voice profiles",
   "노트에서 참석자 이름을 바꿀 때 등록합니다. 다음 녹음부터 이름을 제안합니다. 목소리는 이 Mac에만 저장됩니다.": "Register a voice when you rename a speaker in a note. Future recordings will suggest the name. Voices are stored only on this Mac.",
   "목소리 인식 방식이 바뀌었습니다. 다시 등록하세요.": "Voice recognition has changed. Register voices again.",
@@ -39,7 +36,6 @@ export default {
   "{date} 등록": "registered {date}",
   "{name} 목소리 삭제": "Delete voice for {name}",
 
-  // AI 공급자·API 키 (llmKey.ts·LlmKeySettings.tsx·LlmServicePicker.tsx)
   "API 키를 입력하세요.": "Enter an API key.",
   "API 키는 {min}자에서 {max}자 사이여야 합니다.": "API key must be {min}–{max} characters.",
   "API 키 중간에 공백이나 줄바꿈이 있습니다. 키만 그대로 붙여 넣으세요.": "The API key contains spaces or line breaks. Paste only the key.",
@@ -87,7 +83,6 @@ export default {
   "API 키를 삭제할까요?": "Delete API key?",
   "이 Mac에 저장된 {name} 키를 지웁니다. 키를 다시 등록하기 전에는 이 공급자로 요약과 질문을 쓸 수 없습니다.": "This deletes the {name} key saved on this Mac. You cannot use this provider for summaries and questions until you add a key again.",
 
-  // 스마트 검색 엔진
   "스마트 검색 엔진": "Smart search engine",
   "KURE-v3 (한국어 특화 · 추천)": "KURE-v3 (Korean-optimized, recommended)",
   "Qwen3-Embedding 0.6B (경량 · 다국어)": "Qwen3-Embedding 0.6B (lightweight, multilingual)",
@@ -101,7 +96,6 @@ export default {
   "스마트 검색 엔진을 KURE-v3로 바꿨습니다. 검색 정보를 새로 만듭니다.": "Switched smart search engine to KURE-v3. Rebuilding search data.",
   "스마트 검색 엔진을 Qwen3-Embedding 0.6B로 바꿨습니다. 검색 정보를 새로 만듭니다.": "Switched smart search engine to Qwen3-Embedding 0.6B. Rebuilding search data.",
 
-  // 요약 템플릿
   "‘{name}’ 요약 유형을 저장했습니다.": "Saved summary type “{name}”.",
   "‘{name}’ 요약 유형을 삭제했습니다.": "Deleted summary type “{name}”.",
   "요약 템플릿": "Summary templates",
@@ -123,7 +117,6 @@ export default {
   "한 줄 설명 (선택, {n}자까지)": "One-line description (optional, up to {n} characters)",
   "요약 방법": "Instructions",
 
-  // Obsidian
   "볼트로 보내기": "Send to vault",
   볼트: "Vault",
   "노트를 볼트의 Tractus 폴더에 Markdown으로 보냅니다.": "Sends notes as Markdown to the Tractus folder in your vault.",
@@ -140,7 +133,6 @@ export default {
   덮어쓰기: "Overwrite",
   "Obsidian으로 보내지 못했습니다: {error}": "Could not send to Obsidian: {error}",
 
-  // 캘린더
   캘린더: "Calendar",
   "캘린더 연결": "Connect calendar",
   "곧 시작하는 일정을 홈에 보여 주고, 그 일정 제목과 참석자 이름으로 녹음합니다. 일정은 이 Mac에서만 읽습니다.": "Shows upcoming events on Home and records with the event title and attendee names. Events are read only on this Mac.",
@@ -156,7 +148,6 @@ export default {
   "{n}분 뒤": "in {n} min",
   "{names} 외 {n}명": ["{names} and {n} other", "{names} and {n} others"],
 
-  // 처음 사용 안내 (체크리스트·기능 안내)
   "Tractus 시작하기": "Get started with Tractus",
   예시: "Sample",
   도움말: "Help",

@@ -26,7 +26,7 @@ describe("단어 싱크 작업 저장소", () => {
     await store.start("n2");
     store.cancel("n2");
     expect(cancelled).toEqual(["job2"]);
-    store.dispatch({ job: "job2", event: "exit", code: null, stderr: "" }); // kill된 프로세스의 exit
+    store.dispatch({ job: "job2", event: "exit", code: null, stderr: "" });
     expect(store.get("n2").running).toBe(false);
     store.cancel("n2");
     store.cancel("없는 노트");
@@ -41,9 +41,8 @@ describe("단어 싱크 작업 저장소", () => {
     expect(started).toEqual([{ job: "job1", noteId: "n1" }]);
     store.dispatch({ job: "job1", event: "stage", stage: "align" });
     store.dispatch({ job: "job1", event: "progress", done: 3, total: 10 });
-    // MeetingView를 닫았다 다시 열어도 (저장소는 그대로) 단계와 진행률이 이어진다
     expect(store.get("n1")).toMatchObject({ running: true, stage: "align", done: 3, total: 10 });
-    expect(store.get("n2").running).toBe(false); // 다른 노트는 영향이 없다
+    expect(store.get("n2").running).toBe(false);
   });
 
   test("이 노트의 단어 싱크가 도는 동안 또 시작하지 않는다 (다른 노트는 시작한다)", async () => {
@@ -59,7 +58,7 @@ describe("단어 싱크 작업 저장소", () => {
     const { store, finished } = setup();
     await store.start("n1");
     store.dispatch({ job: "job1", event: "done", meeting_id: "n1", meeting_dir: "/x" });
-    expect(finished).toEqual([]); // exit 전에는 끝나지 않았다
+    expect(finished).toEqual([]);
     store.dispatch({ job: "job1", event: "exit", code: 0, stderr: "" });
     expect(finished).toHaveLength(1);
     expect(finished[0]).toMatchObject({ noteId: "n1", ok: true });

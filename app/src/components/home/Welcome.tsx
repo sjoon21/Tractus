@@ -1,4 +1,3 @@
-// 첫 화면: 큰 택트(HomeTact: 인사·변환 진행·⌘J 입구)·곧 시작하는 일정·시작하기 목록·이번 주 띠(WeekStrip)·최근 노트·단축키. 만들기는 사이드바 녹음 단추·새 노트 메뉴가 맡는다(v3.106: 같은 일을 하는 큰 타일을 두지 않는다).
 import { useEffect, useMemo, useState } from "react";
 import { type CalendarEvent, type MeetingInfo } from "../../api";
 import { attendeeLine, CARD_LABEL, CARD_RECORD, eventWhen, useNextEvent } from "../../calendar";
@@ -21,7 +20,7 @@ import { WeekStrip } from "./WeekStrip";
 
 const RECENT_MAX = 6;
 
-export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent, onSample, recordGate, recording, work, doneId, onAsk, askOpen }: { notes: MeetingInfo[]; onOpen: (id: string) => void; onAction: (a: NewNoteAction) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; onSample: () => void; recordGate: Decision; recording: boolean; /** 뒤에서 도는 텍스트 변환 */ work: HomeWork | null; /** 변환이 끝났고 아직 열지 않은 노트 */ doneId: string | null; /** ⌘J 서랍을 연다 */ onAsk: () => void; /** 서랍이 열려 있으면 큰 택트를 멈춘다(움직이는 택트는 하나, tact.md 6절 14번) */ askOpen?: boolean }) {
+export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent, onSample, recordGate, recording, work, doneId, onAsk, askOpen }: { notes: MeetingInfo[]; onOpen: (id: string) => void; onAction: (a: NewNoteAction) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; onSample: () => void; recordGate: Decision; recording: boolean; work: HomeWork | null; doneId: string | null; onAsk: () => void; askOpen?: boolean }) {
   const caps = useCapabilities();
   const { openCheckup, openModels } = caps;
   const next = useNextEvent();
@@ -54,7 +53,6 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
 
         {next && <NextEventCard ev={next} gate={recordGate} recording={recording} onRecord={() => onRecordEvent(next)} />}
         {checklist && <OnboardingCard steps={steps} onStep={onStep} />}
-        {/* 홈의 안내는 시작하기 목록을 마치거나 닫은 뒤에 (목록을 가리지 않게) */}
         {next && <CoachMark id="calendar" ready={!checklist} />}
 
         <WeekStrip notes={notes} onOpen={onOpen} onRecordEvent={onRecordEvent} onPrepareEvent={onPrepareEvent} recordGate={recordGate} recording={recording} hero={next} onTodayEvents={setEventsToday} />
@@ -114,7 +112,6 @@ export function Welcome({ notes, onOpen, onAction, onRecordEvent, onPrepareEvent
   );
 }
 
-/** 홈: 진행 중이거나 15분 안에 시작하는 캘린더 일정 하나 (calendar.ts) */
 function NextEventCard({ ev, gate, recording, onRecord }: { ev: CalendarEvent; gate: Decision; recording: boolean; onRecord: () => void }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {

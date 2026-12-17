@@ -1,4 +1,3 @@
-// 홈의 `Tractus 시작하기` 체크리스트 (온보딩 ①). 다 하거나 닫으면 사라지고, 설정 › 도움말에서 다시 볼 수 있다
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/utils";

@@ -1,4 +1,4 @@
-// Obsidian 로고 (Simple Icons 15.0.0 icons/obsidian.svg, CC0-1.0. 출처는 저장소 NOTICE 11번). 색은 Obsidian 보라
+// Source: Simple Icons icons/obsidian.svg (CC0-1.0)
 import { cn } from "./utils";
 
 export function ObsidianLogo({ className }: { className?: string }) {

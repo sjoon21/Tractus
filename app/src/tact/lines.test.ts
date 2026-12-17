@@ -1,4 +1,3 @@
-// 택트 한마디: 그 순간 앱이 아는 사실(단계·개수)만 말한다 (docs/design/tact.md 3.3).
 import { expect, test } from "vitest";
 import { START_ASK, type AskSource, type AskState } from "../ask";
 import { t } from "../i18n";

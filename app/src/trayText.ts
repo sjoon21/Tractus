@@ -1,5 +1,3 @@
-// 메뉴 막대 아이콘의 설정 문구 (WORDS.md §4.16). 메뉴 자체의 글자는 Rust(tray.rs)에 있다.
-
 import { t } from "./i18n";
 
 export const TRAY_SHOW_LABEL = t("메뉴 막대에 Tractus 표시");

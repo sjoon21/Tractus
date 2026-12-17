@@ -53,7 +53,7 @@ describe("editing fields", () => {
     const next = setLine(M, { kind: "child", topic: 0, point: 0, i: 0, child: 0 }, "공급사 계약");
     expect(next.topics[0].points[0].details[0].children[0]).toEqual({ text: "공급사 계약", segment_ids: ["s0003"] });
     expect(M.topics[0].points[0].details[0].children[0].text).toBe("공급사");
-    expect(setLine(M, { kind: "agreed", topic: 0, i: 0 }, "").topics[0].agreed[0].text).toBe(""); // 비우면 코어가 지운다
+    expect(setLine(M, { kind: "agreed", topic: 0, i: 0 }, "").topics[0].agreed[0].text).toBe("");
     expect(setLine(M, { kind: "title", topic: 0 }, "해외 결제").topics[0].title).toBe("해외 결제");
   });
 

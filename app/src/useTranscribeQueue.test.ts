@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-// 녹음 변환 줄: 세우기(중복 없이, 시작은 스케줄러), 하나씩 시작, 끝났을 때 노트 열기·알리기, 실패를 녹음 화면이 못 보여 줄 때만 알리기, 지운 녹음 잊기.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { JobState } from "./lib";
 
 const idleJob: JobState = { running: false, stage: null, done: 0, total: 0, meetingId: null, error: null, errorCode: null, warnings: [] };
-// 진짜 useJob처럼 startJob이 곧바로 running을 켜는 가짜 작업 (useImportQueue.test.ts와 같다)
 const fake = vi.hoisted(() => ({
   setJob: null as unknown as (j: JobState) => void,
   startJob: vi.fn(),
@@ -60,7 +58,7 @@ describe("줄에 세우기와 시작", () => {
     expect(fake.startJob).toHaveBeenCalledWith("transcribe", "/r/A", undefined);
     expect(result.current.waitDir).toBe("/r/B");
     act(() => result.current.startNext());
-    expect(fake.startJob).toHaveBeenLastCalledWith("transcribe", "/r/B", "01NOTE"); // 노트에 덧붙이는 녹음
+    expect(fake.startJob).toHaveBeenLastCalledWith("transcribe", "/r/B", "01NOTE");
     expect(result.current.current.current).toEqual({ dir: "/r/B", target: NOTE });
   });
 

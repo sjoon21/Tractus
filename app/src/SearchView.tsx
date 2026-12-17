@@ -46,7 +46,7 @@ export function SearchView({ query, onOpen, memoIds }: { query: string; onOpen: 
             <ol className="m-0 flex list-none flex-col gap-3 p-0">
               {res.hits.map((h, i) => {
                 const d = dayParts(h.date);
-                const memo = !!memoIds?.has(h.meeting_id); // 메모는 시각이 없다
+                const memo = !!memoIds?.has(h.meeting_id);
                 return (
                   <li key={`${h.meeting_id}-${i}`} className="overflow-hidden rounded-lg border border-border bg-card">
                     <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
@@ -59,7 +59,6 @@ export function SearchView({ query, onOpen, memoIds }: { query: string; onOpen: 
                     </header>
                     <ul className="m-0 list-none p-1">
                       {h.segments.map((s) => {
-                        // 메모의 줄은 시각 대신 `3번째 줄`. 녹음 노트의 메모 줄은 열면 메모 탭에서 그 줄을 고른다 (MeetingView)
                         const v = hitView(s, memo);
                         return (
                           <li key={s.id}>

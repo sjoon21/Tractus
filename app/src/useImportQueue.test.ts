@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
-// 파일 가져오기 줄: 줄에 세울 때의 검사(못 쓰는 상태·가져올 수 없는 형식·중복), 다른 변환이 끝난 뒤에 하나씩 시작, 끝났을 때·실패했을 때의 알림.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Decision } from "./caps";
 import type { JobState } from "./lib";
 
 const idleJob: JobState = { running: false, stage: null, done: 0, total: 0, meetingId: null, error: null, errorCode: null, warnings: [] };
-// 진짜 useJob처럼 startJob이 곧바로 running을 켜는 가짜 작업: 상태는 React state라 바뀌면 훅이 다시 그려진다
 const fake = vi.hoisted(() => ({
   initial: null as unknown as JobState,
   setJob: null as unknown as (j: JobState) => void,
@@ -50,7 +48,6 @@ beforeEach(() => {
   fake.initial = { ...idleJob };
 });
 
-/** 도는 가져오기가 끝났다 */
 const finishJob = () => act(() => fake.setJob({ ...idleJob }));
 
 describe("줄에 세우기", () => {
@@ -141,7 +138,7 @@ describe("끝났을 때", () => {
     const { result, markNoteStale } = setup();
     act(() => result.current.startAttach("/a/녹음.m4a", { id: "memo-1", title: "메모 노트" } as never));
     act(() => fake.onDone!("memo-1", [{ code: "duplicate" }]));
-    expect(markNoteStale).not.toHaveBeenCalled(); // 중복이면 노트가 바뀌지 않았다
+    expect(markNoteStale).not.toHaveBeenCalled();
   });
 });
 

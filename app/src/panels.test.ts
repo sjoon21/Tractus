@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import { flushMemos, registerMemo } from "./memo";
 import { PanelResizer, PanelsContext, PanelToggle, type PanelsApi } from "./PanelToggle";
 import appSrc from "./App.tsx?raw";
-import meetingSrc from "./components/note/NoteRail.tsx?raw"; // 오른쪽 패널 마크업(예전에는 MeetingView에 있었다)
+import meetingSrc from "./components/note/NoteRail.tsx?raw";
 import { canCollapse, clampWidth, DEFAULT_WIDTHS, restoreWidths, widthByKey, EXPANDED, initialPanels, NARROW_PX, PANELS_KEY, PANEL_TEXT, RAIL_REC_LABEL, panelKey, readPanels, restore, revealFor, choose, railPendingLabel, railRecState, serialize, toggleLabel, togglePanel, writePanels } from "./panels";
 
 const key = (over: Partial<Parameters<typeof panelKey>[0]> = {}) => ({ code: "KeyB", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...over });
@@ -77,10 +77,10 @@ describe("first layout", () => {
     expect(initialPanels(serialize({ left: true, right: false }), 1600)).toEqual({ left: true, right: false });
   });
   test("a side the user never chose keeps following the default after the other one is toggled", () => {
-    const stored = serialize(choose({}, "left", true)); // narrow start, user only collapsed the list
+    const stored = serialize(choose({}, "left", true));
     expect(JSON.parse(stored)).toEqual({ left: true });
     expect(initialPanels(stored, 900)).toEqual({ left: true, right: true });
-    expect(initialPanels(stored, 1600)).toEqual({ left: true, right: false }); // wide later: right is open
+    expect(initialPanels(stored, 1600)).toEqual({ left: true, right: false });
   });
   test("a strange width does not collapse anything by accident", () => {
     expect(initialPanels(null, Number.NaN)).toEqual(EXPANDED);
@@ -109,7 +109,7 @@ describe("shortcuts", () => {
     expect(panelKey(key({ altKey: true }))).toBe("right");
   });
   test("nothing else matches", () => {
-    expect(panelKey(key({ metaKey: false }))).toBeNull(); // B alone is the recording bookmark
+    expect(panelKey(key({ metaKey: false }))).toBeNull();
     expect(panelKey(key({ ctrlKey: true }))).toBeNull();
     expect(panelKey(key({ shiftKey: true }))).toBeNull();
     expect(panelKey(key({ code: "KeyN" }))).toBeNull();
@@ -209,8 +209,8 @@ describe("패널 폭 조절", () => {
     expect(clampWidth("left", 100, 340, 1600)).toBe(200);
     expect(clampWidth("left", 999, 340, 1600)).toBe(400);
     expect(clampWidth("right", 500, 260, 1600)).toBe(500);
-    expect(clampWidth("right", 560, 400, 1100)).toBe(280); // 1100 − 400 − 420 = 280: 가운데를 지킨다
-    expect(clampWidth("right", 560, 400, 900)).toBe(280); // 그래도 최소보다 작아지지 않는다
+    expect(clampWidth("right", 560, 400, 1100)).toBe(280);
+    expect(clampWidth("right", 560, 400, 900)).toBe(280);
   });
 
   test("저장한 폭: 없거나 깨지면 기본값, 범위 밖은 범위 안으로", () => {

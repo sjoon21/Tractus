@@ -1,4 +1,3 @@
-// Obsidian으로 보내기 (docs/design/obsidian-export.md, WORDS.md §4.23): 내보내기 메뉴의 한 항목과 설정 세 개.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, errText, type ObsidianSent } from "./api";
 import type { Notify, Toast } from "./App";
@@ -19,7 +18,6 @@ export const AUTO_HINT = t("볼트에서 고친 노트는 덮어쓰지 않습니
 export const OPEN_LABEL = t("Obsidian에서 열기");
 export const EDITED_ASK = t("볼트의 이 노트에 Obsidian에서 고친 내용이 있습니다. 덮어쓰면 고친 내용은 사라집니다.");
 
-/** 보낸 결과의 알림. edited는 여기 오지 않는다 (먼저 묻는다) */
 export function sentToast(r: ObsidianSent, open: (path: string) => void): Toast {
   const name = baseName(r.path).replace(/\.md$/, "");
   return {
@@ -28,14 +26,12 @@ export function sentToast(r: ObsidianSent, open: (path: string) => void): Toast 
   };
 }
 
-/** 볼트를 고른다 (취소하면 null). 고르면 바로 저장한다 */
 export async function pickVault(audio: boolean, auto: boolean): Promise<string | null> {
   const dir = await pickPath(true);
   if (dir) await api.setObsidian(dir, audio, auto);
   return dir;
 }
 
-/** 노트를 보낸다. 볼트를 아직 안 골랐으면 먼저 고르게 하고, 볼트에서 고친 파일이면 덮어쓸지 묻는다 */
 export async function sendToObsidian(id: string, summary: string | undefined, notify: Notify): Promise<void> {
   const open = (path: string) => void api.obsidianOpen(path).catch((e) => notify({ text: errText(e), error: true }));
   try {

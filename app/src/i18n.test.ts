@@ -1,4 +1,3 @@
-// 영어 화면 검사: 빠진 번역, 쓰이지 않는 번역, 자리표시자, t() 밖에 남은 한국어 (i18n.ts, WORDS.md §7)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -20,11 +19,9 @@ interface Token {
   kind: "str" | "code";
   text: string;
   line: number;
-  /** 문자열 바로 앞의 코드 (t( 인지 보려고) */
   before: string;
 }
 
-/** 주석을 버리고 문자열과 코드 조각으로 나눈다. 템플릿 문자열은 ${…}까지 통째로 문자열 하나다 (대강이면 충분하다) */
 function tokenize(src: string): Token[] {
   const out: Token[] = [];
   let i = 0;
@@ -77,7 +74,7 @@ const isTCall = (before: string) => /(?:^|[^\w.$])t\(\s*$/.test(before);
 const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
 const files = sources().map((p) => ({ path: relative(SRC, p), src: readFileSync(p, "utf-8") }));
-const keys = new Map<string, string>(); // 키 → 처음 쓴 파일
+const keys = new Map<string, string>();
 const unescape = (raw: string) => raw.replace(/\\n/g, "\n").replace(/\\(.)/g, "$1");
 for (const f of files) for (const tok of tokenize(f.src)) if (tok.kind === "str" && isTCall(tok.before)) keys.set(unescape(tok.text), f.path);
 

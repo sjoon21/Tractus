@@ -5,7 +5,7 @@ describe("사전 화면", () => {
   test("붙여 넣은 글을 쉼표·줄바꿈으로 나누고 머리·빈 값·중복을 뺀다", () => {
     expect(splitTerms(" 쿠버네티스, Project  Atlas\n- 온보딩\n* OKR\n\n,쿠버네티스")).toEqual(["쿠버네티스", "Project Atlas", "온보딩", "OKR"]);
     expect(splitTerms("p95")).toEqual(["p95"]);
-    expect(splitTerms("-WTO")).toEqual(["-WTO"]); // 공백 없는 `-`는 단어의 일부
+    expect(splitTerms("-WTO")).toEqual(["-WTO"]);
     expect(isMulti("a, b")).toBe(true);
     expect(isMulti("Project Atlas")).toBe(false);
   });

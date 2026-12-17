@@ -1,13 +1,7 @@
-// 액체 택트의 몸: WebGL2 레이마칭(components/ui/tact-liquid.tsx가 쓴다).
-// 리서치(2026-12-01): three.js 없이 전체 화면 삼각형 하나 + 조각 셰이더. 몸은 타원체 하나 + 방울 구들을 smooth-min(IQ 다항식)으로 잇는다.
-// 정사영이라 실루엣은 z=0 평면의 거리장으로 바로 안티에일리어싱하고, 안쪽에서만 z를 레이마칭해 노멀을 얻는다.
-// 재질(2026-12-03 컨셉 이미지 기반): 검은기 0% 코랄~캔디핑크 폼폼 인형. 각 귀·몸 중심에서 퍼지는 방사형 털 결, 골짜기 코랄 음영, 전방향 밀키핑크 벨벳 가장자리, 먹선 없음.
-// 뷰박스 단위(−104..104, −116..92; 1.5배 캔버스는 SPAN 312, 중심 y = −12)로 계산한다. 눈은 그 위에 SVG로 얹는다.
-
 export type Scene = { body: [cx: number, cy: number, rx: number, ry: number]; rot: number; orbs: [x: number, y: number, r: number, k?: number][]; cssSize: number };
 export type Liquid = { draw: (s: Scene, error: boolean) => void; dispose: () => void };
 
-const MAX_ORBS = 12; // 귀 4 + 꼬리 6
+const MAX_ORBS = 12;
 const VIEW = 208;
 const SPAN = VIEW * 1.5;
 
@@ -116,7 +110,6 @@ void main(){
   o = vec4(col * a, a) + vec4(0., 0., 0., sh) * (1. - a);
 }`;
 
-/** CSS 색(oklch 등 무엇이든)을 0..1 RGB로: 1px 캔버스에 칠해 읽는다 */
 function rgb(css: string): [number, number, number] {
   const c = document.createElement("canvas").getContext("2d");
   if (!c) return [0.5, 0.3, 0.9];
@@ -127,7 +120,6 @@ function rgb(css: string): [number, number, number] {
 }
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** cssSize: 캔버스 CSS 크기(px). WebGL2가 없거나 셰이더가 실패하면 null, 나중에 컨텍스트를 잃으면 onLost(그때는 SVG로 그린다) */
 export function createLiquid(canvas: HTMLCanvasElement, cssSize: number, onLost?: () => void): Liquid | null {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = canvas.height = Math.round(cssSize * dpr);
@@ -173,7 +165,6 @@ export function createLiquid(canvas: HTMLCanvasElement, cssSize: number, onLost?
 
   return {
     draw(s, error) {
-      // 라이트·다크를 바꾸면 색을 다시 읽는다
       const now = `${document.documentElement.dataset.theme ?? ""}${matchMedia("(prefers-color-scheme: dark)").matches}`;
       if (now !== theme) {
         theme = now;

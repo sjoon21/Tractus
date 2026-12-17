@@ -1,4 +1,3 @@
-// 코어가 실제로 만든 녹음 노트(tests/fixtures/memo_home, 가상 내용)와 실제 MCP·ask 출력의 모양을 앱 순수 로직으로 읽는다.
 import { describe, expect, test } from "vitest";
 import { answerParts, citeLabel, citeTarget, type AskEvent, askReduce, START_ASK } from "./ask";
 import { evidenceLabel, parseToolResult, summaryMarkdown, type NoteMemo } from "./lib";
@@ -37,7 +36,6 @@ describe("코어가 실제로 만든 녹음 노트의 메모", () => {
 });
 
 describe("코어가 실제로 낸 녹음 노트 메모 질문·검색", () => {
-  // `tractus ask --progress-json` 전체 범위 질문의 done 줄 (답에 `[회의#m0003]` 꼴이 온다)
   const done = `{"job":"j","event":"done","answer":"마감은 금요일입니다. [${MID}#m0003]","citations":[{"meeting_id":"${MID}","segment_id":"m0003","start":0.0,"line":4,"source":"memo"}],"provider":"upstage","model":"solar-pro4","no_evidence":false}`;
 
   test("전체 범위 답의 `[노트#m0003]`가 `메모 4번째 줄` 칩으로 간다", () => {
@@ -65,7 +63,6 @@ describe("코어가 실제로 낸 녹음 노트 메모 질문·검색", () => {
     const r = parseToolResult<SearchResponse>({ content: [{ type: "text", text: "{}" }], structuredContent: structured });
     const s = r.hits[0].segments[0];
     expect(hitView(s, false)).toEqual({ memo: true, tagged: true, label: "3번째 줄", seek: { segId: "m0002", t: 0 } });
-    // line이 없던 옛 서버 출력이어도 시각 칸에서 줄을 읽는다
     const old = { id: s.id, source: s.source, time: s.time, text: s.text };
     expect(hitView(old, false).label).toBe("3번째 줄");
   });

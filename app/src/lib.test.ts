@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import liveSay from "./fixtures/live_say.jsonl?raw"; // bench/live_sim.py 가상 대화로 실제 `tractus live`가 낸 이벤트
+import liveSay from "./fixtures/live_say.jsonl?raw";
 import { spkStyle } from "./Speakers";
 import {
   IDLE_JOB,
@@ -74,7 +74,7 @@ describe("segmentIndexAt", () => {
   test("구간 안·경계·공백·범위 밖", () => {
     expect(segmentIndexAt(segs, -1)).toBe(-1);
     expect(segmentIndexAt(segs, 0)).toBe(0);
-    expect(segmentIndexAt(segs, 26.2)).toBe(0); // 발화 사이 공백은 직전 세그먼트 유지
+    expect(segmentIndexAt(segs, 26.2)).toBe(0);
     expect(segmentIndexAt(segs, 26.3)).toBe(1);
     expect(segmentIndexAt(segs, 59.9)).toBe(1);
     expect(segmentIndexAt(segs, 999)).toBe(2);
@@ -99,7 +99,7 @@ describe("interleave", () => {
     expect(rows.map((r) => (r.kind === "seg" ? r.seg.id : `${r.memo.kind}@${r.memo.t}`))).toEqual([
       "s0001",
       "memo@10",
-      "s0002", // 같은 시각이면 세그먼트 먼저
+      "s0002",
       "bookmark@26.3",
       "s0003",
       "memo@90",
@@ -220,7 +220,7 @@ describe("jobReduce", () => {
 
   test("error 이벤트 메시지가 stderr보다 우선이고, stderr도 없으면 종료 코드", () => {
     expect(run([{ job: "j", event: "error", message: "키 없음" }, { job: "j", event: "exit", code: 1, stderr: "trace" }])).toMatchObject({ error: "키 없음", errorCode: null });
-    expect(run([{ job: "j", event: "exit", code: null, stderr: " " }]).error).toBe("작업이 예기치 않게 끝났습니다"); // 신호로 끝남: 괄호 없이
+    expect(run([{ job: "j", event: "exit", code: null, stderr: " " }]).error).toBe("작업이 예기치 않게 끝났습니다");
     expect(errorView("작업이 예기치 않게 끝났습니다\nKilled", null, JOB_ERROR.transcribe)).toEqual({ text: "작업이 예기치 않게 끝났습니다", detail: "Killed" });
     const coded = run([{ job: "j", event: "error", message: "ASR model not found: /m/qwen3", code: "model_missing" }, { job: "j", event: "exit", code: 1, stderr: "" }]);
     expect(coded).toMatchObject({ error: "ASR model not found: /m/qwen3", errorCode: "model_missing" });
@@ -247,7 +247,7 @@ describe("jobReduce", () => {
     expect(liveHaltView({ errorCode: "live_low_memory" })).toEqual({ text: ERROR_TEXT.live_low_memory, note: null });
     expect(liveHaltView({ errorCode: "live_failed" })).toEqual({ text: JOB_ERROR.live, note: ERROR_TEXT.live_failed });
     expect(liveHaltView({ errorCode: null })).toEqual({ text: JOB_ERROR.live, note: null });
-    expect(ERROR_TEXT.live_low_memory).not.toMatch(/--force|터미널/); // 앱에서 억지로 켜는 길은 없다
+    expect(ERROR_TEXT.live_low_memory).not.toMatch(/--force|터미널/);
   });
 
   test("voiceModelReady: model_present가 false일 때만 막는다 (키가 없으면 쓸 수 있다고 본다)", () => {
@@ -310,7 +310,6 @@ describe("recReduce: 일시정지·계속", () => {
   test("일시정지 중에는 시계가 멈춘다: level이 (혹시) 와도 t는 그대로, 미터만 바뀐다", () => {
     const s = rec([started, { event: "paused", elapsed: 60 }, { event: "level", t: 61, mic: -100, system: null }]);
     expect(s).toMatchObject({ phase: "paused", t: 60, mic: -100 });
-    // 계속하면 다시 level이 시계를 맞춘다
     expect(rec([started, { event: "paused", elapsed: 60 }, { event: "resumed", elapsed: 60 }, { event: "level", t: 60.25, mic: -20, system: null }])).toMatchObject({ phase: "recording", t: 60.25 });
   });
 
@@ -325,7 +324,6 @@ describe("recReduce: 일시정지·계속", () => {
     expect(recReduce({ ...IDLE_REC, phase: "stopping", t: 9 }, { event: "paused", elapsed: 5 })).toMatchObject({ phase: "stopping", t: 9 });
     expect(recReduce({ ...IDLE_REC, phase: "stopped", t: 9 }, { event: "resumed", elapsed: 5 })).toMatchObject({ phase: "stopped", t: 9 });
     expect(recReduce({ ...IDLE_REC, phase: "error" }, { event: "paused", elapsed: 5 }).phase).toBe("error");
-    // 이미 녹음 중인데 resumed가 와도 계속 녹음 중이고 시계만 맞춘다
     expect(recReduce({ ...IDLE_REC, phase: "recording", t: 3 }, { event: "resumed", elapsed: 3.5 })).toMatchObject({ phase: "recording", t: 3.5 });
   });
 
@@ -338,7 +336,6 @@ describe("recReduce: 일시정지·계속", () => {
     const s = rec([started, { event: "muted", elapsed: 4 }, { event: "paused", elapsed: 6 }, { event: "resumed", elapsed: 6 }]);
     expect(s).toMatchObject({ phase: "recording", muted: true });
     expect(recReduce(s, { event: "unmuted", elapsed: 8 }).muted).toBe(false);
-    // 녹음 중이 아니면 흔들지 않는다
     expect(recReduce({ ...IDLE_REC, phase: "stopping" }, { event: "muted", elapsed: 5 }).muted).toBe(false);
   });
 
@@ -358,7 +355,7 @@ describe("녹음 방식", () => {
     expect(recMode("in_person")).toBe("in_person");
     expect(recMode(undefined)).toBe("in_person");
     expect(recMode("video")).toBe("in_person");
-    expect(REC_MODES[0].mode).toBe("in_person"); // 스위치 첫 칸 = 기본값
+    expect(REC_MODES[0].mode).toBe("in_person");
   });
   test("헤드폰을 쓰라는 안내가 없다", () => {
     for (const m of REC_MODES) expect(m.note).not.toMatch(/헤드폰|이어폰/);
@@ -366,10 +363,8 @@ describe("녹음 방식", () => {
   test("echo_cancel_failed는 설명을 덧붙이고, 모르는 코드는 메시지 그대로", () => {
     expect(warningText({ code: "echo_cancel_failed", message: "에코 제거를 켜지 못했습니다" })).toMatch(/^에코 제거를 켜지 못했습니다 — .*두 번 기록될/);
     expect(warningText({ code: "new_code", message: "새 경고" })).toBe("새 경고");
-    // 코드 문장이 있으면 코어 문구 대신 그것 (WORDS.md §4.7)
     expect(warningText({ code: "system_zero", message: "system 트랙이 5초 동안 정확히 0입니다" })).toBe(WARNING_TEXT.system_zero);
     expect(warningText({ code: "diarizer_missing", message: "화자 분리 모델이 없습니다" })).toMatch(/^참석자 구분에 필요한 파일이 없어/);
-    // platform은 건너뛴 단계 이름이 든 코어 문장 그대로 (Windows 미리보기, WORDS.md §4.7)
     const core = "Windows 미리보기에서는 단어 싱크을(를) 아직 쓸 수 없어 이 단계 없이 변환합니다";
     expect(WARNING_TEXT.platform).toBeUndefined();
     expect(warningText({ code: "platform", message: core })).toBe(core);
@@ -380,8 +375,6 @@ describe("녹음 방식", () => {
     expect(IDLE_REC.mode).toBe("in_person");
   });
 });
-
-// ── 화자 (transcript.json schema_version 2. v1에는 speakers·segment.speaker가 없다) ──
 
 describe("화자", () => {
   const speakers = { S1: { name: "김민수" }, S2: { name: null }, S3: { name: "  " } };
@@ -396,9 +389,9 @@ describe("화자", () => {
   test("표시 이름: 이름 > 참석자 N, 화자 없음은 null", () => {
     expect(speakerName("S1", speakers)).toBe("김민수");
     expect(speakerName("S2", speakers)).toBe("참석자 2");
-    expect(speakerName("S3", speakers)).toBe("참석자 3"); // 공백 이름은 없는 것
-    expect(speakerName("X", {})).toBe("X"); // 라벨 꼴이 아니면 그대로
-    expect(speakerName("S9", speakers)).toBe("참석자 9"); // speakers에 없는 라벨도 번호로
+    expect(speakerName("S3", speakers)).toBe("참석자 3");
+    expect(speakerName("X", {})).toBe("X");
+    expect(speakerName("S9", speakers)).toBe("참석자 9");
     expect(speakerName(null, speakers)).toBeNull();
     expect(speakerName(undefined, {})).toBeNull();
   });
@@ -414,11 +407,10 @@ describe("화자", () => {
     const slots = (labels: string[]) => speakerStats([], Object.fromEntries(labels.map((l) => [l, { name: null }]))).map((s) => s.slot);
     expect(slots(["S1", "S2", "S3"])).toEqual([0, 1, 2]);
     expect(slots(["S1", "S3", "S9"])).toEqual([0, 2, 1]);
-    // 9명 이상(fluid 화자 분리): 잉크 8개를 다 쓰면 두 번째 표시(속 빈 점·빗금) 슬롯 8..15
     const nine = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"];
     expect(slots(nine)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     const seventeen = Array.from({ length: 17 }, (_, i) => `S${i + 1}`);
-    expect(slots(seventeen)).toEqual([...Array(16).keys(), 0]); // 16명이 넘으면 겹친다
+    expect(slots(seventeen)).toEqual([...Array(16).keys(), 0]);
   });
 
   test("화자 스타일: 슬롯 8..15는 같은 잉크에 속 빈 점·빗금 막대, 미상은 무채색", () => {
@@ -463,7 +455,7 @@ describe("화자", () => {
     expect(rows.map((r) => (r.kind === "seg" ? [r.index, r.turnStart] : "memo"))).toEqual([
       [0, true],
       [1, false],
-      [3, true], // 사이에 다른 화자가 있었으니 새 발언
+      [3, true],
     ]);
     expect(transcriptRows(v2, [], "S7")).toEqual([]);
   });
@@ -476,8 +468,6 @@ test("jobReduce: warning은 진행을 멈추지 않고 코드별로 한 번만 �
   expect(s.warnings).toEqual([{ code: "diarizer_missing", message: "화자 분리 모델이 없습니다" }]);
   expect(IDLE_JOB.warnings).toEqual([]);
 });
-
-// ── Phase 5 (docs/roadmap.md §2) ──
 
 import {
   applyEdits,
@@ -520,7 +510,6 @@ describe("재생 속도 (5.1)", () => {
 });
 
 describe("무음 건너뛰기 (5.2)", () => {
-  // 0–26.1, 26.3–53.5, 60–85.8: 두 번째 공백(6.5초)만 1초를 넘는다
   test("1초 넘는 공백에 들어서면 다음 발화 0.2초 전으로", () => {
     expect(silenceSkip(segs, 54)).toBeCloseTo(59.8);
     expect(silenceSkip(segs, 53.5)).toBeCloseTo(59.8);
@@ -529,7 +518,7 @@ describe("무음 건너뛰기 (5.2)", () => {
     expect(silenceSkip(segs, 10)).toBeNull();
     expect(silenceSkip(segs, 26.2)).toBeNull();
     expect(silenceSkip(segs, 59.1)).toBeNull();
-    expect(silenceSkip(segs, 59.8)).toBeNull(); // 건너뛴 자리에서 다시 건너뛰지 않는다
+    expect(silenceSkip(segs, 59.8)).toBeNull();
     expect(silenceSkip(segs, 90)).toBeNull();
   });
   test("첫 발화 전 무음", () => {
@@ -559,12 +548,12 @@ describe("텍스트 편집 (5.3)", () => {
     const out = applyEdits(s, [
       { id: "s0001", text: " budget   보겠습니다 " },
       { id: "s0002", text: "네" },
-      { id: "s0003", text: "원문 두 칸" }, // 코어도 원문을 한 줄로 줄여 비교한다
+      { id: "s0003", text: "원문 두 칸" },
     ]);
     expect(out[0].corrected_text).toBe("budget 보겠습니다");
     expect(out[1].corrected_text).toBeNull();
     expect(out[2].corrected_text).toBeNull();
-    expect(s[0].corrected_text).toBeNull(); // 원본은 그대로
+    expect(s[0].corrected_text).toBeNull();
   });
   test("되돌리기 묶음은 편집 직전의 표시 텍스트이고, 적용하면 원래대로", () => {
     const s = ed([{ text: "a" }, { text: "b", corrected_text: "B" }, { text: "c" }]);
@@ -604,10 +593,10 @@ describe("찾기·바꾸기 (5.4)", () => {
       { id: "s0001", start: 10, length: 6 },
     ]);
     expect(findMatches(s, "예산").map((m) => m.id)).toEqual(["s0001", "s0002", "s0003"]);
-    expect(findMatches(s, "없음")).toEqual([]); // 원문이 아니라 고친 문장에서 찾는다
+    expect(findMatches(s, "없음")).toEqual([]);
     expect(findMatches(s, "S1")).toEqual([]);
     expect(findMatches(s, "")).toEqual([]);
-    expect(findMatches(ed([{ text: "a.b axb" }]), ".")).toEqual([{ id: "s0001", start: 1, length: 1 }]); // 정규식이 아니다
+    expect(findMatches(ed([{ text: "a.b axb" }]), ".")).toEqual([{ id: "s0001", start: 1, length: 1 }]);
   });
   test("모두 바꾸기는 편집 묶음 하나, 되돌리기도 묶음 하나", () => {
     const edits = replaceEdits(s, "예산", "$&비용");
@@ -631,8 +620,8 @@ describe("찾기·바꾸기 (5.4)", () => {
   test("바꿔도 같거나 빈 문장이 되는 세그먼트는 뺀다", () => {
     expect(replaceEdits(s, "예산", "예산")).toEqual([]);
     expect(replaceEdits(ed([{ text: "음" }, { text: "음 네" }]), "음", "")).toEqual([{ id: "s0002", text: " 네" }]);
-    expect(replaceEdits(ed([{ text: "a  b" }]), "  ", " ")).toEqual([]); // 코어 기준으로 같은 문장
-    expect(replaceEdits(ed([{ text: "a" }]), "a", "\u0001")).toEqual([]); // 코어가 빈 문장으로 거부한다
+    expect(replaceEdits(ed([{ text: "a  b" }]), "  ", " ")).toEqual([]);
+    expect(replaceEdits(ed([{ text: "a" }]), "a", "\u0001")).toEqual([]);
   });
 });
 
@@ -673,8 +662,6 @@ describe("내보내기 (5.6)", () => {
   });
 });
 
-// ── Phase 6.1·6.2: 단어 타이밍, 가라오케, 단어 클릭 ──
-
 import { clickSeekTime, MIN_WORD_SPAN, tokenOffsets, usableWords, wordClock, wordIndexAt, type Word } from "./lib";
 
 describe("단어 타이밍", () => {
@@ -688,7 +675,7 @@ describe("단어 타이밍", () => {
   test("wordIndexAt: start <= t인 마지막 단어, 첫 단어 전이면 -1", () => {
     expect(wordIndexAt(words, 9.9)).toBe(-1);
     expect(wordIndexAt(words, 10)).toBe(0);
-    expect(wordIndexAt(words, 10.45)).toBe(0); // 단어 사이 공백은 직전 단어
+    expect(wordIndexAt(words, 10.45)).toBe(0);
     expect(wordIndexAt(words, 10.5)).toBe(1);
     expect(wordIndexAt(words, 99)).toBe(2);
     expect(wordIndexAt([], 1)).toBe(-1);
@@ -706,7 +693,6 @@ describe("단어 타이밍", () => {
     expect(wordIndexAt(tie, 1.5)).toBe(1);
     expect(wordIndexAt(tie, 1.99)).toBe(1);
     expect(wordIndexAt(tie, 2)).toBe(2);
-    // 세 단어가 한 시각에 몰려도 순서대로 하나씩
     const triple: Word[] = [0, 1, 2, 3].map((i) => ({ text: `w${i}`, start: i < 3 ? 5 : 6, end: 5 }));
     expect([5, 5.34, 5.67, 6].map((t) => wordIndexAt(triple, t))).toEqual([0, 1, 2, 3]);
   });
@@ -721,9 +707,7 @@ describe("단어 타이밍", () => {
     expect(wordIndexAt(zero, 3)).toBe(0);
     expect(wordIndexAt(zero, 3 + MIN_WORD_SPAN)).toBe(1);
     expect(c.end - c.starts[1]).toBeGreaterThanOrEqual(MIN_WORD_SPAN - 1e-9);
-    // 길이 0인 마지막 단어 하나
     expect(wordClock([{ text: "z", start: 9, end: 9 }]).end).toBeCloseTo(9 + MIN_WORD_SPAN);
-    // 사이에 낀 길이 0인 단어는 다음 단어가 시작할 때까지 칠해진다 (깜빡이지 않는다)
     const mid: Word[] = [{ text: "a", start: 1, end: 1 }, { text: "b", start: 1.5, end: 1.9 }];
     expect(wordIndexAt(mid, 1.3)).toBe(0);
   });
@@ -732,7 +716,7 @@ describe("단어 타이밍", () => {
     const big: Word[] = Array.from({ length: 20_000 }, (_, i) => ({ text: `w${i}`, start: Math.floor(i / 2) * 0.3, end: Math.floor(i / 2) * 0.3 }));
     const { starts } = wordClock(big);
     expect(starts.every((v, i) => i === 0 || v >= starts[i - 1])).toBe(true);
-    expect(wordClock(big)).toBe(wordClock(big)); // 캐시
+    expect(wordClock(big)).toBe(wordClock(big));
     for (const t of [-1, 0, 0.05, 0.15, 777.7, 1e9]) expect(wordIndexAt(big, t)).toBe(starts.findLastIndex((v) => v <= t));
     const t0 = performance.now();
     for (let i = 0; i < 20_000; i++) wordIndexAt(big, (i % 3000) * 1.7);
@@ -760,24 +744,21 @@ describe("단어 타이밍", () => {
     expect(usableWords({ ...seg, words: null })).toBeNull();
     expect(usableWords({ ...seg, words: undefined })).toBeNull();
     expect(usableWords({ ...seg, words: [] })).toBeNull();
-    // 저장 중인 편집(낙관적 반영): 단어 수가 달라졌다
     expect(usableWords({ ...seg, corrected_text: "예산은 3억 원입니다. 맞죠" })).toBeNull();
-    // 수는 같지만 글자가 다르다
     expect(usableWords({ ...seg, corrected_text: "예산은 4억 원입니다." })).toBeNull();
-    // 코어가 다시 맞춘 단어(교정문 기준)는 쓴다
     const fixed = [...words.slice(0, 1), { text: "4억", start: 10.5, end: 10.9, approx: true }, words[2]];
     expect(usableWords({ ...seg, corrected_text: "예산은 4억 원입니다.", words: fixed })).toBe(fixed);
   });
 
   test("clickSeekTime: 누른 단어의 시작, 보간한 단어·단어 밖·타이밍 없음은 세그먼트 시작", () => {
-    expect(clickSeekTime(seg, 0)).toBe(10); // "예"
-    expect(clickSeekTime(seg, 3)).toBe(10); // 단어 끝(오른쪽 반)
-    expect(clickSeekTime(seg, 4)).toBe(10); // 사이 공백은 앞 단어
+    expect(clickSeekTime(seg, 0)).toBe(10);
+    expect(clickSeekTime(seg, 3)).toBe(10);
+    expect(clickSeekTime(seg, 4)).toBe(10);
     expect(clickSeekTime(seg, 5)).toBe(10.5);
-    expect(clickSeekTime(seg, 10)).toBe(9.8); // approx
-    expect(clickSeekTime(seg, null)).toBe(9.8); // 키보드·시간 칸
+    expect(clickSeekTime(seg, 10)).toBe(9.8);
+    expect(clickSeekTime(seg, null)).toBe(9.8);
     expect(clickSeekTime({ ...seg, words: null }, 6)).toBe(9.8);
-    expect(clickSeekTime({ ...seg, text: " 예산은 3억 원입니다.", words }, 0)).toBe(9.8); // 첫 단어 앞
+    expect(clickSeekTime({ ...seg, text: " 예산은 3억 원입니다.", words }, 0)).toBe(9.8);
   });
 });
 
@@ -793,7 +774,7 @@ describe("목소리 제안 (7.1)", () => {
   const sug = { person_id: "01P", name: "홍길동", score: 0.823 };
   const speakers: Speakers = {
     S1: { name: null, suggested: sug },
-    S2: { name: "김민수", suggested: sug }, // 확정한 이름이 이긴다
+    S2: { name: "김민수", suggested: sug },
     S3: { name: null },
     S4: { name: null, suggested: { person_id: "x", name: " ", score: 0.9 } },
   };
@@ -822,7 +803,7 @@ describe("목소리 제안 (7.1)", () => {
 
   test("기억하기는 이름과 동의 확인이 모두 있어야 한다", () => {
     expect(renameRequest(" 홍길동 ", false, false)).toEqual({ name: "홍길동", remember: false });
-    expect(renameRequest("", false, false)).toEqual({ name: "", remember: false }); // 이름 지우기
+    expect(renameRequest("", false, false)).toEqual({ name: "", remember: false });
     expect(renameRequest("홍길동", true, false)).toHaveProperty("error");
     expect(renameRequest("  ", true, true)).toHaveProperty("error");
     expect(renameRequest("홍길동", true, true)).toEqual({ name: "홍길동", remember: true });
@@ -835,7 +816,7 @@ describe("목소리 제안 (7.1)", () => {
       throw new Error(msg);
     };
     expect(await renameRemembering(async () => ({ samples: 2, meeting: "enrolled" }), rename)).toEqual({ meeting: "enrolled", samples: 2 });
-    expect(calls).toEqual([]); // 코어 enroll이 이름도 바꿨다
+    expect(calls).toEqual([]);
     const r = await renameRemembering(fail("목소리 모델이 없습니다"), rename);
     expect(r).toMatchObject({ meeting: "renamed" });
     expect((r as { voiceError: Error }).voiceError.message).toBe("목소리 모델이 없습니다");
@@ -847,7 +828,6 @@ describe("목소리 제안 (7.1)", () => {
     expect(STAGE_LABEL.voices).toBe("등록된 참석자 확인 중…");
   });
 
-  // 실제 코어 출력 (가상 `say` 회의 통합 실행, 경로만 줄였다)
   test("실제 transcribe·match 이벤트와 화자 맵", () => {
     const run = (evs: object[]) => evs.map((e) => ({ job: "j", ...e }) as JobEvent).reduce(jobReduce, { ...IDLE_JOB, running: true });
     const stages = ["decode", "vad", "diarize", "voices", "encode", "load_model", "transcribe", "align", "index"];
@@ -860,10 +840,8 @@ describe("목소리 제안 (7.1)", () => {
     expect(stages.filter((s) => !STAGE_LABEL[s])).toEqual([]);
     expect(run(evs)).toMatchObject({ running: false, error: null, meetingId: "01M4ABVPTZ4KVT6M6V9RDYRDHB" });
 
-    // voices match --progress-json: done에 suggested가 붙어도 성공
     expect(run([{ event: "stage", stage: "decode" }, { event: "stage", stage: "voices" }, { event: "done", meeting_id: "01M", meeting_dir: "/h", suggested: 1 }, { event: "exit", code: 0, stderr: "" }]).error).toBeNull();
 
-    // 모델이 없으면 경고만 남기고 끝까지 간다
     const missing = run([
       { event: "stage", stage: "diarize" },
       { event: "warning", code: "voices_model_missing", message: "목소리 모델이 없어 등록된 목소리를 맞춰 보지 않습니다: /m/3dspeaker-campplus-zh-en/x.onnx\n  mkdir -p …" },
@@ -873,14 +851,12 @@ describe("목소리 제안 (7.1)", () => {
     expect(missing.error).toBeNull();
     expect(missing.warnings.map((w) => w.code)).toEqual(["voices_model_missing"]);
 
-    // Rust가 직렬화한 화자 맵 (S2는 suggested: null)
     const real: Speakers = { S1: { name: null, suggested: { person_id: "01M4ABVBAA6N46V7MCV8M7DC17", name: "유나", score: 0.96 } }, S2: { name: null, suggested: null } };
     const st = speakerStats([], real);
     expect(st.map((s) => [s.display, s.suggested && suggestionText(s.suggested)])).toEqual([
       ["참석자 1", "유나 님인가요? (일치율 96%)"],
       ["참석자 2", null],
     ]);
-    // 확정(= 이름 바꾸기) 뒤 코어가 suggested를 지운 맵
     expect(speakerStats([], { S1: { name: "유나" }, S2: { name: null } }).map((s) => [s.display, s.suggested])).toEqual([
       ["유나", null],
       ["참석자 2", null],
@@ -904,7 +880,6 @@ describe("liveReduce", () => {
     const s2 = liveReduce(s1, live("final", "l0001", 0, "안녕하세요 여러분"));
     expect(s2.partial).toBeNull();
     expect(s2.finals).toEqual([{ id: "l0001", start: 0, end: 1, text: "안녕하세요 여러분" }]);
-    // 확정된 발화의 늦은 partial은 무시한다
     expect(liveReduce(s2, live("partial", "l0001", 0, "안녕"))).toBe(s2);
   });
 
@@ -930,7 +905,6 @@ describe("liveReduce", () => {
     expect(s.partial).toBeNull();
     expect(s.finals.map((f) => f.id)).toEqual(finals.map((f) => f.id));
     expect(s.finals.every((f, i, a) => i === 0 || a[i - 1].start <= f.start)).toBe(true);
-    // 진행 중에는 partial이 보이다가 같은 id의 final이 그 자리를 바꾼다
     const mid = run(events.slice(0, events.findIndex((e) => e.event === "live" && e.kind === "final")));
     expect(mid.partial?.id).toBe(finals[0].id);
   });
@@ -967,7 +941,6 @@ describe("liveReduce", () => {
     const crashed = run([{ event: "stage", stage: "live" }, { event: "exit", code: null, stderr: "" }]);
     expect(liveHalted(clean, true)).toBe(true);
     expect(liveHalted(crashed, true)).toBe(true);
-    // 사용자가 정지한 뒤(녹음 단계를 벗어남)의 종료와 실행 중인 자막은 안내하지 않는다
     expect(liveHalted(clean, false)).toBe(false);
     expect(liveHalted(crashed, false)).toBe(false);
     expect(liveHalted(run([{ event: "stage", stage: "live" }]), true)).toBe(false);
@@ -985,10 +958,10 @@ describe("liveReduce", () => {
 test("직전 문장 다시 듣기: 지금 대화의 처음, 막 시작했으면 바로 앞 대화의 처음", () => {
   const segs = [{ start: 0 }, { start: 10 }, { start: 20 }];
   expect(replayStart(segs, 15)).toBe(10);
-  expect(replayStart(segs, 10.5)).toBe(0); // 시작한 지 1.5초 안: 한 줄 더 거슬러
-  expect(replayStart(segs, 0.5)).toBe(0); // 첫 대화는 더 갈 곳이 없다
+  expect(replayStart(segs, 10.5)).toBe(0);
+  expect(replayStart(segs, 0.5)).toBe(0);
   expect(replayStart(segs, 25)).toBe(20);
-  expect(replayStart([{ start: 3 }], 1)).toBe(3); // 첫 대화 전: 첫 대화부터
+  expect(replayStart([{ start: 3 }], 1)).toBe(3);
   expect(replayStart([], 5)).toBeNull();
 });
 

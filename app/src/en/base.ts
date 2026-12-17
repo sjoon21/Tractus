@@ -1,4 +1,3 @@
-// i18n.ts·themePref.ts (화면 언어·테마)
 import type { Dict } from "../i18n";
 
 export default {

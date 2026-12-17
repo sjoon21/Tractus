@@ -1,9 +1,7 @@
-// 글만 있는 노트 아래 가운데에 떠 있는 `녹음 추가` 단추 (docs/desktop.md §2.11). 도크와 같은 아래 sticky 묶음 안에 놓인다(MeetingView)
 import { Mic } from "lucide-react";
 import { ADD_RECORDING, ADD_TITLE, type AttachControls, type AttachTarget } from "./attach";
 import { Button } from "@/components/ui/button";
 
-/** 녹음 노트이거나, 제어가 없거나, 녹음·변환 중(lock: 노트에 LOCK_NOTICE가 보인다)이면 그리지 않는다 */
 export function RecordPill({ memoNote, attach, target }: { memoNote: boolean; attach?: AttachControls; target: AttachTarget }) {
   if (!memoNote || !attach || attach.lock) return null;
   return (

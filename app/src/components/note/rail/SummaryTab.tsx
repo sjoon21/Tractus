@@ -1,4 +1,3 @@
-// 오른쪽 패널의 요약 탭: 변환 전 노트에는 안내만, 그 밖에는 SummariesPanel.
 import { flushMemos } from "../../../memo";
 import { useNoteView } from "../../../note/NoteViewContext";
 import { railNotice } from "../../../recorded";
@@ -20,7 +19,7 @@ export function SummaryTab({ onSelect, sendToMemo }: { onSelect: (d: SummaryDoc 
       id={n.id}
       memoNote={n.memoNote}
       rev={n.summaryRev}
-      prepare={async () => !n.attach?.lock && (await flushMemos())} // 메모(메모 노트의 본문, 녹음 노트의 메모 탭)는 쓰던 글을 먼저 저장한다 (요약이 저장된 글을 읽는다). 저장하지 못하면 요약하지 않는다 (오류는 편집기가 보인다)
+      prepare={async () => !n.attach?.lock && (await flushMemos())}
       blocked={n.busy || !!n.attach?.lock}
       editSeq={n.edit.editSeq}
       editSeqRef={n.edit.editSeqRef}

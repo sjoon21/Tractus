@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 렌더 오류 복구 화면: 흰 창 대신 안내와 `다시 불러오기`
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ErrorBoundary } from "./ErrorBoundary";

@@ -1,6 +1,3 @@
-// 디자인 확인용 미리보기 (개발 서버 전용, `pnpm dev` → /preview.html). Tauri 없이 브라우저에서 앱을 띄운다.
-// 모든 invoke를 가짜로 받는다: 노트는 저장소의 가상 회의(tests/fixtures/eval), 모델·점검은 `tractus doctor/models list --json` 출력.
-// 빌드(index.html)에는 들어가지 않는다. `?lang=en`이면 화면도 가짜 데이터도 영어다(README 영어 스크린샷·데모). `?os=windows`면 Windows 화면(platform.ts).
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import dataKo from "./data/meetings.json";
@@ -15,13 +12,10 @@ import { isWindows } from "../platform";
 
 const EN = new URLSearchParams(location.search).get("lang") === "en";
 const UPDATE = new URLSearchParams(location.search).get("update") === "1";
-// `?home=converting|done`: 홈 택트의 변환 진행·끝 (docs/design/tact.md "홈 자리"). 뒤쪽 노트 둘을 변환 전으로 두고 `변환 전 노트 모두 변환`을 누른다.
-// converting은 첫 노트가 진행 중에 멈춰 있고, done은 둘 다 곧 끝난다
 const HOME = new URLSearchParams(location.search).get("home");
 const recordedIdx = (i: number) => (HOME === "converting" || HOME === "done") && i >= notes.length - 3 && i < notes.length - 1;
 const convertedIds = new Set<string>();
 const [data, macDoctor, macModels, templates] = EN ? [dataEn, doctorEn, modelsEn, templatesEn] : [dataKo, doctorKo, modelsKo, templatesKo];
-// `?os=windows`: Windows 미리보기 등록 목록 모양 (설계 asr-onnx.md 4.2·4.4: vad·asr-std뿐, 다른 기능은 platform 잠금, 메모리 16 GB 미만)
 const WIN_IDS = ["vad", "asr-std"];
 const winModel = (m: T) => (m.id === "asr-std" ? { ...m, level_note: null } : m);
 const [doctor, models] = isWindows()
@@ -36,20 +30,18 @@ const [doctor, models] = isWindows()
       { ...macModels, models: (macModels.models as T[]).filter((m) => WIN_IDS.includes(m.id)).map(winModel) },
     ]
   : [macDoctor, macModels];
-const Q3 = EN ? "Q3" : "3분기"; // 예시 노트(3분기 예산 회의)를 찾는 제목 조각
+const Q3 = EN ? "Q3" : "3분기";
 const PEOPLE = EN ? ["Daniel Kim", "Sophie Park", "Ryan Choi", "Hannah Jung"] : ["김지훈", "박소연", "최도윤", "정하은"];
 
 type T = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const notes = Object.values((data as T).meetings) as { t: T; summary: T | null; dir: string }[];
 
-// 가상 회의에 참석자 라벨을 입힌다 (화면 확인용)
 notes.forEach(({ t }, n) => {
   if (t.speakers) return;
   t.speakers = { S1: { name: PEOPLE[0] }, S2: { name: null }, S3: { name: PEOPLE[1] } };
   t.segments.forEach((s: T, i: number) => (s.speaker = ["S1", "S2", "S3"][(i + n) % (i % 4 === 0 ? 2 : 3)]));
 });
 
-// 메모 노트 하나 (글만 있는 노트 확인용)
 const MEMO_BODY = EN
   ? "Skyline Trading interview notes\n\n- Orders are tracked in Excel today\n- Two late nights at every month-end close\n- Rollout time matters more than price\n\nSet up a demo next week"
   : "하늘상사 구매팀 인터뷰 메모\n\n- 지금은 엑셀로 발주를 관리한다\n- 월말 정산 때 이틀씩 야근한다고 함\n- 가격보다 도입 기간이 더 중요\n\n다음 주에 데모 일정 잡기";
@@ -67,7 +59,6 @@ notes.push({
   },
 });
 
-// 새 모양(섹션) 요약과 AI 질문 기록 (오른쪽 패널 확인용)
 const BRIEF_KO = {
   key: "brief",
   template: "brief",
@@ -98,8 +89,8 @@ const CHAT_EN = [
 ];
 const [BRIEF, CHAT] = EN ? [BRIEF_EN, CHAT_EN] : [BRIEF_KO, CHAT_KO];
 
-const askTimers = new Map<string, ReturnType<typeof setTimeout>[]>(); // 멈춘 질문은 남은 가짜 이벤트를 보내지 않는다
-let sampleId: string | null = null; // note_sample이 고른 노트 (미리보기에서는 3분기 예산 회의를 예시 노트로 쓴다)
+const askTimers = new Map<string, ReturnType<typeof setTimeout>[]>();
+let sampleId: string | null = null;
 const info = ({ t, summary, dir }: (typeof notes)[number]): T => ({
   id: t.meeting_id,
   dir,
@@ -146,11 +137,9 @@ const llm = {
   local_only: false,
 };
 
-// 녹음 시작: 녹음 중 화면을 보이게 이벤트를 흉내 낸다
-// 녹음 중 메모·북마크: rec_send의 mark_edit·mark_delete가 고친 목록을 marks 이벤트로 돌려준다 (녹음 프로그램과 같다)
 let recMarks: T[] = [];
 let levelTimer: ReturnType<typeof setInterval> | undefined;
-let recMuted = false; // 마이크 끄기: 녹음 프로그램처럼 끈 동안 마이크 레벨은 -100
+let recMuted = false;
 const fakeRecording = () => {
   const rec = (payload: T) => void emit("rec", payload);
   recMarks = [
@@ -161,13 +150,12 @@ const fakeRecording = () => {
   setTimeout(() => {
     rec({ event: "started", dir: "/tmp/preview-rec", tracks: ["mic"], started_at: new Date().toISOString() });
     recMarks.forEach((m) => rec({ event: "mark", ...m }));
-    // 0.25초마다 말소리처럼 오르내리는 레벨 (녹음 프로그램과 같은 간격). 화면 확인용이라 멈추지 않는다
     let t = 83.4;
     recMuted = false;
     clearInterval(levelTimer);
     levelTimer = setInterval(() => {
       t += 0.25;
-      const talk = Math.sin(t * 1.3) > -0.2; // 말하는 구간과 쉬는 구간
+      const talk = Math.sin(t * 1.3) > -0.2;
       const mic = talk ? -40 + 26 * Math.random() : -54 + 5 * Math.random();
       rec({ event: "level", t, mic: recMuted ? -100 : mic, system: null });
     }, 250);
@@ -186,7 +174,6 @@ const fakeRecSend = ({ cmd, text, index }: T) => {
   setTimeout(() => void emit("rec", { event: "marks", marks: recMarks }), 30);
   return null;
 };
-// 노트의 녹음 중 메모 (첫 노트): marks_save가 바꾼다
 let noteMarks: Record<string, T[]> = {};
 const marksOf = (id: string): T[] =>
   noteMarks[id] ?? (id === notes[0].t.meeting_id
@@ -197,7 +184,6 @@ const marksOf = (id: string): T[] =>
       ]
     : []);
 
-// 노트 완성 (첫 노트): 메모 탭 글 + 누르면 완성된 노트를 만든다
 const FIRST = notes[0].t;
 FIRST.memo = EN
   ? { body: "ways to cut AWS cost\n\nbuy GPU server?\n\nhow many hires", lines: [
@@ -243,7 +229,6 @@ const ENHANCED_EN = {
 };
 const ENHANCED = EN ? ENHANCED_EN : ENHANCED_KO;
 
-// AI 다듬기 (docs/design/transcript-polish.md): 문장 몇 개의 낱말 하나를 잘못 들은 것처럼 바꿔 두고, 원래 문장을 제안한다. 구간 셋이 차례로 끝난다
 const polishPending = new Map<string, T[]>();
 const garble = (w: string) => (w.length > 1 ? w[1] + w[0] + w.slice(2) : w + w);
 const fakePolish = (a: T) => {
@@ -304,7 +289,6 @@ const fakeSummary = (a: T) => {
   return null;
 };
 
-// 회의록 탭 (docs/design/meeting-minutes.md): 첫 노트에만 있다. 근거는 그 노트의 첫 대화 줄들
 const minutesFor = (id: string) => {
   const n = notes.find((x) => x.t.meeting_id === id);
   if (n !== notes[0]) return null;
@@ -336,7 +320,6 @@ let minutesEdited: Record<string, T> = {};
 const shownMinutes = (m: T | null, edited: string | null) =>
   m ? { minutes: m, attendees: PEOPLE.slice(0, 2), title: EN ? "Weekly dev sync" : "주간 개발 회의", generated_at: "2026-10-20T10:00:00+09:00", edited_at: edited, markdown: "# [26.10.20] …", short: "[회의록] …" } : { minutes: null };
 
-// 사전(glossary.md): 최근에 더한 것이 앞
 let glossary = EN ? ["Kubernetes", "Project Atlas", "OKR", "Grafana", "p95"] : ["쿠버네티스", "Project Atlas", "온보딩", "결제 API", "p95"];
 const glossaryAdd = (terms: string[]) => {
   const fresh = [...new Set(terms.map((x) => x.trim()))].filter((x) => x && x.length <= 40 && !glossary.includes(x));
@@ -344,8 +327,6 @@ const glossaryAdd = (terms: string[]) => {
   return { added: fresh.length, skipped: terms.filter((x) => x.trim().length > 40).length };
 };
 
-/** 이번 주 화요일 9:30 (calendar_week의 데일리 스탠드업 s1) */
-// week.ts를 불러오지 않는다: 언어를 정하기(../main) 전에 앱 모듈을 불러오면 그 모듈의 문구 상수가 한국어로 굳는다
 const standupAt = () => {
   const now = new Date();
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + 1, 9, 30);
@@ -354,7 +335,6 @@ const standupAt = () => {
 
 const handlers: Record<string, (a: T) => unknown> = {
   glossary_list: () => ({ terms: glossary, max: 50 }),
-  // 사전 제안: 사람이 고친 문장 쌍 (온톨로지는 두 번, Grafana 한 번, 말투 고침은 제안되지 않는다)
   glossary_corrections: () =>
     EN
       ? [["the ontolgy design", "the ontology design"], ["that ontolgy", "that ontology"], ["Grafna dashboard", "Grafana dashboard"], ["we did it", "we have done it"]]
@@ -374,7 +354,6 @@ const handlers: Record<string, (a: T) => unknown> = {
   rec_send: fakeRecSend,
   marks_save: (a) => ((noteMarks = { ...noteMarks, [a.id]: a.marks }), { marks: a.marks }),
   summary_start: fakeSummary,
-  // 세 번째 노트는 이번 주 화요일 데일리 스탠드업(calendar_week의 s1)으로 녹음한 노트다: 이번 주 띠에서 일정 아래에 보인다
   list_meetings: () =>
     notes
       .map(info)
@@ -394,8 +373,6 @@ const handlers: Record<string, (a: T) => unknown> = {
   note_sample: () => (sampleId = notes.find((n) => n.t.title.includes(Q3))?.t.meeting_id ?? notes[0].t.meeting_id),
   list_recordings: () => [],
   list_folders: () => [{ id: "f1", name: EN ? "Customers" : "고객사", parent: null, order: 0, created_at: "2026-10-01T09:00:00+09:00" }],
-  // 택트에게 한 질문: 코어처럼 단계(retrieve → sources → answer → delta → done)를 시간차로 보낸다 (택트 한마디가 바뀌는 것을 보게).
-  // 근거는 노트 안이면 그 노트의 대화, 전체면 노트 2개 3곳. 답은 근거 없는 답이고, 고른 폴더·기간은 done의 scope로 (답 아래 검색 범위 줄)
   ask_start: (a) => {
     const scope = Object.fromEntries(Object.entries({ from: a.from, to: a.to, folder: a.folder, folder_name: a.folder === "f1" ? (EN ? "Customers" : "고객사") : null }).filter(([, v]) => v));
     const src = (n: (typeof notes)[number], i: number) => ({ meeting_id: n.t.meeting_id, title: n.t.title, date: String(n.t.created_at).slice(0, 10), segment_id: n.t.segments[i].id, speaker: null, start: n.t.segments[i].start, text: n.t.segments[i].text });
@@ -428,7 +405,6 @@ const handlers: Record<string, (a: T) => unknown> = {
     const start = new Date(Date.now() + 6 * 60_000);
     return [{ id: "e1", title: EN ? "Weekly infra check" : "주간 인프라 점검", start: start.toISOString(), end: new Date(start.getTime() + 3_600_000).toISOString(), calendar: EN ? "Work" : "회사", attendees: PEOPLE }];
   },
-  // 홈의 `이번 주` 띠: 받은 월요일부터 날마다 일정 몇 개 + 오늘 지금 일정 (calendar_next와 같은 것)
   calendar_week: ({ from }: T) => {
     const at = (day: number, h: number, m = 0) => {
       const d = new Date(`${from}T00:00:00`);
@@ -453,7 +429,6 @@ const handlers: Record<string, (a: T) => unknown> = {
   obsidian_send: ({ id }: T) => ({ status: "created", path: `/Users/me/Documents/My Vault/Tractus/${id}.md`, audio: null }),
   doctor: () => ({ doctor, core_error: null, tractus_bin: "tractus", tractus_bin_exists: true, rec_bin: "tractus-rec", rec_bin_exists: true, tractus_source: "repo", rec_source: "repo", home: "~/Tractus", home_risk: null }),
   models_list: () => models,
-  // 변환 엔진 직접 추가·기본 엔진 (docs/design/asr-engines.md): 추가하면 목록 끝에 받지 않은 줄이 생긴다
   models_add: ({ repo }: T) => {
     const id = `custom-${String(repo).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.slice(0, 40);
     (models as T).models.push({ id, name: String(repo), purpose: EN ? "A transcription engine you added." : "직접 추가한 변환 엔진입니다.", level: "required", level_note: "one_of", size_bytes: 1_600_000_000, installed: false, installed_bytes: 0, state: "missing", needed_by: ["convert"], group: "convert", path: `~/models/${id}`, model_name: repo, publisher: String(repo).split("/")[0], source: repo, revision: "a".repeat(40), license: "", engine: "whisper", custom: true });
@@ -467,10 +442,9 @@ const handlers: Record<string, (a: T) => unknown> = {
   llm_config: () => ({ provider: "upstage", model: "solar-pro2", host: "api.upstage.ai", remote: true, key_present: true }),
   llm_key_status: (a) => ({ saved: a.provider === "upstage" || a.provider === "claude" }),
   voices_list: () => ({ people: [], needs_reenroll: false, model_present: true }),
-  // ?update=1: 시작 때 새 버전 창 확인용 (약 10초 뒤, update.START_DELAY_MS)
   update_available: () => UPDATE,
   "plugin:updater|check": () => (UPDATE ? { rid: 1, currentVersion: "0.4.4", version: "0.4.5", date: null, body: EN ? "- Bigger notice when a new version is out\n- Faster transcription\n- Bug fixes" : "- 새 버전이 나오면 큰 창으로 알립니다\n- 텍스트 변환이 빨라졌습니다\n- 버그를 고쳤습니다", rawJson: {} } : null),
-  ui_lang: () => ({ pref: "system", lang: EN ? "en" : "ko" }), // ?lang=en으로 영어 화면 확인
+  ui_lang: () => ({ pref: "system", lang: EN ? "en" : "ko" }),
   set_ui_lang: () => null,
   tray_hides_on_close: () => true,
   mcp_call: (a) => ({

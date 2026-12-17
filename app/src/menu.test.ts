@@ -14,7 +14,7 @@ describe("new note menu", () => {
     expect(menuKey("ArrowDown", n, n - 1)).toEqual({ type: "focus", index: 0 });
     expect(menuKey("ArrowUp", n, 1)).toEqual({ type: "focus", index: 0 });
     expect(menuKey("ArrowUp", n, 0)).toEqual({ type: "focus", index: n - 1 });
-    expect(menuKey("ArrowDown", n, -1)).toEqual({ type: "focus", index: 0 }); // 초점이 항목 밖이면 처음부터
+    expect(menuKey("ArrowDown", n, -1)).toEqual({ type: "focus", index: 0 });
     expect(menuKey("ArrowUp", n, -1)).toEqual({ type: "focus", index: n - 1 });
   });
   test("Home and End jump", () => {

@@ -1,17 +1,14 @@
-// 대기 동작(docs/design/tact.md, 개선안 3위): seed 깜빡임·시선 배회·부피 보존 숨이 결정적이고 택트마다 어긋나는지
 import { describe, expect, test } from "vitest";
 import { samplePose, sampleBot } from "./engine";
 import { blinkAt, seedPhase } from "./eyes";
 import { loopNoise, noise } from "./math";
 
 const DT = 1 / 60;
-/** 60초 동안 눈이 감긴(<0.6) 프레임 번호 */
 const closed = (seed: number, rate = 1) => {
   const out = new Set<number>();
   for (let i = 0; i < 60 / DT; i++) if (blinkAt(seed, i * DT, rate) < 0.6) out.add(i);
   return out;
 };
-/** 60초 동안 깜빡임 시작 횟수 */
 const blinks = (seed: number, rate = 1) => {
   let n = 0;
   for (let i = 1, prev = 1; i < 60 / DT; i++) {
@@ -43,7 +40,6 @@ describe("택트 대기 동작", () => {
     expect(n).toBeLessThanOrEqual(28);
     expect(blinks(5, 0.7)).toBeLessThan(n);
     expect(blinks(5, 1.3)).toBeGreaterThan(n);
-    // 20%는 0.3초 뒤에 한 번 더: seed 몇 개 중에는 칸 수보다 많이 깜빡이는 것이 있다
     expect([1, 2, 3, 4, 5, 6, 7, 8].some((s) => blinks(s) > Math.floor(60 / 4.2))).toBe(true);
   });
 
