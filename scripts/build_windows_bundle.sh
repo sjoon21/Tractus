@@ -93,7 +93,7 @@ echo "$ORT_WHL_SHA256 *$WHL" | sha256sum -c - >/dev/null || { rm -f "$WHL"; fail
 
 ORT_UNPACK="$STAGE/ort-unpack"
 mkdir -p "$ORT_UNPACK"
-"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$WHL")" -C "$(cygpath -w "$ORT_UNPACK")" onnxruntime/capi
+"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$WHL")" -C "$(cygpath -w "$ORT_UNPACK")" "onnxruntime/capi/*.dll"
 cp "$ORT_UNPACK/onnxruntime/capi/"*.dll "$RT/"
 [ -f "$RT/onnxruntime.dll" ] || fail "onnxruntime.dll 추출 실패"
 ok "runtime/*.dll 추출 완료 ($(mb "$RT"))"
