@@ -1,5 +1,3 @@
-//! 시각 포맷(`hms`, `stamp`, `vtt_time`) 및 VTT / Markdown 렌더링.
-
 use super::{is_memo, is_recorded, memo_lines, seg_text, speaker_display, DocWords};
 use crate::pytext::py_collapse_ws;
 use serde_json::Value;
@@ -14,7 +12,6 @@ pub fn hms(sec: f64) -> String {
     )
 }
 
-/// 세그먼트(또는 근거·인용)의 위치 표기: 메모 줄 `메모 n번째 줄` / `n번째 줄`, 일반 세그먼트 `HH:MM:SS` (`store.py::stamp`).
 pub fn stamp(s: &Value) -> String {
     let line = s.get("line").and_then(Value::as_i64).filter(|&n| n != 0);
     if s.get("source").and_then(Value::as_str) == Some("memo") {
@@ -85,7 +82,6 @@ fn is_yaml_bool_word(s: &str) -> bool {
 }
 
 fn is_yaml_num_or_date(s: &str) -> bool {
-    // 0[xob][0-9a-f_]+
     let lower = s.to_ascii_lowercase();
     if let Some(rest) = lower
         .strip_prefix("0x")
@@ -96,7 +92,6 @@ fn is_yaml_num_or_date(s: &str) -> bool {
             return true;
         }
     }
-    // \d{4}-\d\d?-\d\d?
     let parts: Vec<&str> = s.split('-').collect();
     if parts.len() == 3
         && parts[0].len() == 4
@@ -108,7 +103,6 @@ fn is_yaml_num_or_date(s: &str) -> bool {
     {
         return true;
     }
-    // [-+]?[\d_]*\.?[\d_]*(?:e[-+]?\d+)?
     let mut b = lower.as_str();
     if let Some(r) = b.strip_prefix('+').or_else(|| b.strip_prefix('-')) {
         b = r;

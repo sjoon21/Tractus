@@ -1,7 +1,3 @@
-//! `nlpai-lab/KURE-v3` (`voyagar/KURE-v3-mlx-8bit`, affine 8-bit `group_size=64`) 로컬 MLX 임베딩.
-//!
-//! `Ministral3Model` 양방향 어텐션(`is_causal=false`) + non-pad Mean Pooling + Matryoshka 1024차원 슬라이싱 + L2 정규화.
-
 use crate::error::{MlxError, Result};
 use crate::mlx::{
     self, add, dequantize_affine, divide, l2_norm_last_keepdims, load_safetensors, maximum,
@@ -234,7 +230,6 @@ impl Attention {
         let v = reshape(&v, &[batch, seq_len, self.n_kv_heads, self.head_dim], s)?;
         let v = transpose_axes(&v, &[0, 2, 1, 3], s)?;
 
-        // KURE-v3는 양방향(is_causal=false) 인코더: 패딩이 있을 때만 bool 마스크를 넘긴다.
         let out = sdpa_masked(&q, &k, &v, self.scale, attn_mask, false, s)?;
         let out = transpose_axes(&out, &[0, 2, 1, 3], s)?;
         let out = reshape(&out, &[batch, seq_len, self.n_heads * self.head_dim], s)?;
@@ -453,7 +448,6 @@ impl KureEmbedMlx {
         let denom = MlxArray::from_f32(&counts, &[b_i32, 1])?;
         let pooled = divide(&summed, &denom, s)?;
 
-        // Matryoshka 1024차원 슬라이싱 후 L2 재정규화
         let sliced = slice(&pooled, &[0, 0], &[b_i32, DIM as i32], &[1, 1], s)?;
         let eps = MlxArray::scalar_f32(1e-12)?;
         let norms = maximum(&l2_norm_last_keepdims(&sliced, s)?, &eps, s)?;
@@ -462,7 +456,6 @@ impl KureEmbedMlx {
     }
 }
 
-/// 처음 `embed()` 호출 시에만 가중치를 올리는 지연 로더.
 pub struct LazyKureMlxEmbedder {
     model_dir: PathBuf,
     inner: Option<KureEmbedMlx>,

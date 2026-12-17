@@ -1,5 +1,3 @@
-//! 노트 완성(enhance): 뼈대 수집·검증·섹션 변환·프롬프트/스키마 및 파일 저장.
-
 use super::{
     build_prompt, clean_generic_owners, render_generic_md, summary_paths, RawItem, SummaryWords,
     ENHANCED_KEY, SCHEMA_VERSION_V2,
@@ -14,12 +12,10 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-// ── 노트 완성 (enhance) ─────────────────────────────────────────────────
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnhanceSource {
     pub id: String,
-    pub kind: String, // "memo" | "recording_memo" | "bookmark"
+    pub kind: String,
     pub text: String,
     pub at: Option<f64>,
 }
@@ -314,8 +310,6 @@ pub fn write_enhanced(
     fs_compat::write_atomic(&jp, &json_pretty_1(&data))?;
     Ok(ENHANCED_KEY.to_string())
 }
-
-// ── 노트 완성 프롬프트·스키마 (enhance) ──────────────────────────────────
 
 pub fn enhance_system_prompt(lang_en: bool) -> String {
     let blocks = load_prompt("enhance");

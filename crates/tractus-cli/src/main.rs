@@ -1,5 +1,3 @@
-//! `tractus` 네이티브 CLI 및 stdio JSON-RPC MCP 서버 엔트리포인트.
-
 mod cli_ai;
 mod cli_edit;
 mod cli_index;
@@ -239,9 +237,6 @@ impl ResolvedEnv {
             }
             return Some(parent.join("bin").join(name));
         }
-        // macOS app bundle:
-        // - <App>.app/Contents/MacOS/tractus -> ../Resources/bin/<name>
-        // - <App>.app/Contents/Resources/runtime/bin/tractus -> ../../bin/<name>
         if parent.file_name().is_some_and(|n| n == "MacOS") {
             return parent
                 .parent()

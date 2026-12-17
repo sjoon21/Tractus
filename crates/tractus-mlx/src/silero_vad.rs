@@ -1,7 +1,4 @@
-//! Silero VAD v6 MLX 추론 (`mlx_audio.vad.models.silero_vad` · `src/tractus/vad.py` 1:1 이식).
-//!
-//! `silero-vad-v6/model.safetensors`의 `vad_16k.*` 가중치 14개를 `dlopen` `mlx-c`로 실행하고,
-//! 발화 구간 추출·청크 병합은 `tractus_core::vad::{timestamps, merge}`를 재사용한다.
+// Source: mlx-audio (MIT) mlx_audio/vad/models/silero_vad
 
 use crate::error::{MlxError, Result};
 use crate::mlx::{
@@ -20,8 +17,6 @@ pub const MODEL_DIR: &str = "silero-vad-v6";
 pub const REFLECT_PAD: usize = 64;
 const STFT_CUTOFF: i32 = 129;
 
-/// 우측 반사 패딩 (`_reflect_pad_right(x, 64)` 1:1).
-/// `input.len() > pad`일 때 끝에서 2번째 표본부터 역순으로 `pad`개를 뒤에 붙인다.
 pub fn reflect_pad_right(input: &[f32], pad: usize) -> Result<Vec<f32>> {
     if pad == 0 {
         return Ok(input.to_vec());

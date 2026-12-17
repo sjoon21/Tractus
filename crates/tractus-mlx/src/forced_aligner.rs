@@ -1,5 +1,3 @@
-//! `Qwen3-ForcedAligner-0.6B-8bit` 단어 타임스탬프 정렬기 (`qwen3_forced_aligner.py` · `src/tractus/align.py` 1:1 이식).
-
 use crate::error::{MlxError, Result};
 use crate::mlx::{argmax_axis, clear_cache, load_safetensors_dir, MlxArray, Stream};
 use crate::qwen3_common::{
@@ -132,7 +130,6 @@ impl ForcedAlignerMlx {
         Self::load(&dir).map(Some)
     }
 
-    /// 16 kHz PCM 슬라이스와 텍스트를 정렬해 슬라이스 기준 상대 시각의 단어 목록을 반환한다 (`align.py::Aligner.align` 1:1).
     pub fn align(&mut self, pcm: &[f32], text: &str) -> Result<Option<Vec<Word>>> {
         let word_list = tokenize(text);
         if word_list.is_empty() || (pcm.len() as f64) > MAX_SLICE_S * (SR as f64) {

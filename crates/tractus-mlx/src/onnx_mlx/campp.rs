@@ -1,5 +1,3 @@
-//! 3D-Speaker CAM++ 화자 임베딩(`VoiceEmbedder` on MLX).
-
 use super::host_tensor::{DType, HostTensor};
 use super::proto::{load_onnx, OnnxGraph};
 use super::runner::run_graph;

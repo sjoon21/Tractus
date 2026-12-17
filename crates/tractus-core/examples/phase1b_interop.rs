@@ -1,5 +1,3 @@
-//! Python 상호운용(python-docx · ffmpeg) 검증용 소형 CLI (`verify_1b_interop.py`가 호출).
-
 use std::collections::HashSet;
 use std::env;
 use std::fs;

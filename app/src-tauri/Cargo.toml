@@ -13,21 +13,16 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# macos-private-api: 메뉴 막대 팝오버의 투명 창(둥근 카드 밖을 비운다). tray-icon: 메뉴 막대 아이콘(MIT/Apache-2.0, 이미 Cargo.lock에 있던 tray-icon 0.25), image-png: 아이콘 PNG를 Image::from_bytes로 읽는다
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 percent-encoding = "2"
 serde.workspace = true
 serde_json.workspace = true
 ulid.workspace = true
-# 휴지통으로 옮기기 (MIT). macOS는 NSFileManager를 쓴다: Finder 자동화 권한이 필요 없다
 trash = { version = "5", default-features = false }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-# 업데이트 확인·받기·설치 (MIT/Apache-2.0). 확인은 미리 만든 앱(번들)에서만, 설치는 사용자가 단추를 누른 뒤에만 (docs/desktop.md)
 tauri-plugin-updater = "2"
-# 설치가 끝난 뒤 '다시 열기'(relaunch) 용 (MIT/Apache-2.0)
 tauri-plugin-process = "2"
-# 공용 코어 (docs/design/rust-core.md)
 tractus-core.workspace = true
 tractus-index.workspace = true
 tractus-llm.workspace = true
@@ -35,15 +30,11 @@ tractus-mlx.workspace = true
 tractus-onnx.workspace = true
 
 [dev-dependencies]
-# 릴리스 서명 검증 테스트(tests/update_signature.rs): tauri-plugin-updater 가 쓰는 것과 같은 크레이트·버전 (둘 다 이미 Cargo.lock 에 있다)
 minisign-verify = "0.3"
 base64 = "0.22"
 
-# Windows의 trash는 COM 스레드 모델을 골라야 컴파일된다(Windows 지원 0단계). 이 표는 Windows 빌드에만 붙는다: macOS 빌드는 그대로다
 [target.'cfg(windows)'.dependencies]
-# 앱을 하나만 띄운다: 두 번째 실행은 기존 창을 앞으로 (MIT/Apache-2.0). macOS는 OS가 이미 하나만 띄우므로 붙이지 않는다
 tauri-plugin-single-instance = "2"
 trash = { version = "5", default-features = false, features = ["coinit_apartmentthreaded"] }
-# 하위 프로세스를 앱의 Job Object에 넣는다: 앱이 끝나면 코어·ffmpeg가 남지 않게 (MIT/Apache-2.0, 이미 Cargo.lock에 있던 0.61, procs.rs)
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 

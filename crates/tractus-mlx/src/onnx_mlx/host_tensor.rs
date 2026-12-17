@@ -1,5 +1,3 @@
-//! CPU 모양·정수 텐서 연산(`HostTensor`, numpy 역할).
-
 use crate::error::{MlxError, Result};
 use crate::mlx::{MlxArray, MlxDtype, Stream};
 use std::collections::HashSet;

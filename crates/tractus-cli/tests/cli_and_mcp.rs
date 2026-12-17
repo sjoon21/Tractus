@@ -29,7 +29,6 @@ fn setup_fake_home(root: &Path) -> PathBuf {
     let mdir = home.join("meetings");
     fs::create_dir_all(&mdir).unwrap();
 
-    // Regular transcribed meeting with memo + summary + S1/S2 speakers
     let d1 = mdir.join("2026-09-03_출시점검_01HAAAAAAAAAAAAAAAAAAAAAAA");
     fs::create_dir_all(&d1).unwrap();
     fs::write(
@@ -58,7 +57,6 @@ fn setup_fake_home(root: &Path) -> PathBuf {
     )
     .unwrap();
 
-    // Sample onboarding note (must be skipped in list_meetings & list_action_items)
     let sample_dir = mdir.join("2026-09-01_예시_01HSAMPLE00000000000000000");
     fs::create_dir_all(&sample_dir).unwrap();
     fs::write(
@@ -77,7 +75,6 @@ fn setup_fake_home(root: &Path) -> PathBuf {
     )
     .unwrap();
 
-    // Corrupt meeting (must be skipped cleanly by listing tools)
     let bad_dir = mdir.join("2026-01-01_broken_01HBROKEN00000000000000000");
     fs::create_dir_all(&bad_dir).unwrap();
     fs::write(bad_dir.join("transcript.json"), "[]").unwrap();
@@ -105,7 +102,6 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     let mut stdin = child.stdin.take().unwrap();
     let mut reader = BufReader::new(child.stdout.take().unwrap());
 
-    // 1. initialize
     let init_req = json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": { "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name":"test","version":"1"} }
@@ -127,7 +123,6 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
         serde_json::from_str(&line).expect("stdout must contain pure JSON-RPC")
     };
 
-    // 2. tools/list
     let listed = rpc(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
     let tools = listed["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 7);
@@ -136,18 +131,15 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
         assert_eq!(t["annotations"]["readOnlyHint"], expected_ro);
     }
 
-    // 3. status
     let st = rpc(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "status", "arguments": {} } }));
     assert_eq!(st["result"]["isError"], false);
-    assert_eq!(st["result"]["structuredContent"]["meetings"], 1); // excludes broken & sample
+    assert_eq!(st["result"]["structuredContent"]["meetings"], 1);
 
-    // 4. list_meetings (skips sample & corrupt)
     let list = rpc(json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "list_meetings", "arguments": {} } }));
     let meetings = list["result"]["structuredContent"]["meetings"].as_array().unwrap();
     assert_eq!(meetings.len(), 1);
     assert_eq!(meetings[0]["meeting_id"], "01HAAAAAAAAAAAAAAAAAAAAAAA");
 
-    // 5. search_meetings (must find Redis and never leak suggested speaker)
     let search = rpc(json!({
         "jsonrpc": "2.0", "id": 5, "method": "tools/call",
         "params": { "name": "search_meetings", "arguments": { "query": "Redis latency" } }
@@ -156,7 +148,6 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     assert!(!search_txt.contains("비밀후보"));
     assert_eq!(search["result"]["structuredContent"]["hits"].as_array().unwrap().len(), 1);
 
-    // 6. get_transcript + outside-home path refusal
     let tr = rpc(json!({
         "jsonrpc": "2.0", "id": 6, "method": "tools/call",
         "params": { "name": "get_transcript", "arguments": { "meeting_id": "AAAAAAAA" } }
@@ -170,7 +161,6 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     }));
     assert_eq!(outside["result"]["isError"], true);
 
-    // 7. save_summary strips speaker label owner S2 and rejects bad segment IDs
     let bad_save = rpc(json!({
         "jsonrpc": "2.0", "id": 8, "method": "tools/call",
         "params": {
@@ -209,7 +199,6 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     }));
     assert_eq!(good_save["result"]["isError"], false);
 
-    // 8. get_summary & list_action_items (owner S2 must be stripped)
     let gs = rpc(json!({
         "jsonrpc": "2.0", "id": 10, "method": "tools/call",
         "params": { "name": "get_summary", "arguments": { "meeting_id": "01HAAAAAAAAAAAAAAAAAAAAAAA" } }
@@ -238,7 +227,6 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
     fs::create_dir_all(&home).unwrap();
     fs::create_dir_all(&models).unwrap();
 
-    // Doctor JSON
     let out = Command::new(bin())
         .args(["doctor", "--json"])
         .env("TRACTUS_HOME", &home)
@@ -250,7 +238,6 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
     assert_eq!(doc["system"]["models_dir"], models.to_string_lossy().as_ref());
     assert!(!doc["models"].as_array().unwrap().is_empty());
 
-    // Add an unregistered fake model folder + real custom entry, then test list & prune
     let cfg_bytes = br#"{"model_type":"qwen3_asr"}"#;
     let weights_bytes = b"0123456789ABCDEF";
     let vocab_bytes = b"{}";
@@ -331,7 +318,6 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
 
     #[cfg(not(target_os = "windows"))]
     {
-        // Pre-test register helper not needed; use real `tractus models add` CLI!
         let add_out = Command::new(bin())
             .args(["models", "add", "owner/cli-m"])
             .env("TRACTUS_HOME", &home)
@@ -358,7 +344,6 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
             .collect();
         assert!(dl_lines.iter().any(|v| v["event"] == "done"));
 
-        // Create stale unregistered folder and verify `models prune --yes --json`
         let stale = models.join("old-stale");
         fs::create_dir_all(&stale).unwrap();
         fs::write(stale.join("config.json"), "{}").unwrap();
@@ -372,7 +357,6 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
         let pr: Value = serde_json::from_slice(&prune_out.stdout).unwrap();
         assert_eq!(pr["removed"][0]["name"], "old-stale");
 
-        // Move models to dest
         let mv_out = Command::new(bin())
             .args(["models", "move", dest.to_str().unwrap(), "--yes"])
             .env("TRACTUS_HOME", &home)
@@ -383,7 +367,6 @@ fn doctor_and_models_cli_subcommands_work_end_to_end() {
         let mv: Value = serde_json::from_slice(&mv_out.stdout).unwrap();
         assert_eq!(mv["moved"], json!([custom_id]));
 
-        // Remove moved model from dest
         let rm_out = Command::new(bin())
             .args(["models", "remove", &custom_id, "--yes"])
             .env("TRACTUS_HOME", &home)
@@ -410,7 +393,6 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
     fs::create_dir_all(&mdir).unwrap();
     fs::create_dir_all(&models).unwrap();
 
-    // voices.json (생체 벡터 포함)
     let p1 = "01P1AAAAAAAAAAAAAAAAAAAAAA";
     let p2 = "01P2BBBBBBBBBBBBBBBBBBBBBB";
     let profiles = json!({
@@ -435,7 +417,6 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
     });
     fs::write(home.join("voices.json"), serde_json::to_string(&profiles).unwrap()).unwrap();
 
-    // 회의 1 (transcript.json에 p1 suggested + dismissed)
     let m1 = mdir.join("2026-10-01_m1_01M10000000000000000000000");
     fs::create_dir_all(&m1).unwrap();
     fs::write(
@@ -461,7 +442,6 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
     )
     .unwrap();
 
-    // 회의 2 (미완료 .job.json에 p1, p2 제안)
     let m2 = mdir.join("2026-10-02_m2_01M20000000000000000000000");
     fs::create_dir_all(&m2).unwrap();
     fs::write(
@@ -477,7 +457,6 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
     )
     .unwrap();
 
-    // 1. voices list --json (임베딩 벡터 비노출 검증)
     let list_out = Command::new(bin())
         .args(["voices", "list", "--json"])
         .env("TRACTUS_HOME", &home)
@@ -492,7 +471,6 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
     assert_eq!(list_json["reenroll"], false);
     assert_eq!(list_json["model_present"], false);
 
-    // 2. enroll --consent 없이 호출 시 종료 코드 2
     let no_consent = Command::new(bin())
         .args(["voices", "enroll", "01M10000000000000000000000", "S1", "--name=홍길동"])
         .env("TRACTUS_HOME", &home)
@@ -503,7 +481,6 @@ fn voices_cli_list_consent_and_forget_work_end_to_end() {
     #[cfg(not(target_os = "windows"))]
     assert!(String::from_utf8_lossy(&no_consent.stderr).contains("동의"));
 
-    // 3. voices forget -- p1
     let fg_out = Command::new(bin())
         .args(["voices", "forget", "--", p1])
         .env("TRACTUS_HOME", &home)
@@ -566,7 +543,6 @@ fn note_new_save_title_and_notes_list_work() {
     let models = d.join("models");
     fs::create_dir_all(&models).unwrap();
 
-    // 1. flag 기반 note new
     let out = Command::new(bin())
         .args(["note", "new", "--title", "아침 메모", "--body", "첫째 줄\n둘째 줄"])
         .env("TRACTUS_HOME", &home)
@@ -580,7 +556,6 @@ fn note_new_save_title_and_notes_list_work() {
     assert!(mdir.join("transcript.json").is_file());
     assert!(mdir.join("transcript.md").is_file());
 
-    // 2. stdin JSON 기반 note new
     let mut child = Command::new(bin())
         .args(["note", "new", "--json"])
         .env("TRACTUS_HOME", &home)
@@ -600,7 +575,6 @@ fn note_new_save_title_and_notes_list_work() {
     let created2: Value = serde_json::from_slice(&stdin_out.stdout).unwrap();
     assert!(created2["meeting_id"].as_str().is_some());
 
-    // 3. note save & note title
     let mut save_c = Command::new(bin())
         .args(["note", "save", &mid])
         .env("TRACTUS_HOME", &home)
@@ -637,7 +611,6 @@ fn note_new_save_title_and_notes_list_work() {
     let title_out = title_c.wait_with_output().unwrap();
     assert!(title_out.status.success());
 
-    // 4. notes list --json
     let list_out = Command::new(bin())
         .args(["notes", "list", "--json"])
         .env("TRACTUS_HOME", &home)
@@ -660,7 +633,6 @@ fn engines_transcribe_validation_and_recording_finish_work() {
     let models = d.join("models");
     fs::create_dir_all(&models).unwrap();
 
-    // 1. engines --json
     let eng_out = Command::new(bin())
         .args(["engines", "--json"])
         .env("TRACTUS_HOME", &home)
@@ -671,7 +643,6 @@ fn engines_transcribe_validation_and_recording_finish_work() {
     let eng_json: Value = serde_json::from_slice(&eng_out.stdout).unwrap();
     assert!(!eng_json["engines"].as_array().unwrap().is_empty());
 
-    // 2. transcribe 인수 검증 및 모델 누락 오류 (--progress-json)
     let bad = Command::new(bin())
         .args(["transcribe"])
         .env("TRACTUS_HOME", &home)
@@ -705,11 +676,10 @@ fn engines_transcribe_validation_and_recording_finish_work() {
     .unwrap();
     assert_eq!(miss_ev["event"], "error");
 
-    // 3. recording finish (ffmpeg가 있는 환경에서만)
     if tractus_core::audio::find_ffmpeg(None).is_some() {
         let rec = home.join("recordings").join("01REC_TEST");
         fs::create_dir_all(&rec).unwrap();
-        let data = vec![0u8; 96000]; // 48kHz mono 1s
+        let data = vec![0u8; 96000];
         let mut rw = b"RIFF".to_vec();
         rw.extend((36 + data.len() as u32).to_le_bytes());
         rw.extend(b"WAVEfmt ");
@@ -835,7 +805,6 @@ fn folders_note_meta_glossary_and_marks_subcommands_work() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(parse_stdout_json(&out)["folder"]["parent"].is_null());
 
-    // Create memo note, test note meta + notes list filtering
     let out = run_cli_with_stdin(
         &home,
         &["note", "new", "--title", "정리 노트", "--body", "메모 본문"],
@@ -866,7 +835,6 @@ fn folders_note_meta_glossary_and_marks_subcommands_work() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(parse_stdout_json(&out)["moved_notes"], 1);
 
-    // Marks save on existing marks
     fs::write(
         ndir.join("memos.json"),
         serde_json::to_string_pretty(&json!([
@@ -883,12 +851,10 @@ fn folders_note_meta_glossary_and_marks_subcommands_work() {
     assert_eq!(saved_marks["marks"].as_array().unwrap().len(), 1);
     assert_eq!(saved_marks["marks"][0]["text"], "수정 메모");
 
-    // Bad mark timestamp rejected with exit code 2
     let bad_marks = json!({"marks": [{"t": 99.0, "kind": "memo", "text": "없는 시각"}]}).to_string();
     let out = run_cli_with_stdin(&home, &["marks", &mid, "save"], Some(&bad_marks));
     assert_eq!(out.status.code(), Some(2));
 
-    // Glossary lifecycle including `--` leading-dash terms
     let out = run_cli_with_stdin(&home, &["glossary", "add", "--", "-dash", "Qwen3"], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(parse_stdout_json(&out), json!({"added": 2, "skipped": 0}));
@@ -988,7 +954,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     )
     .unwrap();
 
-    // Speakers subcommands
     let out = run_cli_with_stdin(&home, &["speakers", mid, "list", "--json"], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let spks = parse_stdout_json(&out);
@@ -1003,7 +968,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     let out = run_cli_with_stdin(&home, &["speakers", mid, "rename", "S1", ""], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
-    // Segments edit + render
     let edit_req = json!({"edits": [{"id": "s0001", "text": "안녕하세요"}]}).to_string();
     let out = run_cli_with_stdin(&home, &["segments", mid, "edit"], Some(&edit_req));
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -1022,7 +986,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     assert!(ndir.join("transcript.md").is_file());
     assert!(ndir.join("transcript.vtt").is_file());
 
-    // Export subcommands
     let txt_out = d.join("out.txt");
     let out = run_cli_with_stdin(
         &home,
@@ -1033,7 +996,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     assert!(txt_out.is_file());
     assert!(fs::read_to_string(&txt_out).unwrap().contains("안녕하세요"));
 
-    // Overwrite blocked without --force (exit 1), allowed with --force
     let out = run_cli_with_stdin(
         &home,
         &["export", mid, "--format", "txt", "--out", txt_out.to_str().unwrap()],
@@ -1047,7 +1009,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     );
     assert!(out.status.success());
 
-    // Selective markdown export (`--parts ""` summary-only) + docx + bundle
     let md_out = d.join("sum_only.md");
     let out = run_cli_with_stdin(
         &home,
@@ -1088,7 +1049,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(bundle_out.is_file());
 
-    // Invalid --parts -> exit 2
     let out = run_cli_with_stdin(
         &home,
         &[
@@ -1105,7 +1065,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     );
     assert_eq!(out.status.code(), Some(2));
 
-    // Obsidian subcommand
     let vault = d.join("vault");
     fs::create_dir_all(&vault).unwrap();
     let out = run_cli_with_stdin(
@@ -1119,7 +1078,6 @@ fn speakers_segments_render_export_and_obsidian_subcommands_work() {
     assert!(Path::new(obs["path"].as_str().unwrap()).is_file());
     assert!(obs["audio"].as_str().is_some());
 
-    // Sending again unchanged
     let out = run_cli_with_stdin(
         &home,
         &["obsidian", mid, "--vault", vault.to_str().unwrap(), "--summary", "brief", "--audio"],
@@ -1307,7 +1265,6 @@ fn search_templates_summaries_and_minutes_offline_subcommands_work() {
     let out = run_cli_with_stdin(&home, &["search", "키워드", "--from", "bad-date"], None);
     assert_eq!(out.status.code(), Some(2));
 
-    // Templates lifecycle
     let out = run_cli_with_stdin(&home, &["templates", "list", "--json"], None);
     assert!(out.status.success());
     let base_len = parse_stdout_json(&out)["templates"].as_array().unwrap().len();
@@ -1334,11 +1291,9 @@ fn search_templates_summaries_and_minutes_offline_subcommands_work() {
     assert!(out.status.success());
     assert_eq!(parse_stdout_json(&out)["deleted"], tid);
 
-    // Builtin template delete rejected
     let out = run_cli_with_stdin(&home, &["templates", "delete", "brief"], None);
     assert_eq!(out.status.code(), Some(2));
 
-    // Summaries & minutes when empty
     let out = run_cli_with_stdin(&home, &["summaries", &mid, "list", "--json"], None);
     assert!(out.status.success());
     assert!(parse_stdout_json(&out)["summaries"].as_array().unwrap().is_empty());
@@ -1408,7 +1363,6 @@ fn llm_summarize_ask_and_polish_work_with_mock_http() {
         child.wait_with_output().unwrap()
     };
 
-    // llm test & llm models
     let out = run_llm_cli(&["llm", "test"], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let test_res = parse_stdout_json(&out);
@@ -1419,7 +1373,6 @@ fn llm_summarize_ask_and_polish_work_with_mock_http() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(parse_stdout_json(&out)["models"], json!(["gpt-alpha", "gpt-test"]));
 
-    // summarize default + --template brief + --template minutes
     let out = run_llm_cli(&["summarize", mid, "--progress-json"], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(ndir.join("summary.json").is_file());
@@ -1432,7 +1385,6 @@ fn llm_summarize_ask_and_polish_work_with_mock_http() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(ndir.join("summaries").join("minutes.json").is_file());
 
-    // summaries list / delete & minutes show
     let out = run_llm_cli(&["summaries", mid, "list", "--json"], None);
     assert!(out.status.success());
     assert_eq!(parse_stdout_json(&out)["summaries"].as_array().unwrap().len(), 3);
@@ -1446,7 +1398,6 @@ fn llm_summarize_ask_and_polish_work_with_mock_http() {
     let min_show = parse_stdout_json(&out);
     assert_eq!(min_show["minutes"]["agenda"], "주간 회의");
 
-    // ask --meeting --save --progress-json
     let out = run_llm_cli(
         &["ask", "일정이 언제인가요?", "--meeting", mid, "--save", "--progress-json"],
         None,
@@ -1461,7 +1412,6 @@ fn llm_summarize_ask_and_polish_work_with_mock_http() {
     assert_eq!(done["citations"].as_array().unwrap().len(), 1);
     assert!(ndir.join("chat.json").is_file());
 
-    // polish run / show / accept
     let out = run_llm_cli(&["polish", mid, "run", "--progress-json"], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(ndir.join("polish.json").is_file());

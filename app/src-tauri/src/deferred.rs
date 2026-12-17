@@ -1,10 +1,3 @@
-//! 녹음과 변환의 분리 (docs/desktop.md §2.16 코어, §3.3 앱).
-//! - `녹음을 끝내면` 설정(`after_record`): 매번 묻기 | 바로 변환 | 저장만 하고 나중에 변환.
-//! - `recording_finish`: 끝난 녹음을 변환 전 노트로 저장한다 (`tractus-core::deferred::finish_recording`).
-//! - `convert_note`: 변환 전 노트를 그 자리에서 텍스트로 변환한다 (`tractus transcribe --into`).
-//!
-//! 두 작업은 "job" 이벤트로 진행을 보낸다 (`{job, kind: "finish" | "convert"}`). 오류 문자열: 첫 줄은 화면 문장(WORDS.md), 둘째 줄부터는 원래 오류.
-
 use crate::applog;
 use crate::edits::clean_title;
 use crate::i18n::{doc_words, t, tv};
@@ -16,10 +9,8 @@ use tauri::{AppHandle, Emitter, State};
 use tractus_core::audio::AudioError;
 use tractus_core::deferred::{finish_recording as core_finish_recording, DeferredError};
 
-/// `after_record`가 받는 값. 화면(afterRecord.ts)이 모르는 값은 "ask"로 읽는다
 const AFTER_RECORD: &[&str] = &["ask", "convert", "later"];
 
-/// 설정 파일의 `after_record`만 바꾼다. 환경변수에서 온 기본값(home 등)이 파일에 굳지 않게 다른 키는 그대로 둔다
 pub fn merge_after_record(raw: Option<&str>, value: &str) -> Result<String, String> {
     if !AFTER_RECORD.contains(&value) {
         return Err(tv("알 수 없는 설정입니다: {value}", &[("value", value.to_string())]));
@@ -29,7 +20,6 @@ pub fn merge_after_record(raw: Option<&str>, value: &str) -> Result<String, Stri
     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
 }
 
-/// 설정 화면의 `녹음을 끝내면`과 끝낼 때 묻는 창의 `다음부터 묻지 않기`가 바로 저장한다
 #[tauri::command]
 pub fn set_after_record(state: State<'_, AppState>, value: String) -> Result<(), String> {
     crate::patch_settings(&state.config_path, |raw| merge_after_record(raw, &value))?;
@@ -97,7 +87,6 @@ fn map_finish_error(rec: &Path, err: DeferredError) -> (String, Option<&'static 
     }
 }
 
-/// `tractus transcribe --into <노트 ID> --progress-json`. 노트가 변환 전인지는 코어가 본다 (`not_recorded`)
 fn convert_args(id: &str) -> Result<Vec<String>, String> {
     if !is_meeting_id(id) {
         return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
@@ -105,9 +94,6 @@ fn convert_args(id: &str) -> Result<Vec<String>, String> {
     Ok(["transcribe", "--into", id, "--progress-json"].map(String::from).to_vec())
 }
 
-/// 작업 하나를 띄운다. `held`(노트 ID 또는 녹음 폴더)는 끝날 때까지 쓰는 중으로 표시해 삭제를 거절하게 한다.
-/// 변환·저장은 모델·디스크를 쓰므로 돌고 있는 백그라운드 검색 정보 갱신은 멈춘다 (다음 갱신이 이어서 한다).
-/// `cancellable`이면 프로세스를 작업 ID로 `asks` 표에 넣는다: `ask_cancel`이 kill한다 (새 녹음이 변환을 멈출 때. 변환은 멈춘 곳부터 이어 할 수 있다)
 fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: String, held: &str, cancellable: bool) -> Result<(), String> {
     let cmd = state.settings().tractus(&args);
     let tag = json!({"job": job, "kind": kind}).as_object().unwrap().clone();
@@ -115,7 +101,6 @@ fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: S
     cancel_index(&state.index);
     let (exit_busy, exit_key) = (busy.clone(), key.clone());
     let (asks, job_key) = (state.asks.clone(), job.clone());
-    // 넣기 전에 잠가 둔다: 바로 끝나는 프로세스의 exit가 넣기보다 먼저 지우지 않게 (ask_start와 같다)
     let mut running = cancellable.then(|| state.asks.lock().unwrap());
     let started = procs::spawn_streaming(cmd, tag, move |ev| {
         if ev["event"] == "exit" {
@@ -128,7 +113,6 @@ fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: S
     });
     match started {
         Ok((_stdin, child)) => {
-            // stdin은 쓰지 않으므로 핸들을 바로 버려 닫는다
             if let Some(r) = running.as_mut() {
                 r.insert(job, Cancellable::Child(child));
             }
@@ -141,7 +125,6 @@ fn start(app: AppHandle, state: &AppState, args: Vec<String>, kind: &str, job: S
     }
 }
 
-/// 끝난 녹음을 변환 전 노트로 저장한다 (`tractus-core` 직접 호출). 성공하면 녹음 폴더를 비우고, 실패하면 녹음 폴더가 그대로 남는다 (`변환 대기 중인 녹음`)
 #[tauri::command]
 pub fn recording_finish(app: AppHandle, state: State<'_, AppState>, dir: String, title: Option<String>, job: String) -> Result<(), String> {
     let home = state.settings().home();
@@ -203,7 +186,6 @@ pub fn recording_finish(app: AppHandle, state: State<'_, AppState>, dir: String,
     Ok(())
 }
 
-/// 변환 전 노트를 그 자리에서 텍스트로 변환한다. 변환하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn convert_note(app: AppHandle, state: State<'_, AppState>, id: String, job: String) -> Result<(), String> {
     let args = state.settings().with_asr_engine(convert_args(&id)?);

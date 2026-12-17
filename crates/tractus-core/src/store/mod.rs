@@ -1,6 +1,3 @@
-//! 노트 폴더 저장·잠금·화자/텍스트 편집·메모·VTT/Markdown 렌더링.
-//! 사용자에게 보이는 문장·기본 단어는 `StoreError`와 `DocWords`로 호출자(`i18n.rs`)에게 맡긴다.
-
 mod job;
 mod render;
 mod speakers;
@@ -142,7 +139,6 @@ impl From<serde_json::Error> for StoreError {
     }
 }
 
-/// Python `json.dumps(v, ensure_ascii=False, indent=1)`과 동일한 1칸 들여쓰기 직렬화.
 pub fn json_pretty_1(value: &Value) -> String {
     let mut buf = Vec::new();
     let fmt = PrettyFormatter::with_indent(b" ");
@@ -271,7 +267,6 @@ impl Drop for ThreadLockCleanup {
     }
 }
 
-/// 같은 스레드 안에서 중첩 호출을 허용하는 노트 단위 배타 잠금 (`<dir>/.lock`).
 pub fn note_lock<F, R>(dir: &Path, f: F) -> Result<R, StoreError>
 where
     F: FnOnce() -> Result<R, StoreError>,
@@ -563,7 +558,6 @@ mod tests {
         assert_eq!(resumed.done().len(), 1);
         assert!(find_job(&meetings, "other", None, None).is_none());
 
-        // 줄바꿈 없이 잘린 기록 뒤에도 다음 append와 done이 살아남는다
         let mut f = OpenOptions::new()
             .append(true)
             .open(m1.join(CHUNKS_FILE))
@@ -663,7 +657,6 @@ mod tests {
         assert!(find_job(&meetings, "abc", None, Some("01M1")).is_some());
         assert!(find_job(&meetings, "abc", Some("01M1"), None).is_none());
 
-        // 변환 완료 노트는 stale .job.json을 청소하고 find_transcribed에 걸린다
         fs::write(
             m1.join("transcript.json"),
             json!({

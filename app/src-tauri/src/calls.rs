@@ -1,8 +1,4 @@
-// 통화 감지 (docs/desktop.md §3.9): 통화 앱이 마이크를 쓰기 시작하면 녹음 미니 창에서 `녹음할까요?`를 묻고,
-// 그 통화로 시작한 녹음은 통화 앱이 마이크를 놓으면 끝낼지 묻거나(기본) 끝낸다(설정).
-// 소리는 듣지 않는다: 3초마다 `tractus-rec mic-apps`로 어떤 프로세스가 마이크를 쓰는지만 본다.
-// 판단 규칙(통화 앱 목록·도우미 프로세스·일정 맞추기·한 통화 한 번·마이크를 놓으면 닫은 것 잊기·10초 유예)은
-// Yogurt(FrigadeHQ/yogurt, MIT, Copyright (c) Frigade) app/src/main/detect.ts·watch.ts를 옮겨 다시 썼다.
+// Source: Yogurt (FrigadeHQ/yogurt, MIT, Copyright (c) Frigade) app/src/main/detect.ts, watch.ts
 use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -15,20 +11,15 @@ use crate::tray::{Phase, TrayState};
 use crate::AppState;
 
 const POLL: Duration = Duration::from_secs(3);
-/// 묻는 카드는 이만큼 뒤에 닫는다 (닫은 것으로 친다: 한 통화에 한 번만 묻는다)
 const ASK_FOR: Duration = Duration::from_secs(15);
-/// 통화 앱이 마이크를 놓고 이만큼 지나야 통화가 끝났다고 본다 (다시 연결·헤드셋 바꾸기·잠깐 음소거)
 pub const CALL_GONE: Duration = Duration::from_secs(10);
-/// `계속`을 누르면 이만큼 다시 묻지 않는다
 const SNOOZE: Duration = Duration::from_secs(5 * 60);
-/// 녹음을 시작한 순간 이 안에 마이크를 쓴 통화 앱을 그 녹음의 통화로 본다
 const BIND_WINDOW: Duration = Duration::from_secs(6);
 const EVENTS_TTL: Duration = Duration::from_secs(60);
 
 pub struct CallApp {
     pub id: &'static str,
     pub name: &'static str,
-    /// 브라우저는 마이크만으로는 통화가 아니다 (음성 검색·녹음 사이트). 지금 일정이 있을 때만 묻는다
     pub browser: bool,
 }
 
@@ -61,7 +52,6 @@ pub const APPS: &[CallApp] = &[
     web("com.naver.Whale", "Whale"),
 ];
 
-/// 마이크를 쥐는 도우미 프로세스 → 주인 앱. 주인 앱이 실행 중일 때만 그 앱으로 친다
 const HELPERS: &[(&str, &str)] = &[
     ("us.zoom.CptHost", "us.zoom.xos"),
     ("com.apple.avconferenced", "com.apple.FaceTime"),
@@ -74,7 +64,6 @@ fn find(id: &str) -> Option<&'static CallApp> {
     APPS.iter().find(|a| id == a.id || id.strip_prefix(a.id).is_some_and(|rest| rest.starts_with('.')))
 }
 
-/// 마이크를 쓰는 프로세스(bundle id)의 통화 앱. 앱 자신이면 그대로, 도우미면 주인 앱이 실행 중일 때만 (Chrome 도우미 `com.google.Chrome.helper`는 접두어로 잡힌다)
 pub fn owner(bundle: &str, running: &[String]) -> Option<&'static CallApp> {
     if let Some(a) = find(bundle) {
         return (bundle == a.id || running.iter().any(|r| r == a.id)).then_some(a);
@@ -84,7 +73,6 @@ pub fn owner(bundle: &str, running: &[String]) -> Option<&'static CallApp> {
     running.iter().any(|r| r == a.id).then_some(a)
 }
 
-/// 지금 마이크를 쓰는 통화 앱들 (같은 앱은 한 번)
 pub fn on_mic(mic: &[String], running: &[String]) -> Vec<&'static CallApp> {
     let mut out: Vec<&'static CallApp> = Vec::new();
     for b in mic {
@@ -97,8 +85,6 @@ pub fn on_mic(mic: &[String], running: &[String]) -> Vec<&'static CallApp> {
     out
 }
 
-/// 묻기: 녹음 중이 아니고, 통화 앱이 마이크를 쓰고(브라우저는 지금 일정이 있을 때만), 이 통화를 닫은 적이 없으면.
-/// 한 통화는 키 하나: 일정이 있으면 일정의 것, 없으면 앱의 것
 pub fn decide(apps: &[&'static CallApp], event: Option<&Value>, recording: bool, dismissed: &HashMap<String, String>) -> Option<(String, &'static CallApp)> {
     if recording {
         return None;
@@ -118,13 +104,11 @@ pub fn decide(apps: &[&'static CallApp], event: Option<&Value>, recording: bool,
     None
 }
 
-/// 통화로 시작한 녹음을 끝낼 때인가: 그 통화 앱이 이 녹음 동안 마이크를 쓴 적이 있고, 놓은 지 유예 시간이 지났다.
 /// 통화를 본 적 없는 녹음은 끝내지 않는다. 일정은 녹음을 끝내지 않는다 (회의는 늦게 끝난다) — words-ok
 pub fn call_gone(bound: bool, seen: bool, off_for: Option<Duration>) -> bool {
     bound && seen && off_for.is_some_and(|d| d >= CALL_GONE)
 }
 
-/// `tractus-rec calendar next`의 일정들 중 지금 것: 시작이 앞뒤 10분 안이고 끝나지 않은 것, 시작이 가까운 것 먼저 (일정 시각은 로컬 ISO)
 pub fn match_event(events: &[Value], now: chrono_like::Local) -> Option<Value> {
     let mut near: Vec<(i64, &Value)> = events
         .iter()
@@ -138,7 +122,6 @@ pub fn match_event(events: &[Value], now: chrono_like::Local) -> Option<Value> {
     near.first().map(|(_, e)| (*e).clone())
 }
 
-/// 로컬 ISO 시각(`2026-11-13T14:00:00`, 끝의 시간대는 무시) ↔ 초. 같은 쪽끼리만 비교하므로 날짜 계산만 맞으면 된다
 pub mod chrono_like {
     pub type Local = i64;
     pub fn parse(s: &str) -> Option<Local> {
@@ -148,7 +131,6 @@ pub mod chrono_like {
         }
         let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
         let (y, mo, d, h, mi, se) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
-        // 1970-01-01부터의 날 수 (그레고리력, Howard Hinnant의 days_from_civil)
         let y = if mo <= 2 { y - 1 } else { y };
         let era = y.div_euclid(400);
         let yoe = y - era * 400;
@@ -158,10 +140,8 @@ pub mod chrono_like {
     }
 }
 
-/// 미니 창에 보일 카드
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
-    /// "start"(녹음할까요?) | "end"(녹음을 끝낼까요?)
     pub kind: &'static str,
     pub key: String,
     pub app_id: &'static str,
@@ -174,15 +154,12 @@ pub struct Card {
 #[derive(Default)]
 struct Inner {
     card: Option<Card>,
-    /// 닫은 통화의 키 → 그 앱 (앱이 마이크를 놓으면 잊는다: 다음 통화는 다시 묻는다)
     dismissed: HashMap<String, String>,
-    /// 지금 녹음이 묶인 통화 앱, 이 녹음 동안 마이크를 쓴 것을 보았는가, 놓은 시각
     bound: Option<&'static str>,
     seen: bool,
     off_since: Option<Instant>,
     snooze_until: Option<Instant>,
     recording: bool,
-    /// 앱마다 마지막으로 마이크에서 본 시각
     last_on: HashMap<&'static str, Instant>,
     events: Option<(Instant, Vec<Value>)>,
     started: bool,
@@ -196,14 +173,12 @@ impl CallState {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// 미니 창에 실을 카드 (없으면 null)
     pub fn card_json(&self) -> Value {
         self.lock().card.as_ref().map_or(Value::Null, |c| json!({ "kind": c.kind, "app": c.app, "title": c.title }))
     }
 
 }
 
-/// 한 번의 관찰을 반영한다 (순수에 가깝게: 시각·관찰을 받아 상태만 바꾸고, 할 일을 돌려준다)
 #[derive(Debug, PartialEq)]
 enum Todo {
     None,
@@ -214,12 +189,10 @@ fn observe(g: &mut Inner, apps: &[&'static CallApp], event: Option<Value>, recor
     for a in apps {
         g.last_on.insert(a.id, now);
     }
-    // 앱이 마이크를 놓았다: 그 앱의 닫은 통화를 잊는다
     g.dismissed.retain(|_, app| apps.iter().any(|a| a.id == app));
 
     match (g.recording, recording) {
         (false, true) => {
-            // 녹음이 시작됐다: 방금까지 마이크를 쓴 통화 앱에 묶는다 (카드의 `녹음`이면 이미 묶여 있다)
             if g.bound.is_none() {
                 g.bound = g.last_on.iter().filter(|(_, t)| now.duration_since(**t) <= BIND_WINDOW).max_by_key(|(_, t)| **t).map(|(id, _)| *id);
             }
@@ -231,7 +204,6 @@ fn observe(g: &mut Inner, apps: &[&'static CallApp], event: Option<Value>, recor
             }
         }
         (true, false) => {
-            // 녹음이 끝났다: 아직 마이크를 쥔 통화는 다시 묻지 않는다 (끝내기를 누른 뒤 통화 앱이 몇 초 더 쥐고 있다)
             for a in apps {
                 g.dismissed.insert(format!("app:{}", a.id), a.id.to_string());
             }
@@ -254,7 +226,7 @@ fn observe(g: &mut Inner, apps: &[&'static CallApp], event: Option<Value>, recor
             g.seen = true;
             g.off_since = None;
             if g.card.as_ref().is_some_and(|c| c.kind == "end") {
-                g.card = None; // 통화로 돌아왔다
+                g.card = None;
             }
             return Todo::None;
         }
@@ -274,7 +246,6 @@ fn observe(g: &mut Inner, apps: &[&'static CallApp], event: Option<Value>, recor
         return Todo::None;
     }
 
-    // 녹음 중이 아니다: 묻는 카드가 오래됐으면 닫은 것으로 친다
     if let Some(c) = &g.card {
         let gone = !apps.iter().any(|a| a.id == c.app_id);
         if c.kind == "end" || gone || now.duration_since(c.since) >= ASK_FOR {
@@ -293,7 +264,6 @@ fn observe(g: &mut Inner, apps: &[&'static CallApp], event: Option<Value>, recor
     Todo::None
 }
 
-/// 한 번 보기: 마이크 쓰는 앱 → 상태 → 미니 창. 녹음 프로그램이 없거나 실패하면 아무것도 바꾸지 않는다
 fn poll(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else { return };
     let s = state.settings();
@@ -313,7 +283,6 @@ fn poll(app: &AppHandle) {
     let apps = on_mic(&mic, &running);
     let recording = matches!(app.state::<TrayState>().phase(), Phase::Recording | Phase::Paused);
 
-    // 통화 앱이 마이크를 쓸 때만 일정을 읽는다 (1분 저장). 일정 시각과 같은 꼴의 지금 시각은 녹음 프로그램이 준다
     let now = v["now"].as_str().and_then(chrono_like::parse);
     let event = match now {
         Some(now) if !recording && !apps.is_empty() && s.calendar_enabled => {
@@ -347,9 +316,7 @@ fn refresh_mini(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || handle.state::<TrayState>().sync_mini(&handle));
 }
 
-/// 앱이 뜰 때 한 번: 3초마다 보는 스레드. 설정이 꺼져 있으면 녹음 프로그램을 부르지 않는다
 pub fn start(app: &AppHandle) {
-    // 통화 앱 목록은 macOS 앱(번들 ID)이다. 다른 플랫폼은 아직 보지 않는다
     if cfg!(not(target_os = "macos")) {
         return;
     }
@@ -367,7 +334,6 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// 미니 창의 카드 단추: `record`(이 통화를 녹음) | `dismiss`(닫기) | `stop`(녹음 종료) | `keep`(계속 녹음)
 #[tauri::command]
 pub fn call_action(app: AppHandle, calls: State<'_, CallState>, action: String) {
     let mut g = calls.lock();
@@ -391,7 +357,6 @@ pub fn call_action(app: AppHandle, calls: State<'_, CallState>, action: String) 
     app.state::<TrayState>().sync_mini(&app);
 }
 
-/// 설정 화면의 두 스위치. 바로 적용하고 그 두 키만 저장한다
 #[tauri::command]
 pub fn set_call_prefs(app: AppHandle, state: State<'_, AppState>, detect: bool, autostop: bool) -> Result<(), String> {
     crate::patch_settings(&state.config_path, |raw| {
@@ -479,7 +444,7 @@ mod tests {
         for autostop in [false, true] {
             let mut g = Inner::default();
             observe(&mut g, &zoom(), None, false, autostop, t0);
-            observe(&mut g, &zoom(), None, true, autostop, t0 + s(3)); // 녹음 시작 → Zoom에 묶임
+            observe(&mut g, &zoom(), None, true, autostop, t0 + s(3));
             assert_eq!(g.bound, Some("us.zoom.xos"));
             assert!(g.card.is_none());
             assert_eq!(observe(&mut g, &[], None, true, autostop, t0 + s(6)), Todo::None, "놓은 직후는 기다린다");
@@ -501,7 +466,6 @@ mod tests {
         observe(&mut g, &[], None, true, true, t0);
         assert_eq!(g.bound, None);
         assert_eq!(observe(&mut g, &[], None, true, true, t0 + Duration::from_secs(60)), Todo::None);
-        // 통화 녹음을 끝냈는데 Zoom이 아직 마이크를 쥐고 있다: 다시 묻지 않는다
         let mut g = Inner::default();
         observe(&mut g, &zoom(), None, true, false, t0);
         observe(&mut g, &zoom(), None, false, false, t0 + Duration::from_secs(3));

@@ -1,5 +1,3 @@
-// macOS 권한 안내 (시작 점검·녹음 화면, docs/desktop.md §2.15): 마이크 권한 상태 읽기·묻기, 시스템 설정의 해당 칸 열기.
-// 마이크 권한은 녹음 프로그램(tractus-rec, 앱의 하위 프로세스라 Tractus 이름으로 묻는다)이 읽는다.
 use std::process::Stdio;
 
 use serde_json::Value;
@@ -7,10 +5,8 @@ use tauri::State;
 
 use crate::{blocking, procs, AppState};
 
-/// 열 수 있는 시스템 설정 칸: 마이크, 화면 및 시스템 오디오 녹음
 #[cfg(not(target_os = "macos"))]
 pub fn privacy_url(pane: &str) -> Option<&'static str> {
-    // Windows: 시스템 소리 녹음(loopback)에는 권한이 없다
     (pane == "mic").then_some("ms-settings:privacy-microphone")
 }
 
@@ -23,7 +19,6 @@ pub fn privacy_url(pane: &str) -> Option<&'static str> {
     }
 }
 
-/// "granted" | "denied" | "undetermined". request면 처음일 때 macOS가 묻는다 (답할 때까지 기다린다)
 #[tauri::command]
 pub async fn mic_permission(state: State<'_, AppState>, request: bool) -> Result<String, String> {
     let s = state.settings();

@@ -1,5 +1,3 @@
-//! ONNX Runtime 동적 라이브러리 탐색 및 프로세스 단일 환경 초기화 (`ort` `load-dynamic`).
-
 use ort::environment::Environment;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -89,8 +87,6 @@ fn candidate_paths(dylib_path: Option<&Path>) -> Vec<PathBuf> {
     platform_candidates()
 }
 
-/// ONNX Runtime 동적 라이브러리를 찾고 프로세스 단일 `Environment`를 초기화한다.
-/// 실패 시에는 상태를 캐시하지 않으므로 이후 올바른 경로로 다시 시도할 수 있다.
 pub fn init_runtime(dylib_path: Option<&Path>) -> Result<&'static Environment, OnnxError> {
     if let Some(env) = ORT_ENV.get() {
         return Ok(env);

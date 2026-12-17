@@ -1,6 +1,3 @@
-//! 순수 Rust 경량 OOXML(`.docx`) 생성기 (`src/tractus/export.py` 레이아웃 1:1 이식).
-//! XML 1.0 허용 문자 검증 · `Apple SD Gothic Neo` 동아시아 글꼴 · `python-docx` 호환 스타일을 포함한다.
-
 use std::fmt;
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
@@ -43,7 +40,6 @@ impl From<std::io::Error> for DocxError {
     }
 }
 
-/// XML 1.0이 금지하는 제어 문자·특수 코드포인트를 걸러낸다 (`lxml` / `python-docx` 호환).
 pub fn validate_xml_text(s: &str) -> Result<(), DocxError> {
     for c in s.chars() {
         let bad = (c < '\u{20}' && !matches!(c, '\t' | '\n' | '\r'))

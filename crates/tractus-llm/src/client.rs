@@ -1,5 +1,3 @@
-//! OpenAI 호환 Chat Completions / Models / SSE 스트리밍 클라이언트 (`reqwest 0.13` + `rustls-platform-verifier`).
-
 use crate::provider::{
     extract_json, host_of, is_auth_error_body, is_loopback, map_http_error, LlmError, LlmWords,
     Provider, TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
@@ -36,7 +34,6 @@ pub(crate) fn shared_runtime() -> Result<Arc<tokio::runtime::Runtime>, LlmError>
     Ok(Arc::clone(SHARED_RUNTIME.get_or_init(|| Arc::new(rt))))
 }
 
-/// 진행 중인 LLM 요청·SSE 스트리밍·임베딩 배치를 즉시 중단하는 취소 토큰.
 #[derive(Default)]
 pub struct CancelToken {
     cancelled: AtomicBool,
@@ -352,7 +349,6 @@ impl LlmClient {
         }
     }
 
-    /// `llm.check_connection` (짧은 단일 요청, 재시도 없음).
     pub fn check_connection(
         &self,
         provider: &Provider,
@@ -423,7 +419,6 @@ impl LlmClient {
         })
     }
 
-    /// `GET <base_url>/models` (`models/` 접두어 제거·중복 제거·정렬).
     pub fn list_models(
         &self,
         provider: &Provider,
@@ -470,7 +465,6 @@ impl LlmClient {
         Ok(set.into_iter().collect())
     }
 
-    /// `llm.complete_json`: 스키마 + strict 검증 후 실패 시 1회 재요청.
     #[allow(clippy::too_many_arguments)]
     pub fn complete_json<T, F>(
         &self,
@@ -594,7 +588,6 @@ impl LlmClient {
         ))
     }
 
-    /// `llm.stream_chat`: OpenAI 호환 SSE(`stream: true`) 텍스트 델타 스트리밍.
     pub fn stream_chat<F>(
         &self,
         provider: &Provider,

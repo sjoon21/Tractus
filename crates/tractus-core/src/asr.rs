@@ -1,6 +1,3 @@
-//! ASR 프롬프트·언어 파싱·반복 루프 방지·노트 용어 추출·공통 `Transcriber`.
-//! `src/tractus/asr.py`와 `src/tractus/asr_onnx.py`의 텍스트·안전장치 규칙 1:1 이식.
-
 use crate::itn;
 use crate::pytext::{is_py_space, py_collapse_ws, py_split_ws, py_strip};
 use std::collections::HashSet;
@@ -40,7 +37,6 @@ const NOTE_TERM_STRIP: &[char] = &[
     '“', '”', '‘', '’', '「', '」', '『', '』', '·', '-', '–', '—', '~', '*', '#', '>',
 ];
 
-/// 지원하는 변환 엔진 계열 (`sensevoice`는 제외 확정).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineFamily {
     Qwen3,
@@ -98,7 +94,6 @@ pub fn max_tokens_for(duration_s: f64) -> usize {
     (duration_s * TOKENS_PER_SEC_CAP as f64).ceil() as usize + TOKENS_BASE
 }
 
-/// `min_s = 1.0`: 1초(16,000 표본) 미만 오디오는 뒤에 0을 채워 1초로 만든다.
 pub fn pad_short(pcm: &[f32]) -> Vec<f32> {
     let min_len = (MIN_AUDIO_S * SR as f64) as usize;
     if pcm.len() < min_len {
@@ -120,7 +115,6 @@ pub fn canonical_language(language: &str) -> String {
         .unwrap_or_else(|| language.to_string())
 }
 
-/// `mlx-audio` `_build_prompt` · `asr_onnx.build_prompt`와 동일한 프롬프트 생성.
 pub fn build_prompt(n_audio: usize, language: Option<&str>, hotwords: &[&str]) -> String {
     let terms: Vec<&str> = hotwords
         .iter()
@@ -142,7 +136,6 @@ pub fn build_prompt(n_audio: usize, language: Option<&str>, hotwords: &[&str]) -
     )
 }
 
-/// 자동 감지 출력 `language Korean<asr_text>본문` 분리 (`asr_onnx.parse_language` 1:1).
 pub fn parse_language(text: &str) -> (String, String) {
     if let Some(rest) = text.strip_prefix("language ") {
         if let Some(cut) = rest.find("<asr_text>") {
@@ -182,8 +175,6 @@ fn lang_arg(family: EngineFamily, code: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// Python `re.compile(r"(.{4,}?)(?:\1){2,}", re.DOTALL)` 매처.
-/// 바이트 위치 목록 `[b_0, b_1, ..., b_len]` 상에서 `(match_start_byte, unit_end_byte, match_end_byte)` 반환.
 fn find_first_loop(s: &str, from_byte: usize) -> Option<(usize, usize, usize)> {
     let char_bounds: Vec<usize> = s[from_byte..]
         .char_indices()
@@ -214,7 +205,6 @@ fn find_first_loop(s: &str, from_byte: usize) -> Option<(usize, usize, usize)> {
     None
 }
 
-/// 4글자 이상 문자열이 연속 3회 이상 반복되면 루프로 본다 (`asr.has_loop`).
 pub fn has_loop(text: &str) -> bool {
     let mut padded = String::with_capacity(text.len() + 1);
     padded.push_str(text);
@@ -222,7 +212,6 @@ pub fn has_loop(text: &str) -> bool {
     find_first_loop(&padded, 0).is_some()
 }
 
-/// 연속 반복을 한 번만 남긴다 (`asr.collapse_repeats`).
 pub fn collapse_repeats(text: &str) -> String {
     let mut padded = String::with_capacity(text.len() + 1);
     padded.push_str(text);
@@ -239,7 +228,6 @@ pub fn collapse_repeats(text: &str) -> String {
     py_collapse_ws(&collapsed)
 }
 
-/// 출력이 자주 쓰는 단어 목록을 받아 적은 것 같은지 판정 (`asr.echoes_hotwords`).
 pub fn echoes_hotwords(text: &str, hotwords: &[&str]) -> bool {
     let low = text.to_lowercase();
     let mut seen = HashSet::new();
@@ -266,7 +254,6 @@ pub fn echoes_hotwords(text: &str, hotwords: &[&str]) -> bool {
     (covered as f64) >= ECHO_COVER * (body_len.max(1) as f64)
 }
 
-/// 노트 제목·메모에서 hotwords 후보 추출 (`asr.note_terms`).
 pub fn note_terms(texts: &[&str]) -> Vec<String> {
     let common: HashSet<&str> = COMMON_TERMS.iter().copied().collect();
     let mut out = Vec::new();
@@ -316,7 +303,6 @@ impl<B: AsrBackend> Transcriber<B> {
         has_loop(&out.text) || (self.family.token_cap() && out.generation_tokens >= cap)
     }
 
-    /// `language`: `None`(자동 감지) | `Some("ko")` | `Some("en")`.
     pub fn transcribe(
         &mut self,
         audio: &[f32],

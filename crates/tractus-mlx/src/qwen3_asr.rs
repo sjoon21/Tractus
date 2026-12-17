@@ -1,4 +1,4 @@
-//! `Qwen3-ASR` (1.7B / 1.7B-ko / 0.6B 8-bit MLX) 추론 백엔드 (`qwen3_asr.py` 1:1 이식).
+// Source: mlx-audio (MIT) mlx_audio/stt/models/qwen3_asr
 
 use crate::error::{MlxError, Result};
 use crate::mlx::{clear_cache, load_safetensors_dir, slice, MlxArray, Stream};

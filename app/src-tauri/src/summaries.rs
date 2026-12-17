@@ -1,6 +1,3 @@
-//! 요약 유형(템플릿)과 한 노트의 여러 요약·회의록·노트 완성·스마트 교정 (`tractus-core` + `tractus-llm` + `tractus-index` 직접 호출).
-//! 모든 key·ID 모양을 검증해 경로 조작을 막는다.
-
 use crate::applog::{self, log_eprintln};
 use crate::edits::map_store_err;
 use crate::i18n::{lang, llm_words, summary_words, t, tv};
@@ -32,36 +29,29 @@ use tractus_llm::LlmClient;
 
 const MAX_PROMPT: usize = 4000;
 const MAX_NAME: usize = 40;
-/// 기본 요약(summary.json)의 key
 const DEFAULT_KEY: &str = "meeting";
 
 fn is_hex8(s: &str) -> bool {
     s.len() == 8 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// 내 요약 유형 ID: `u-` + 16진수 8자
 pub fn is_user_template_id(id: &str) -> bool {
     id.strip_prefix("u-").is_some_and(is_hex8)
 }
 
-/// 기본 유형(소문자 3–12자) 또는 내 유형 ID
 pub fn is_template_id(id: &str) -> bool {
     is_user_template_id(id) || ((3..=12).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
-/// 요약 key: 유형 ID 또는 한 번만 쓴 직접 요약(`c-` + 16진수 8자)
 pub fn is_summary_key(key: &str) -> bool {
     is_template_id(key) || key.strip_prefix("c-").is_some_and(is_hex8)
 }
 
-/// 직접 쓴 요약 방법으로 요약할 때 stdin으로 넘기는 값
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct CustomSummary {
     pub prompt: String,
-    /// 이름을 주면 내 요약 유형으로도 저장한다
     #[serde(default)]
     pub save_as: Option<String>,
-    /// 한 번만 쓴 요약(c-…)을 다시 만들 때 같은 key로 덮어쓴다
     #[serde(default)]
     pub key: Option<String>,
 }
@@ -88,7 +78,6 @@ fn check_name(name: &str) -> Result<String, String> {
     Ok(name)
 }
 
-/// 직접 요약 입력 검사 -> JSON 문자열 (`resolve_spec`에 전달)
 pub fn custom_input(c: &CustomSummary) -> Result<String, String> {
     let mut body = serde_json::Map::new();
     body.insert("prompt".into(), json!(check_prompt(&c.prompt)?));
@@ -103,7 +92,6 @@ pub fn custom_input(c: &CustomSummary) -> Result<String, String> {
     Ok(Value::Object(body).to_string())
 }
 
-/// 요약 유형 하나. prompt는 요약 방법 본문
 #[derive(Deserialize, Serialize, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct TemplateInfo {
@@ -140,7 +128,6 @@ fn map_template_err(err: TemplateError, fallback: &str) -> String {
     }
 }
 
-/// 노트에 요약 파일이 하나라도 있는지 (summary.json 또는 summaries/*.json). 노트 목록의 `요약 없음` 배지에 쓴다
 pub fn any_summary(dir: &Path) -> bool {
     dir.join("summary.json").is_file()
         || std::fs::read_dir(dir.join("summaries"))
@@ -154,7 +141,6 @@ fn read_doc(path: &Path, key: &str) -> Option<Value> {
     Some(Value::Object(obj))
 }
 
-/// 노트의 요약들(기본 → summaries/ 만든 시각 순, 같으면 key 순). 만든 시각이 없으면 맨 앞. 내 유형·직접 요약의 key는 무작위라 key 순은 만든 순서가 아니다. 원본 JSON에 `key`를 덧붙여 돌려준다 (옛 스키마도 그대로: 화면이 가른다). 깨진 파일은 건너뛴다
 pub fn read_docs(dir: &Path) -> Vec<Value> {
     let mut out: Vec<Value> = read_doc(&dir.join("summary.json"), DEFAULT_KEY).into_iter().collect();
     let Ok(rd) = std::fs::read_dir(dir.join("summaries")) else { return out };
@@ -168,7 +154,7 @@ pub fn read_docs(dir: &Path) -> Vec<Value> {
         })
         .collect();
     let made = |v: &Value| v["generated_at"].as_str().unwrap_or("").to_string();
-    rest.sort_by_cached_key(|v| (made(v), v["key"].as_str().unwrap_or("").to_string())); // 안정 정렬이라 key 순(위)이 같은 시각 안에서 유지된다
+    rest.sort_by_cached_key(|v| (made(v), v["key"].as_str().unwrap_or("").to_string()));
     out.extend(rest);
     out
 }
@@ -180,7 +166,6 @@ pub async fn templates_list(state: State<'_, AppState>) -> Result<Vec<TemplateIn
     blocking(move || Ok(all_templates(&home, en).into_iter().map(TemplateInfo::from).collect())).await
 }
 
-/// 내 요약 유형 만들기(id 없음)·고치기. 저장한 유형을 돌려준다
 #[tauri::command]
 pub async fn templates_save(state: State<'_, AppState>, id: Option<String>, name: String, description: String, prompt: String) -> Result<TemplateInfo, String> {
     if let Some(tid) = id.as_deref() {
@@ -208,7 +193,6 @@ pub async fn templates_delete(state: State<'_, AppState>, id: String) -> Result<
     blocking(move || delete_user_template(&home, &id).map_err(|e| map_template_err(e, &fail))).await
 }
 
-/// 노트의 요약 전부 (원본 JSON + key)
 #[tauri::command]
 pub async fn summaries_list(state: State<'_, AppState>, id: String) -> Result<Vec<Value>, String> {
     let home = state.settings().home();
@@ -234,7 +218,6 @@ pub async fn summaries_delete(state: State<'_, AppState>, id: String, key: Strin
     .await
 }
 
-/// 회의록: 칸·위키용 Markdown·짧은 판. 없으면 {"minutes": null}
 #[tauri::command]
 pub async fn minutes_show(state: State<'_, AppState>, id: String) -> Result<Value, String> {
     if !is_meeting_id(&id) {
@@ -251,7 +234,6 @@ pub async fn minutes_show(state: State<'_, AppState>, id: String) -> Result<Valu
     .await
 }
 
-/// 회의록 칸 고치기. 모양·근거 ID 검사를 거쳐 저장하고 돌려주는 값은 minutes_show와 같다
 #[tauri::command]
 pub async fn minutes_save(state: State<'_, AppState>, id: String, minutes: Value) -> Result<Value, String> {
     if !is_meeting_id(&id) {
@@ -305,8 +287,6 @@ fn check_note_for_llm(
     Ok(())
 }
 
-/// 요약 하나 만들기. 이벤트는 "job"으로 보내고 {job, kind: "summarize"}를 덧붙인다 (`job_start("summarize")`에서도 직접 부른다).
-/// provider: 고른 AI 공급자 (없으면 기본 공급자). template이 없고 custom도 없으면 기본(회의록). 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, template: Option<String>, custom: Option<CustomSummary>, provider: Option<String>) -> Result<(), String> {
     if !is_meeting_id(&id) {
@@ -475,8 +455,6 @@ pub fn summary_start(app: AppHandle, state: State<'_, AppState>, id: String, job
     Ok(())
 }
 
-/// AI 다듬기 제안 만들기 (`docs/design/transcript-polish.md`). 이벤트는 "job"으로 {job, kind: "polish"}를 덧붙인다.
-/// 창이 끝날 때마다 progress에 그 구간의 suggestions가 온다. provider: 고른 AI 공급자. 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn polish_start(app: AppHandle, state: State<'_, AppState>, id: String, job: String, provider: Option<String>) -> Result<(), String> {
     if !is_meeting_id(&id) {
@@ -751,7 +729,7 @@ mod tests {
         std::fs::write(d.join("summaries/broken.json"), "{").unwrap();
         std::fs::write(d.join("summaries/list.json"), "[1]").unwrap();
         std::fs::write(d.join("summaries/Bad Key.json"), "{}").unwrap();
-        std::fs::write(d.join("summaries/meeting.json"), "{}").unwrap(); // 기본은 summary.json만
+        std::fs::write(d.join("summaries/meeting.json"), "{}").unwrap();
         std::fs::write(d.join("summaries/c-1a2b3c4d.json"), r#"{"title": "직접"}"#).unwrap();
         std::fs::write(d.join("summaries/brief.md"), "# x").unwrap();
         std::fs::write(d.join("summary.json"), r#"{"summary": "옛", "decisions": []}"#).unwrap();

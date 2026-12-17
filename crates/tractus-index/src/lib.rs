@@ -1,5 +1,3 @@
-//! SQLite FTS5(한국어 음절 bigram) + `sqlite-vec` 로컬 검색 색인 (`src/tractus/index.py` 1:1 호환).
-
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -425,7 +423,6 @@ impl Index {
         self.sync_cancellable(embedder, || false).map(|(r, _)| r)
     }
 
-    /// 파일과 색인을 맞추되, 취소 신호가 오면 현재 단위까지만 저장하고 `(report, true)`를 돌려준다.
     pub fn sync_cancellable(
         &mut self,
         embedder: Option<&mut dyn Embedder>,
@@ -865,7 +862,6 @@ impl Index {
         })
     }
 
-    /// 질의 임베딩을 시도하고 실패 시 60초 동안 키워드 검색으로 폴백한다 (`Index._vector` 1:1).
     pub fn search_with_embedder<'e>(
         &mut self,
         query: &str,
@@ -1061,7 +1057,6 @@ mod tests {
         assert_eq!(res.hits.len(), 1);
         assert!(res.vector_used);
 
-        // 화자 이름 변경 후 키워드 동기화 시 청크 본문이 같으면 기존 벡터를 보존한다
         let words = DocWords::korean();
         edit_transcript(&m1, &words, |v| {
             let next = apply_speaker_edit(&v, SpeakerEdit::Rename { label: "S1", name: "홍길동" })?;
@@ -1169,7 +1164,6 @@ mod tests {
         assert_eq!(rep_full.added, 1);
         assert_eq!(rep_full.embedded, 2);
 
-        // 질의 임베딩 실패 -> 60초 쿨다운 활성화 및 키워드 폴백 성공
         let mut fail_emb = FailingEmbedder;
         let res = idx
             .search_with_embedder("예산", 10, &SearchFilter::default(), Some(&mut fail_emb))
@@ -1178,7 +1172,6 @@ mod tests {
         assert!(!res.hits.is_empty());
         assert!(idx.vector_off_until().is_some());
 
-        // follow-up 질문 + 요약 항목(recap_sources)
         fs::write(
             m1.join("summary.json"),
             serde_json::to_string(&serde_json::json!({

@@ -1,7 +1,3 @@
-//! `Qwen3-Embedding-0.6B-8bit` (affine 8bit, group_size=64) 로컬 임베딩 (`src/tractus/embed.py` 1:1 이식).
-//!
-//! 오른쪽 패딩(`eos = 151643`, `<|endoftext|>`) + 인과 SDPA + 마지막 EOS 토큰 풀링 + L2 정규화.
-
 use crate::error::{MlxError, Result};
 use crate::mlx::{
     self, add, dequantize_affine, divide, l2_norm_last_keepdims, load_safetensors, multiply,
@@ -25,7 +21,6 @@ pub const MODEL_ID: &str =
     "mlx-community/Qwen3-Embedding-0.6B-8bit@407ad232/8bit/1024/Given a web search q";
 const DEFAULT_EOS_ID: u32 = 151_643;
 
-/// `embed.py::_ids` 1:1 이식: 비어 있거나 마지막 토큰이 `eos`가 아니면 `max_tokens - 1`로 자르고 `eos`를 붙인다.
 pub fn finalize_token_ids(mut ids: Vec<u32>, max_tokens: usize, eos: u32) -> Vec<u32> {
     if ids.len() > max_tokens {
         ids.truncate(max_tokens);
@@ -43,7 +38,6 @@ pub fn finalize_token_ids(mut ids: Vec<u32>, max_tokens: usize, eos: u32) -> Vec
     ids
 }
 
-/// `embed.py` 질의 지시문 접두어.
 pub fn format_query(text: &str) -> String {
     format!("Instruct: {QUERY_TASK}\nQuery:{text}")
 }
@@ -419,7 +413,6 @@ impl Qwen3EmbedMlx {
     }
 }
 
-/// 처음 `embed()` 호출 시에만 가중치를 올리는 지연 로더 (`embed.py::LazyEmbedder` 1:1).
 pub struct LazyMlxEmbedder {
     model_dir: PathBuf,
     inner: Option<Qwen3EmbedMlx>,

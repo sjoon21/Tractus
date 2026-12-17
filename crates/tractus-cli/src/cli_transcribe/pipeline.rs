@@ -1,5 +1,3 @@
-//! `tractus transcribe` 종단 변환 파이프라인.
-
 use super::{
     collect_hotwords, find_recording_tracks, model_hint, platform, resolve_asr_spec, unix_sig,
 };
@@ -183,7 +181,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
     let dw = doc_words(env.lang_en);
     let sw = summary_words(env.lang_en);
 
-    // 대상 노트 미리 확인 (--into / --append-to)
     let mut into_target: Option<(PathBuf, Value, bool)> = None;
     if let Some(ref into_ref) = into_arg {
         let dir = match find_meeting_dir(&meetings, into_ref) {
@@ -228,7 +225,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
         append_target = Some((dir, note));
     }
 
-    // 입력 경로 및 메타 확정
     let rec_path_opt = recording_arg.as_deref().map(PathBuf::from);
     let mut src_paths: Vec<PathBuf> = Vec::new();
     let mut source_label = String::new();
@@ -326,7 +322,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
         }
     }
 
-    // FFmpeg 확인 & 디코딩
     let doc = env.doctor_env();
     let ffmpeg = match audio::require_ffmpeg(doc.bundled_ffmpeg.as_deref()) {
         Ok(b) => b,
@@ -342,7 +337,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
         }
     };
 
-    // VAD + ASR 모델 확인
     let Some(vad_spec) = find_model("vad", &env.models_dir, Platform::current(), &mw) else {
         return fail_cli(events, "VAD 모델 정보 없음", Some("model_missing"), Some("vad"), None, 2);
     };
@@ -460,7 +454,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
             .map(|c| (c.start, c.end, c.speaker.clone()))
             .collect();
 
-        // 화자 목소리 후보 추정 (등록된 프로필·임베딩 모델이 있을 때만)
         let mut suggestions = BTreeMap::new();
         let speaker_labels: Vec<String> = {
             let mut set = BTreeMap::<String, ()>::new();
@@ -574,7 +567,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
         j
     };
 
-    // ASR 청크 루프 (Ctrl+C 시 이어하기 상태 보존 후 종료 코드 130)
     let mut done_map = job.done();
     let total = job.chunks.len();
     let mut transcriber = match platform::load_asr(&env.models_dir.join(&asr_spec.local_dir)) {
@@ -671,7 +663,6 @@ pub fn run_transcribe(env: &ResolvedEnv, args: &[String]) -> i32 {
         }
     }
 
-    // 선택적 단어 정렬 (macOS, --no-align 이 아니고 aligner 설치 시)
     let mut final_seg_count = finalized["segments"]
         .as_array()
         .map_or(0, Vec::len);

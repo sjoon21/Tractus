@@ -1,7 +1,3 @@
-//! Tractus 데스크톱 앱 (docs/desktop.md §3). 파일은 직접 읽고, 검색만 상주 `tractus mcp`로 한다.
-//! 여기에는 앱 상태(`AppState`)·쓰는 중 표시(`hold`·`BusyGuard`)·오류 정리(`last_error_line`)와 읽기 명령·`run()`만 둔다.
-//! 명령은 영역 모듈에 둔다: 설정 `settings`, 녹음 `recording`, 오래 걸리는 작업 `jobs`, 노트 고치기 `edits`, 사전 `glossary`, 종료 `quit` 등.
-
 mod applog;
 mod ask;
 mod attach;
@@ -34,7 +30,6 @@ mod voices;
 
 use crate::applog::log_eprintln;
 use crate::i18n::tv;
-// 여러 모듈이 `super::Settings`·`crate::patch_settings`로 쓰는 설정 이름
 use settings::{expand, merge_flag, patch_settings, Settings};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -69,23 +64,16 @@ struct AppState {
     config_path: PathBuf,
     mcp: Arc<mcp::McpClient>,
     rec: Arc<Mutex<Option<ChildStdin>>>,
-    /// 진행 중인 질문·변환 전 노트의 변환 (작업 ID → 취소 핸들). 멈추기(ask_cancel)가 중단한다
     asks: Arc<Mutex<HashMap<String, Cancellable>>>,
-    /// 녹음 중 실시간 자막 프로세스. 녹음이 끝나면(stopped·exit) 정식 전사보다 먼저 끝낸다
     live: LiveSlot,
-    /// 지금 쓰는 중인 대상 (작업·질문·녹음 ID → 노트 ID 또는 녹음 폴더). 삭제가 이 대상을 거절한다
     busy: Busy,
-    /// 돌고 있는 백그라운드 검색 정보 갱신. 변환·녹음·질문이 시작하면 중단해 다음 갱신이 이어서 한다
     index: IndexSlot,
-    /// Upstage 질의 임베딩 연속 실패 시 60초 키워드 폴백 쿨다운 상태
     search_vector_off_until: Arc<Mutex<Option<Instant>>>,
-    /// 프로세스 내 로컬 임베딩 지연 캐시 (macOS MLX KURE-v3/Qwen3 · Windows ONNX KURE-v3)
     local_embed: Arc<search::LocalEmbedCache>,
 }
 
 type IndexSlot = Arc<Mutex<Option<Cancellable>>>;
 
-/// 갱신 중인 검색 정보 작업을 멈춘다. 없으면 아무 일도 없다. 먼저 `hold`로 자기 표시를 한 뒤 부른다
 fn cancel_index(slot: &IndexSlot) {
     if let Some(handle) = slot.lock().unwrap().as_ref().cloned() {
         handle.cancel();
@@ -94,12 +82,10 @@ fn cancel_index(slot: &IndexSlot) {
 
 type Busy = Arc<Mutex<HashMap<String, String>>>;
 
-/// 대상이 지금 쓰이는 중인지
 fn is_busy(busy: &Busy, target: &str) -> bool {
     busy.lock().unwrap().values().any(|t| t == target)
 }
 
-/// 대상을 쓰는 중으로 표시하고 풀 때 쓸 키를 돌려준다 (프로세스가 끝나는 exit 이벤트나 시작 실패 때 `release`)
 fn hold(busy: &Busy, target: &str) -> String {
     let key = ulid::Ulid::new().to_string();
     busy.lock().unwrap().insert(key.clone(), target.to_string());
@@ -110,8 +96,6 @@ fn release(busy: &Busy, key: &str) {
     busy.lock().unwrap().remove(key);
 }
 
-/// 짧은 명령(문장 수정·참석자 편집·내보내기·목소리 등록)이 노트를 쓰는 동안 노트를 쓰는 중으로 표시한다. 놓으면(Drop) 풀린다.
-/// 삭제는 이 표시가 있으면 거절한다 (앱은 먼저 수정 줄을 비우지만, 그 사이를 뚫은 호출이 폴더가 사라진 뒤에 '노트 없음'으로 실패하지 않게)
 struct BusyGuard {
     busy: Busy,
     key: String,
@@ -122,7 +106,6 @@ impl BusyGuard {
         BusyGuard { busy: busy.clone(), key: hold(busy, target) }
     }
 
-    /// 아무것도 쓰이지 않을 때만 잡는다. 확인과 표시를 한 번의 잠금 안에서 하므로 동시에 둘이 잡을 수 없다
     fn new_if_idle(busy: &Busy, target: &str) -> Option<Self> {
         let mut m = busy.lock().unwrap();
         if !m.is_empty() {
@@ -148,27 +131,22 @@ impl AppState {
     }
 }
 
-/// 파일 읽기·MCP 대기를 블로킹 풀에서 돌린다 (UI·비동기 런타임 스레드를 막지 않게).
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// 버전의 릴리스 노트 페이지를 브라우저로 연다 (설정 › 업데이트). 주소는 paths::release_notes_url이 만든다
 #[tauri::command]
 fn open_release_notes(version: String) -> Result<(), String> {
     let url = paths::release_notes_url(&version, i18n::lang()).ok_or_else(|| tv("잘못된 버전입니다: {version}", &[("version", version.clone())]))?;
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
-/// 클립보드에 글 쓰기. WKWebView의 navigator.clipboard는 창이 막 활성화된 클릭 등에서 NotAllowedError를 내므로 화면이 이것으로 물러난다.
-/// 앱 환경에는 LANG이 없어 pbcopy가 한글을 깨뜨린다: UTF-8을 명시한다
+// Quirk: WKWebView의 navigator.clipboard는 창이 막 활성화된 클릭에서 NotAllowedError를 낸다.
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     pipe_to("/usr/bin/pbcopy", &[], text.as_bytes())
 }
 
-/// 서식(HTML)과 글(Markdown)을 함께 클립보드에 쓴다: 메일·문서는 HTML을, 글만 받는 곳은 Markdown을 가져간다.
-/// pbcopy는 HTML을 못 쓰므로 osascript(JXA)로 NSPasteboard에 쓴다. 스크립트는 고정이고 내용은 stdin JSON으로만 넘긴다(코드에 끼워 넣지 않는다)
 const COPY_RICH_JXA: &str = r#"ObjC.import("AppKit");
 var o = JSON.parse($.NSString.alloc.initWithDataEncoding($.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile, $.NSUTF8StringEncoding).js);
 var pb = $.NSPasteboard.generalPasteboard;
@@ -178,12 +156,9 @@ if (!(pb.setStringForType($(o.html), $.NSPasteboardTypeHTML) && pb.setStringForT
 #[tauri::command]
 async fn copy_rich(text: String, html: String) -> Result<(), String> {
     let input = serde_json::json!({ "text": text, "html": html }).to_string();
-    // osascript는 띄우는 데 0.1초 남짓 걸린다: 화면 스레드를 막지 않게
     blocking(move || pipe_to("/usr/bin/osascript", &["-l", "JavaScript", "-e", COPY_RICH_JXA], input.as_bytes())).await
 }
 
-/// 프로그램을 띄워 stdin에 쓰고 끝나기를 기다린다 (클립보드 쓰기용)
-/// macOS 밖에서는 오류: 화면은 webview 클립보드를 쓴다
 #[cfg(not(target_os = "macos"))]
 fn pipe_to(program: &str, _args: &[&str], _input: &[u8]) -> Result<(), String> {
     Err(format!("{program}: macOS only"))
@@ -210,7 +185,6 @@ async fn list_meetings(state: State<'_, AppState>) -> Result<Vec<meetings::Meeti
     blocking(move || Ok(meetings::list(&home))).await
 }
 
-/// 전사되지 않은 녹음 (앱 종료로 끊긴 녹음, 전사 실패). 사이드바에서 다시 전사한다.
 #[tauri::command]
 async fn list_recordings(state: State<'_, AppState>) -> Result<Vec<meetings::PendingRecording>, String> {
     let home = state.settings().home();
@@ -223,7 +197,6 @@ async fn load_meeting(state: State<'_, AppState>, id: String) -> Result<meetings
     blocking(move || meetings::load(&home, &id)).await
 }
 
-/// 검색 요청 처리: macOS(MLX)·Windows(ONNX)·키워드 모두 프로세스 안에서 직접 실행한다(상주 `tractus mcp` 불필요).
 #[tauri::command]
 async fn mcp_call(state: State<'_, AppState>, name: String, arguments: Value) -> Result<Value, String> {
     if !matches!(name.as_str(), "search_meetings" | "status") {
@@ -234,15 +207,12 @@ async fn mcp_call(state: State<'_, AppState>, name: String, arguments: Value) ->
     blocking(move || search::in_process_mcp_call(&s, &local_embed, &cooldown, &name, arguments)).await
 }
 
-/// 회의의 질문 기록 (chat.json)
 #[tauri::command]
 async fn load_chat(state: State<'_, AppState>, id: String) -> Result<Vec<meetings::ChatEntry>, String> {
     let home = state.settings().home();
     blocking(move || meetings::load_chat(&home, &id)).await
 }
 
-/// 노트를 휴지통으로 옮긴다 (docs/desktop.md §2.8). 처리 중인 노트·변환이 끝나지 않은 노트·폴더 밖은 거절한다.
-/// 백그라운드에서 `tractus_index::sync_keywords`를 직접 호출해 사라진 노트 색인을 바로 정리한다
 #[tauri::command]
 async fn delete_meeting(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let (home, busy) = (state.settings().home(), state.busy.clone());
@@ -251,7 +221,6 @@ async fn delete_meeting(state: State<'_, AppState>, id: String) -> Result<(), St
     Ok(())
 }
 
-/// 변환하지 않은 녹음을 휴지통으로 옮긴다. 녹음 중이거나 변환 중인 폴더는 거절한다
 #[tauri::command]
 async fn delete_recording(state: State<'_, AppState>, dir: String) -> Result<(), String> {
     let (home, busy) = (state.settings().home(), state.busy.clone());
@@ -266,7 +235,6 @@ fn sync_index_later(home: PathBuf) {
     });
 }
 
-/// 질문을 보내기 전 '어디로 전송되는지' 안내에 쓸 서비스·AI 모델·호스트 (API 키는 읽지 않고 등록 여부만 본다). provider: 고른 서비스 (없으면 기본)
 #[tauri::command]
 async fn llm_config(state: State<'_, AppState>, provider: Option<String>) -> Result<ask::LlmConfig, String> {
     let s = state.settings();
@@ -282,13 +250,10 @@ fn is_meeting_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// "S1", "s0012" 꼴: 접두 글자 + 숫자
 fn is_tagged(s: &str, prefix: char) -> bool {
     s.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// stderr 마지막 줄 (코어가 WORDS.md 문장으로 쓴다). typer 접두어 `Error: `·`Error: Invalid value for MEETING: `는 뗀다
-/// (param_hint를 문자열로 주면 click은 따옴표 없이 찍는다. 자동 이름이면 `'--x'`처럼 따옴표가 붙는다)
 #[cfg(test)]
 fn last_error_line(stderr: &str) -> Option<String> {
     let line = stderr.trim().lines().last()?.trim();
@@ -305,7 +270,6 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::app_menu);
-    // Windows: 두 번째 실행은 뜨지 않고 기존 창을 앞으로 (플러그인 안내대로 맨 먼저 등록한다). macOS는 OS가 하나만 띄운다
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)));
     builder
@@ -314,22 +278,18 @@ pub fn run() {
             if id == quit::QUIT_MENU_ID {
                 quit::begin_quit(app);
             } else {
-                tray::on_menu_event(app, id); // 메뉴 막대 아이콘의 메뉴 (트레이 항목이 아니면 아무것도 하지 않는다)
+                tray::on_menu_event(app, id);
             }
         })
-        // 창을 닫아도 메뉴 막대에 남기는 설정이면 끝내지 않고 숨긴다. 끄면 마지막 창이 닫히며 기존 종료 흐름(defer_exit)이 돈다
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" && tray::hides_on_close(window.app_handle()) => {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            // 메뉴 막대 팝오버는 다른 곳을 누르면 닫힌다
             tauri::WindowEvent::Focused(false) if window.label() == tray::POPOVER_WINDOW => tray::popover_blurred(window.app_handle()),
-            // 메인 창을 떠나면 녹음 미니 창이 뜨고, 돌아오면 숨는다 (mini.rs)
             tauri::WindowEvent::Focused(_) if window.label() == "main" => window.app_handle().state::<tray::TrayState>().sync_mini(window.app_handle()),
             _ => {}
         })
-        // 회의 오디오: media://localhost/<경로> (media.rs). 파일 읽기는 UI 스레드 밖에서
         .register_asynchronous_uri_scheme_protocol("media", |ctx, request, responder| {
             let home = ctx.app_handle().state::<AppState>().settings().home();
             std::thread::spawn(move || {
@@ -361,13 +321,12 @@ pub fn run() {
             });
             app.manage(tray::TrayState::default());
             app.manage(calls::CallState::default());
-            calls::start(app.handle()); // 통화 감지: 설정이 꺼져 있으면 3초마다 설정만 본다
-            obsidian::start_auto(app.handle()); // Obsidian 자동 보내기: 꺼져 있으면 3초마다 설정만 본다
-            app.state::<tray::TrayState>().apply(app.handle(), &settings); // 아이콘을 못 만들어도(OS가 거절) 앱은 계속 뜬다
+            calls::start(app.handle());
+            obsidian::start_auto(app.handle());
+            app.state::<tray::TrayState>().apply(app.handle(), &settings);
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
-        // 업데이트: 플러그인은 늘 등록하지만 확인·설치는 화면이 update_available(번들)일 때만 부른다. 받기는 Rust가 하므로 CSP는 그대로다
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
@@ -481,14 +440,12 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { api, .. } = &event {
                 quit::defer_exit(app, api);
             }
-            // macOS Dock 아이콘: 창을 숨겨 둔 채(메뉴 막대에 남기기) 눌러도 다시 보인다
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { has_visible_windows, .. } = &event {
                 tray::reopen(app, *has_visible_windows);
             }
-            // 앱을 닫으면 녹음을 정상 종료시킨다 (WAV 헤더 마무리). 실시간 자막은 저장할 것이 없으므로 바로 끝낸다
             if let tauri::RunEvent::Exit = event {
-                app.state::<tray::TrayState>().shutdown(); // 메뉴 막대 시계 타이머를 멈춘다
+                app.state::<tray::TrayState>().shutdown();
                 let state = app.state::<AppState>();
                 applog::write(if state.rec.lock().unwrap().is_some() { "app exit while recording: sent stop to the recorder" } else { "app exit" });
                 if let Some(stdin) = state.rec.lock().unwrap().as_mut() {
@@ -498,7 +455,7 @@ pub fn run() {
                 if let Some(p) = live {
                     p.kill();
                 }
-                models::stop_download(); // 모델 받기는 멈추고 받은 부분은 남긴다 (다시 받으면 이어서)
+                models::stop_download();
             }
         });
 }
@@ -522,12 +479,12 @@ mod tests {
     fn busy_target_is_held_until_released() {
         let busy = Busy::default();
         let a = hold(&busy, "01AAA");
-        let b = hold(&busy, "01AAA"); // 같은 노트를 쓰는 작업이 둘이면 둘 다 끝나야 풀린다
+        let b = hold(&busy, "01AAA");
         assert!(is_busy(&busy, "01AAA") && !is_busy(&busy, "01BBB"));
         release(&busy, &a);
         assert!(is_busy(&busy, "01AAA"));
         release(&busy, &b);
-        release(&busy, &b); // 두 번 풀어도 무해하다
+        release(&busy, &b);
         assert!(!is_busy(&busy, "01AAA"));
     }
 
@@ -536,7 +493,6 @@ mod tests {
         let busy = Busy::default();
         let guard = BusyGuard::new(&busy, "01AAA");
         assert!(is_busy(&busy, "01AAA") && !is_busy(&busy, "01BBB"));
-        // 삭제는 처리 중이라는 문장으로 깨끗하게 거절된다 (없는 노트로 실패하지 않는다)
         let home = std::env::temp_dir().join(format!("tractus-guard-{}", std::process::id()));
         let dir = home.join("meetings/2026-10-08_t_01AAA");
         std::fs::create_dir_all(&dir).unwrap();
@@ -548,7 +504,6 @@ mod tests {
         assert!(!is_busy(&busy, "01AAA"));
         assert!(removal::note_dir(&home, "01AAA", |k| is_busy(&busy, k)).is_ok());
         std::fs::remove_dir_all(&home).unwrap();
-        // 다른 노트의 표시는 서로 영향이 없다
         let (a, b) = (BusyGuard::new(&busy, "01AAA"), BusyGuard::new(&busy, "01BBB"));
         drop(a);
         assert!(!is_busy(&busy, "01AAA") && is_busy(&busy, "01BBB"));
@@ -564,7 +519,7 @@ mod tests {
         *slot.lock().unwrap() = Some(Cancellable::Child(child.clone()));
         cancel_index(&slot);
         let status = child.lock().unwrap().wait().unwrap();
-        assert!(!status.success(), "멈췄다"); // macOS는 신호, Windows는 TerminateProcess
+        assert!(!status.success(), "멈췄다");
 
         let tok = tractus_llm::CancelToken::new();
         *slot.lock().unwrap() = Some(Cancellable::Token(tok.clone()));
@@ -583,7 +538,6 @@ mod tests {
     fn last_error_line_strips_typer_prefix() {
         assert_eq!(last_error_line("로그\n같은 참석자끼리는 합칠 수 없습니다.\n").as_deref(), Some("같은 참석자끼리는 합칠 수 없습니다."));
         assert_eq!(last_error_line("Error: 이름을 입력하세요.").as_deref(), Some("이름을 입력하세요."));
-        // resolve_meeting의 실제 출력 (TYPER_USE_RICH=0, param_hint="MEETING"이라 따옴표 없음)
         assert_eq!(
             last_error_line("Try 'tractus speakers --help' for help.\n\nError: Invalid value for MEETING: ‘x’에 해당하는 노트가 없습니다. 삭제되었거나 옮겨졌을 수 있습니다.\n").as_deref(),
             Some("‘x’에 해당하는 노트가 없습니다. 삭제되었거나 옮겨졌을 수 있습니다.")
@@ -605,8 +559,7 @@ mod tests {
         assert!(!sentence.contains("os error") && !sentence.contains("No such file"), "{sentence}");
         assert!(sentence.ends_with("(/x/.venv/bin/tractus)"));
         assert_eq!(detail, "No such file or directory (os error 2)");
-        // 실행해 보면 실제 OS 오류도 같은 꼴이다
         let real = procs::cannot_run("/nonexistent/tractus", Command::new("/nonexistent/tractus").spawn().unwrap_err());
-        assert!(real.lines().next().is_some_and(|l| !l.contains("os error")) && real.contains("os error"), "{real}"); // macOS 2, Windows 3
+        assert!(real.lines().next().is_some_and(|l| !l.contains("os error")) && real.contains("os error"), "{real}");
     }
 }

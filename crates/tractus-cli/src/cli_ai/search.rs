@@ -1,5 +1,3 @@
-//! `tractus search` 및 `tractus llm` 서브커맨드.
-
 use super::{fail_llm, llm_words, parse_iso_date, resolve_env_provider};
 use crate::cli_edit::take_opt_val;
 use crate::mcp::open_embedder;
@@ -155,7 +153,6 @@ pub fn run_llm(env: &ResolvedEnv, args: &[String]) -> i32 {
                         Err(e) => return fail_cli(true, &e, Some("bad_argument"), None, None, 2),
                     }
                 } else if a == "--json" {
-                    // stdout은 항상 JSON 라인
                 } else {
                     return fail_cli(
                         true,
@@ -205,7 +202,6 @@ pub fn run_llm(env: &ResolvedEnv, args: &[String]) -> i32 {
                         Err(e) => return fail_cli(true, &e, Some("bad_argument"), None, None, 2),
                     }
                 } else if a == "--json" {
-                    // stdout은 항상 JSON 라인
                 } else {
                     return fail_cli(
                         true,

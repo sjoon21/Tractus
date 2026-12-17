@@ -1,5 +1,3 @@
-//! `tractus ask` 서브커맨드 (노트 질의·전체 검색 질의·스트리밍 답변).
-
 use super::{
     ask_words, fail_llm, llm_words, parse_iso_date, read_stdin_string, resolve_env_provider,
 };

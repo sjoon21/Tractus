@@ -1,5 +1,3 @@
-//! Silero VAD ONNX 어댑터 (`src/tractus/vad_onnx.py` 1:1 이식).
-
 use crate::runtime::{init_runtime, OnnxError};
 use ort::session::Session;
 use ort::value::TensorRef;
@@ -14,12 +12,10 @@ const STATE_LEN: usize = 2 * 128;
 const WINDOW_LEN: usize = CONTEXT + CHUNK;
 static SR_SCALAR: [i64; 1] = [SR as i64];
 
-/// 단일 VAD 창(`[1, 576]`, `state [2, 1, 128]`) 추론 추상화 — 가짜 세션 단위 테스트용.
 pub trait VadRunner {
     fn run_step(&mut self, input: &[f32], state: &[f32]) -> Result<(f32, Vec<f32>), OnnxError>;
 }
 
-/// 512표본 창마다 앞 창의 마지막 64표본 문맥과 state를 이어 받아 발화 확률을 구한다.
 pub fn probabilities_with<R: VadRunner>(
     audio: &[f32],
     runner: &mut R,

@@ -1,5 +1,3 @@
-//! Python ↔ Rust SQLite 호환성 검증 및 마이크로벤치마크용 예제 CLI.
-
 use std::env;
 use std::path::PathBuf;
 use std::process;

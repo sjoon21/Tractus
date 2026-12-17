@@ -1,5 +1,3 @@
-//! `tractus models list|download|add|remove|move|prune` 및 `tractus doctor` CLI 구현 (`src/tractus/models_cli.py` 1:1 이식).
-
 use crate::ResolvedEnv;
 use serde_json::{json, Value};
 use std::io::{self, Write};

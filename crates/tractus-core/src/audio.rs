@@ -1,6 +1,3 @@
-//! FFmpeg 호출 (`src/tractus/audio.py` 1:1 이식).
-//! 링크하지 않고 별도 실행 파일로 호출한다 (LGPL/GPL을 Tractus 배포물과 분리).
-
 use sha2::{Digest, Sha256};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -57,7 +54,6 @@ fn is_executable_file(path: &Path) -> bool {
     }
 }
 
-/// 지정한 `bundled_hint`, `PATH`, 그리고 `extra_dirs` 순서로 ffmpeg 실행 파일을 찾는다.
 pub fn find_ffmpeg_in(
     bundled_hint: Option<&Path>,
     path_env: Option<&OsStr>,
@@ -86,8 +82,7 @@ pub fn find_ffmpeg_in(
     None
 }
 
-/// 시스템에서 ffmpeg 실행 파일 경로를 찾는다.
-/// macOS GUI 앱은 `PATH`에 Homebrew 경로가 없으므로 `/opt/homebrew/bin`·`/usr/local/bin`도 확인한다.
+// Quirk: macOS GUI 앱의 PATH에는 Homebrew 경로가 없다.
 pub fn find_ffmpeg(bundled_hint: Option<&Path>) -> Option<PathBuf> {
     let extra: &[&Path] = if cfg!(target_os = "macos") {
         &[Path::new("/opt/homebrew/bin"), Path::new("/usr/local/bin")]
@@ -146,7 +141,6 @@ fn join_names(paths: &[PathBuf]) -> String {
         .join(", ")
 }
 
-/// 임의 오디오·동영상 파일을 16kHz mono float32 PCM으로 디코딩한다. 여러 파일이면 `amix`로 섞는다.
 pub fn decode(bin: &Path, paths: &[PathBuf]) -> Result<Vec<f32>, AudioError> {
     if paths.is_empty() {
         return Err(AudioError::EmptyAudio(String::new()));
@@ -177,7 +171,6 @@ pub fn decode(bin: &Path, paths: &[PathBuf]) -> Result<Vec<f32>, AudioError> {
     Ok(samples)
 }
 
-/// 보관용 mono Opus 32kbps 인코딩. `.ogg` 확장자면 Ogg 컨테이너로 쓴다.
 pub fn encode_opus(bin: &Path, srcs: &[PathBuf], dst: &Path) -> Result<(), AudioError> {
     if srcs.is_empty() {
         return Err(AudioError::EmptyAudio(String::new()));
@@ -192,7 +185,6 @@ pub fn encode_opus(bin: &Path, srcs: &[PathBuf], dst: &Path) -> Result<(), Audio
     Ok(())
 }
 
-/// 파일 목록을 순서대로 이어 SHA-256 16진수 해시를 계산한다.
 pub fn sha256_files(paths: &[PathBuf]) -> Result<String, AudioError> {
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];

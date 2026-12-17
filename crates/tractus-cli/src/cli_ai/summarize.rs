@@ -1,5 +1,3 @@
-//! `tractus summarize` 서브커맨드 (기본 요약·유형별 요약·회의록·노트 완성).
-
 use super::{
     canon_dir_str, fail_llm, llm_words, read_stdin_string, resolve_env_provider, spec_err_msg,
     template_err_msg,

@@ -1,6 +1,3 @@
-//! Tractus MCP 서버 (stdio JSON-RPC 2.0, `src/tractus/mcp_server.py` 1:1 이식).
-//! stdout은 JSON-RPC 전용이며 로그는 stderr로만 보낸다.
-
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -1132,7 +1129,6 @@ pub fn run_stdio(home: PathBuf, cwd: PathBuf, models_dir: PathBuf) -> i32 {
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
 
         let Some(id_val) = id else {
-            // Notification (e.g. notifications/initialized, notifications/cancelled): no response
             continue;
         };
 

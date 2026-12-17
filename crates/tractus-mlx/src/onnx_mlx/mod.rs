@@ -1,9 +1,3 @@
-//! 최소 ONNX protobuf 로더 및 `mlx-c` 26-op 실행기.
-//!
-//! macOS에서 `onnxruntime` 동적 라이브러리 없이 `3D-Speaker CAM++` 화자 임베딩 ONNX 그래프를 실행한다.
-//! 모양(Shape·Gather·Concat·Slice·Equal·Where…) 연산은 CPU(`HostTensor`)에서 계산하고,
-//! 실수 텐서(`Conv`·`BatchNormalization`·`AveragePool` 등)는 `mlx-c`로 실행한다.
-
 mod campp;
 mod host_tensor;
 mod proto;
@@ -215,7 +209,6 @@ mod tests {
         if !crate::mlx::is_available() {
             return;
         }
-        // Deterministic weights matching test_onnx_mlx.py::test_small_graph_matches_numpy structure
         let mut w = vec![0.0_f32; 3 * 4 * 3];
         for (i, val) in w.iter_mut().enumerate() {
             *val = ((i as f32 * 0.37).sin()) * 0.5;
@@ -288,7 +281,6 @@ mod tests {
         let stream = Stream::default_gpu().unwrap();
         let got = run_graph(&g, None, &feeds, &stream).unwrap()[0].to_f32_vec();
 
-        // CPU reference with explicit last-short-window AveragePool divisor (= 2)
         let mut r = [0.0_f32; 3 * 10];
         for o in 0..3 {
             for t in 0..10 {

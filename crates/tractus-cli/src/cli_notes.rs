@@ -1,5 +1,3 @@
-//! `tractus notes list` 및 `tractus note <new|sample|save|title>` CLI 구현.
-
 use crate::cli_edit::take_opt_val;
 use crate::{
     doc_words, emit_json_line, fail_cli, msg, summary_words, sync_keywords_quietly, ResolvedEnv,

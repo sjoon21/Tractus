@@ -1,5 +1,3 @@
-//! `phase1c.json` 골든 픽스처 대비 `tractus-core` Phase 1-C 모듈 1:1 동등성 및 동작 검증.
-
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -70,7 +68,6 @@ fn prompts_and_templates_match_python_golden_fixture() {
         tfx["clean_prompt_out"].as_str().unwrap()
     );
 
-    // Template CRUD round-trip
     let home = tmp_dir("tpl_crud");
     let created = save_user_template(&home, " 내  템플릿 ", " 지침\r\n둘 ", " 설명 ", None).unwrap();
     assert!(created.id.starts_with("u-") && !created.builtin);
@@ -118,7 +115,6 @@ fn summarize_summaries_enhance_and_schemas_match_python_golden_fixture() {
         sfx["md_en"].as_str().unwrap()
     );
 
-    // Extra field forbidden, unknown ID forbidden
     assert!(parse_and_check_summary(r#"{"title":"t","summary":"s","topics":[],"decisions":[],"action_items":[],"extra":1}"#, rec_t).is_err());
     assert!(parse_and_check_summary(r#"{"title":"t","summary":"s","topics":[{"title":"t","segment_ids":["s9999"]}],"decisions":[],"action_items":[]}"#, rec_t).is_err());
 
@@ -147,7 +143,6 @@ fn summarize_summaries_enhance_and_schemas_match_python_golden_fixture() {
     assert_eq!(render_generic_md(&gen_val, rec_t, &SummaryWords::korean()), gfx["md_ko"].as_str().unwrap());
     assert_eq!(render_generic_md(&gen_val, rec_t, &SummaryWords::english()), gfx["md_en"].as_str().unwrap());
 
-    // resolve_spec + write_generic + delete_summary
     let home = tmp_dir("gen_rw");
     let mdir = home.join("meetings").join("m1");
     fs::create_dir_all(&mdir).unwrap();
@@ -165,7 +160,6 @@ fn summarize_summaries_enhance_and_schemas_match_python_golden_fixture() {
     );
     let _ = fs::remove_dir_all(&home);
 
-    // Enhance
     let efx = &doc["enhance"];
     assert_eq!(enhance_system_prompt(false), efx["system_prompt_ko"].as_str().unwrap());
     assert_eq!(enhance_system_prompt(true), efx["system_prompt_en"].as_str().unwrap());
@@ -226,7 +220,6 @@ fn minutes_and_polish_match_python_golden_fixture() {
     let cleaned_min = minutes_clean(&parsed_min, rec_t);
     assert_eq!(cleaned_min, mfx["cleaned"]);
 
-    // Forbidden auto label & empty topics
     let mut bad_auto = mfx["raw_valid"].clone();
     bad_auto["summary"][0]["text"] = json!("참석자 1이 말했다");
     assert!(parse_minutes(&serde_json::to_string(&bad_auto).unwrap(), rec_t).is_err());
@@ -247,7 +240,6 @@ fn minutes_and_polish_match_python_golden_fixture() {
     );
     let _ = fs::remove_dir_all(&dir);
 
-    // Polish
     let pfx = &doc["polish"];
     assert_eq!(polish_system_prompt(), pfx["system_prompt"].as_str().unwrap());
     assert_eq!(polish_schema(), doc["llm"]["schemas"]["Polish"]);

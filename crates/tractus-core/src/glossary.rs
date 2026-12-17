@@ -1,6 +1,3 @@
-//! 사전(`$TRACTUS_HOME/glossary.md`) 읽기·추가·삭제·수정.
-//! Python `src/tractus/store.py`(47–152행)의 1:1 이식이며 같은 `.glossary.lock`으로 공존한다.
-
 use crate::fs_compat::{lock_exclusive, write_atomic};
 use crate::pytext::{is_py_space, py_collapse_ws, py_splitlines, py_strip};
 use std::collections::HashSet;
@@ -11,21 +8,16 @@ use std::path::Path;
 
 pub const FILE: &str = "glossary.md";
 pub const LOCK: &str = ".glossary.lock";
-/// 단어 글자 수 상한 (`store.GLOSSARY_TERM_MAX`).
 pub const TERM_MAX: usize = 40;
-/// 저장 가능한 전체 단어 수 상한 (`store.GLOSSARY_MAX`).
 pub const MAX: usize = 300;
-/// 변환 1회에 hotwords로 쓰는 최대 개수 (`asr.HOTWORDS_MAX`).
 pub const HOTWORDS_MAX: usize = 50;
 
-/// `add` 결과: 실제 추가한 단어와 한도(글자 수·전체 개수)에 걸려 건너뛴 단어.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddOutcome {
     pub added: Vec<String>,
     pub skipped: Vec<String>,
 }
 
-/// `rename` 오류: 새 단어가 1~`TERM_MAX`자가 아니거나 파일 입출력 실패.
 #[derive(Debug)]
 pub enum RenameError {
     InvalidTerm,
@@ -56,8 +48,6 @@ impl From<io::Error> for RenameError {
     }
 }
 
-/// Python `_GLOSSARY_ITEM = re.compile(r"^(\s*[-*]\s+)(.+?)\s*$")`와 같은 항목 파서.
-/// 반환: `(prefix 바이트 길이, strip된 용어)`. `- `는 `None`, `-  `는 `Some((2, ""))`.
 fn item(line: &str) -> Option<(usize, &str)> {
     let mut iter = line.char_indices().peekable();
     while let Some(&(_, ch)) = iter.peek() {
@@ -100,7 +90,6 @@ fn item(line: &str) -> Option<(usize, &str)> {
     }
 }
 
-/// Markdown 목록 항목(`- 용어`, `* 용어`)만 용어로 읽는다. 파일이 없으면 빈 목록.
 pub fn load(path: &Path) -> io::Result<Vec<String>> {
     if !path.exists() {
         return Ok(Vec::new());
@@ -140,7 +129,6 @@ where
     Ok(true)
 }
 
-/// 용어를 `- 용어` 줄로 덧붙인다. 중복·빈 값은 건너뛰고 글자 수·개수 한도 초과는 `skipped`에 모은다.
 pub fn add(path: &Path, terms: &[String], header: &str) -> io::Result<AddOutcome> {
     let mut added = Vec::new();
     let mut skipped = Vec::new();
@@ -175,7 +163,6 @@ pub fn add(path: &Path, terms: &[String], header: &str) -> io::Result<AddOutcome
     Ok(AddOutcome { added, skipped })
 }
 
-/// 용어가 적힌 줄을 지운다(같은 용어가 여러 줄이면 모두). 파일이 없으면 만들지 않는다.
 pub fn remove(path: &Path, terms: &[String]) -> io::Result<usize> {
     if !path.exists() {
         return Ok(0);
@@ -194,7 +181,6 @@ pub fn remove(path: &Path, terms: &[String]) -> io::Result<usize> {
     Ok(removed)
 }
 
-/// `old` 줄의 용어를 `new`로 바꾼다(표지·들여쓰기 유지). `new`가 이미 있으면 `old` 줄만 지운다.
 pub fn rename(path: &Path, old: &str, new: &str) -> Result<bool, RenameError> {
     let old = py_collapse_ws(old);
     let new = py_collapse_ws(new);

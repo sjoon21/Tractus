@@ -1,20 +1,16 @@
-//! Kaldi 호환 80차원 Mel filterbank 특징 추출 (`src/tractus/voices.py::fbank` 1:1 이식).
-//! 16 kHz mono float32(`[-1, 1]`) -> 25ms 창, 10ms 이동, Povey 창, Pre-emphasis 0.97, DC 제거,
-//! `snip_edges=false`, Kaldi Mel 20Hz~7600Hz, 전역 평균 차감.
-
 use rustfft::{num_complex::Complex, Fft, FftPlanner};
 use std::f64::consts::PI;
 use std::sync::{Arc, OnceLock};
 
 pub const SR: usize = 16_000;
 pub const NUM_MEL_BINS: usize = 80;
-const WINDOW_SIZE: usize = 400; // 25ms * 16kHz
-const WINDOW_SHIFT: usize = 160; // 10ms * 16kHz
-const PADDED_SIZE: usize = 512; // round_to_power_of_two = true
-const NUM_FFT_BINS: usize = PADDED_SIZE / 2; // 256 (0..255, k*31.25Hz)
+const WINDOW_SIZE: usize = 400;
+const WINDOW_SHIFT: usize = 160;
+const PADDED_SIZE: usize = 512;
+const NUM_FFT_BINS: usize = PADDED_SIZE / 2;
 const PREEMPH: f64 = 0.97;
 const LOW_FREQ: f64 = 20.0;
-const HIGH_FREQ: f64 = (SR as f64) / 2.0 - 400.0; // high_freq = -400.0 -> 7600Hz
+const HIGH_FREQ: f64 = (SR as f64) / 2.0 - 400.0;
 
 fn kaldi_mel(freq_hz: f64) -> f64 {
     1127.0 * (1.0 + freq_hz / 700.0).ln()
@@ -76,8 +72,6 @@ fn reflect_index(mut idx: isize, len: usize) -> usize {
     idx as usize
 }
 
-/// `[T, 80]` row-major f32 Kaldi fbank (전역 평균 차감 포함).
-/// 입력이 빈 슬라이스이거나 첫 프레임 중심을 채울 만큼 길지 않으면 `(0, Vec::new())`.
 pub fn kaldi_fbank(pcm: &[f32]) -> (usize, Vec<f32>) {
     if pcm.is_empty() {
         return (0, Vec::new());

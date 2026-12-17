@@ -1,18 +1,11 @@
-//! 운영체제별 파일 잠금·원자적 쓰기·프로세스·디스크/메모리 조회.
-//! Python 코어의 `platform_compat` · `store._write_atomic`과 같은 파일·같은 규칙으로 공존한다.
-
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-/// 열린 잠금 파일 핸들. 드롭되면 파일이 닫히면서 OS가 잠금을 푼다.
 pub struct LockGuard {
     _file: File,
 }
 
-/// 배타 파일 잠금을 잡는다(블로킹).
-/// macOS/Linux는 `flock`(Python `fcntl.flock`과 같은 잠금)을 쓰고,
-/// Windows의 `std::fs::File::lock`은 파일 전체를 `LockFileEx`로 잠가 Python `msvcrt.locking`(0번째 바이트)과 겹쳐 서로 막는다.
 pub fn lock_exclusive(path: &Path) -> io::Result<LockGuard> {
     let mut opts = OpenOptions::new();
     opts.read(true).write(true).create(true);
@@ -26,7 +19,6 @@ pub fn lock_exclusive(path: &Path) -> io::Result<LockGuard> {
     Ok(LockGuard { _file: file })
 }
 
-/// 모델 내려받기/관리 전용 비차단 잠금 핸들 (PID를 기록하고 종료 시 비운다).
 pub struct DownloadLock {
     file: File,
 }
@@ -39,7 +31,6 @@ impl Drop for DownloadLock {
     }
 }
 
-/// 비차단 배타 잠금을 잡고 PID를 기록한다. 이미 다른 프로세스가 잠갔으면 `Ok(None)`.
 pub fn try_lock_exclusive_pid(path: &Path) -> io::Result<Option<DownloadLock>> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -64,8 +55,6 @@ pub fn try_lock_exclusive_pid(path: &Path) -> io::Result<Option<DownloadLock>> {
     Ok(Some(DownloadLock { file }))
 }
 
-/// 임시 파일(`{이름}.{pid}.tmp`)에 UTF-8 바이트를 쓰고 `sync_all` 뒤 이름 바꾸기로 원자적 저장한다.
-/// 줄바꿈을 변환하지 않으므로 Windows에서도 `\n` 바이트가 macOS와 같다.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     let name = path
         .file_name()
@@ -81,8 +70,6 @@ pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
-/// 소유자 전용(`0o600`) 권한으로 원자적 저장한다 (`voices.json` 등 생체정보 파일용).
-/// 기존에 같은 이름의 임시 파일이 남아 있더라도 Unix에서는 권한을 `0o600`으로 강제한다.
 pub fn write_atomic_restricted(path: &Path, text: &str) -> io::Result<()> {
     let name = path
         .file_name()
@@ -116,7 +103,6 @@ pub fn write_atomic_restricted(path: &Path, text: &str) -> io::Result<()> {
     res
 }
 
-/// 실행 파일 여부 (`PATH`/도구 점검용). Unix는 실행 비트(`0o111`)까지 확인한다.
 pub fn is_executable(path: &Path) -> bool {
     if !path.is_file() {
         return false;
@@ -134,7 +120,6 @@ pub fn is_executable(path: &Path) -> bool {
     }
 }
 
-/// 존재하는 가장 가까운 상위 경로 (아직 생성되지 않은 모델 폴더의 남은 용량/볼륨 확인용).
 pub fn nearest_existing(p: &Path) -> PathBuf {
     let mut cur = p.to_path_buf();
     while !cur.exists() {
@@ -149,7 +134,6 @@ pub fn nearest_existing(p: &Path) -> PathBuf {
     cur
 }
 
-/// 모델 잠금 파일이 활성 프로세스에 의해 잡혀 있는지 잠그지 않고 확인한다.
 pub fn lock_held(path: &Path) -> bool {
     match fs::read_to_string(path) {
         Ok(content) => content.trim().parse::<u32>().is_ok_and(pid_alive),
@@ -165,7 +149,6 @@ pub fn lock_held(path: &Path) -> bool {
     }
 }
 
-/// 주어진 PID의 프로세스가 살아 있는지 확인한다 (`platform_compat.pid_alive`와 동일).
 pub fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
@@ -190,7 +173,6 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
-/// 경로가 놓인 파일시스템의 사용 가능 바이트 수.
 pub fn disk_free(path: &Path) -> u64 {
     let target = nearest_existing(path);
     #[cfg(unix)]
@@ -217,7 +199,6 @@ pub fn disk_free(path: &Path) -> u64 {
     }
 }
 
-/// 물리 메모리 바이트 수 (`platform_compat.physical_memory`와 동일).
 pub fn physical_memory() -> u64 {
     #[cfg(unix)]
     {
@@ -234,7 +215,6 @@ pub fn physical_memory() -> u64 {
     }
 }
 
-/// 두 경로(또는 가장 가까운 기존 경로)가 같은 볼륨(장치) 위에 있는지 확인한다.
 pub fn same_volume(a: &Path, b: &Path) -> bool {
     let ea = nearest_existing(a);
     let eb = nearest_existing(b);
@@ -252,7 +232,6 @@ pub fn same_volume(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// macOS 제품 버전 문자열 (`platform.mac_ver()[0]`, 예: `"26.6"`). 그 외 OS는 빈 문자열.
 pub fn macos_version() -> String {
     #[cfg(target_os = "macos")]
     {
@@ -284,7 +263,6 @@ pub fn macos_version() -> String {
     }
 }
 
-/// Windows (major, minor, build) 튜플 (`RtlGetVersion`). 비-Windows에서는 `(0, 0, 0)`.
 pub fn windows_build() -> (u32, u32, u32) {
     #[cfg(windows)]
     {
@@ -296,7 +274,6 @@ pub fn windows_build() -> (u32, u32, u32) {
     }
 }
 
-/// Python `platform.machine()` 규격 아키텍처 이름 (`arm64` · `x86_64` · `AMD64` · `ARM64`).
 pub fn os_arch() -> &'static str {
     #[cfg(windows)]
     {
@@ -315,7 +292,6 @@ pub fn os_arch() -> &'static str {
     }
 }
 
-/// Python `platform.system()` 규격 OS 이름 (`Darwin` · `Windows` · `Linux`).
 pub fn os_name() -> &'static str {
     if cfg!(windows) {
         "Windows"

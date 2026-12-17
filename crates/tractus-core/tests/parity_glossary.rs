@@ -1,5 +1,3 @@
-//! Python 골든 픽스처(`tests/fixtures/parity/glossary.json`)와 `tractus_core::glossary`의 1:1 동등성 검증.
-
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};

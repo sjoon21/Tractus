@@ -1,6 +1,3 @@
-//! 노트 정리: 즐겨찾기·태그·폴더·정렬 설정 (docs/desktop.md §2.12).
-//! 쓰기와 읽기는 `tractus-core::organize`를 프로세스 안에서 직접 호출한다.
-
 use crate::edits::{clean_title, map_store_err};
 use crate::i18n::{doc_words, t, tv};
 use super::{blocking, is_meeting_id, AppState, BusyGuard};
@@ -16,7 +13,6 @@ use tractus_core::organize::{
 };
 use tractus_core::store::find_meeting_dir;
 
-/// 폴더 작업이 쓰는 표시 대상 (노트 ID가 아니므로 노트 삭제를 막지 않는다. 검색 정보 갱신은 비켜 간다)
 const FOLDERS_TARGET: &str = "<folders>";
 const MAX_TAGS: usize = 20;
 const MAX_TAG: usize = 30;
@@ -24,7 +20,6 @@ const MAX_FOLDER_NAME: usize = 40;
 const SORTS: &[&str] = &["created", "updated", "title", "duration"];
 const ORDERS: &[&str] = &["asc", "desc"];
 
-/// folders.json 폴더 하나
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Folder {
     pub id: String,
@@ -47,8 +42,6 @@ fn one_folder(v: &Value) -> Option<Folder> {
     })
 }
 
-/// 너그럽게 읽는다 (코어 organize.load_folders와 같다): 읽을 수 없는 항목·겹친 ID는 버리고, 없는 부모는 최상위로, 고리는 끊는다.
-/// 부모별로 order·이름 순
 fn parse_folders(raw: &str) -> Vec<Folder> {
     let Ok(v) = serde_json::from_str::<Value>(raw) else { return vec![] };
     let Some(items) = v.get("folders").and_then(Value::as_array) else { return vec![] };
@@ -66,10 +59,10 @@ fn parse_folders(raw: &str) -> Vec<Folder> {
         let mut cur = i;
         while let Some(p) = out[cur].parent.clone() {
             if !seen.insert(p.clone()) {
-                out[cur].parent = None; // 고리는 되돌아온 자리에서 끊는다
+                out[cur].parent = None;
                 break;
             }
-            cur = at[&p]; // 없는 부모는 위에서 이미 비웠다
+            cur = at[&p];
         }
     }
     out.sort_by(|a, b| (a.parent.as_deref().unwrap_or(""), a.order, a.name.to_lowercase(), &a.id).cmp(&(b.parent.as_deref().unwrap_or(""), b.order, b.name.to_lowercase(), &b.id)));
@@ -86,9 +79,6 @@ pub async fn list_folders(state: State<'_, AppState>) -> Result<Vec<Folder>, Str
     blocking(move || Ok(load_folders(&home))).await
 }
 
-// ── 노트 정리 정보 ───────────────────────────────────────────────────
-
-/// 준 키만 바뀐다. folder: 없으면 그대로, null이면 폴더 없음, 문자열이면 그 폴더
 #[derive(Deserialize, Debug, Default)]
 pub struct MetaPatch {
     #[serde(default)]
@@ -99,12 +89,10 @@ pub struct MetaPatch {
     pub folder: Option<Option<String>>,
 }
 
-/// 키가 있으면 (null이어도) Some
 fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
     Ok(Some(Option::deserialize(d)?))
 }
 
-/// 코어가 저장한 정리 정보
 #[derive(Serialize, Debug, PartialEq)]
 pub struct NoteMeta {
     pub favorite: bool,
@@ -187,7 +175,6 @@ fn note_meta_in(home: &Path, id: &str, p: &MetaPatch) -> Result<NoteMeta, String
     set_note_meta(home, &dir, &body, &doc_words()).map(NoteMeta::from).map_err(|e| map_organize_err(e, &fail))
 }
 
-/// 즐겨찾기·태그·폴더를 바꾼다 (수정 시각은 올리지 않는다). 노트를 처리 중으로 표시해 삭제가 기다리게 한다. 코어가 저장한 값을 돌려준다
 #[tauri::command]
 pub async fn note_meta(state: State<'_, AppState>, id: String, patch: MetaPatch) -> Result<NoteMeta, String> {
     let _ = build_meta_patch(&id, &patch)?;
@@ -199,8 +186,6 @@ pub async fn note_meta(state: State<'_, AppState>, id: String, patch: MetaPatch)
     })
     .await
 }
-
-// ── 폴더 ─────────────────────────────────────────────────────────────
 
 fn folder_name(raw: &str) -> Result<String, String> {
     clean_title(raw).or(Err(t("폴더 이름을 입력하세요."))).and_then(|name| {
@@ -281,7 +266,6 @@ pub async fn folders_move(state: State<'_, AppState>, id: String, parent: Option
     .await
 }
 
-/// 폴더를 지운다. 노트는 지우지 않고 상위 폴더로, 하위 폴더는 한 단계 위로 올린다 (코어)
 #[tauri::command]
 pub async fn folders_delete(state: State<'_, AppState>, id: String) -> Result<Vec<Folder>, String> {
     let id = folder_id(&id)?.to_string();
@@ -296,9 +280,6 @@ pub async fn folders_delete(state: State<'_, AppState>, id: String) -> Result<Ve
     .await
 }
 
-// ── 목록 정렬 설정 ───────────────────────────────────────────────────
-
-/// 설정 파일의 list_sort·list_order만 바꾼다 (rec_mode와 같은 방식: 다른 키·기본값을 파일에 굳히지 않는다)
 pub fn merge_list_prefs(raw: Option<&str>, sort: &str, order: &str) -> Result<String, String> {
     if !SORTS.contains(&sort) || !ORDERS.contains(&order) {
         return Err(tv("알 수 없는 목록 순서: {sort} {order}", &[("sort", sort.to_string()), ("order", order.to_string())]));
@@ -450,7 +431,6 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
-    /// 노트 2,000개 목록 읽기 (사이드바가 처음 뜰 때). 작은 노트 기준이라 느슨한 상한만 둔다
     #[test]
     fn two_thousand_tiny_notes_list_quickly() {
         let home = temp_home("perf");

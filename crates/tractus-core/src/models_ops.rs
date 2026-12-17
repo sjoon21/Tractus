@@ -1,6 +1,3 @@
-//! 모델 로컬 관리 (`src/tractus/models_install.py`의 계획·잠금·삭제·정리·이동·커스텀 레지스트리).
-//! 네트워크 전송(HF/URL/도우미 다운로드·`add_custom`)은 `tractus-llm::models_download`가 맡는다.
-
 use crate::fs_compat::{self, DownloadLock};
 use crate::models_registry::{
     builtin_models, custom_models, dir_bytes, find_model, inspect, valid_repo, ModelSpec,
@@ -106,7 +103,6 @@ pub fn is_disk_full_io(err: &io::Error) -> bool {
     false
 }
 
-/// 모델 폴더에 대한 비차단 배타 잠금 획득 (`busy` 오류 매핑).
 pub fn acquire_download_lock(root: &Path, w: &ModelWords) -> Result<DownloadLock, ModelError> {
     match fs_compat::try_lock_exclusive_pid(&root.join(LOCK_NAME)) {
         Ok(Some(guard)) => Ok(guard),
@@ -131,7 +127,6 @@ pub fn write_marker(m: &ModelSpec, dir: &Path) -> io::Result<()> {
     fs_compat::write_atomic(&dir.join(MARKER), &json_pretty_1(&payload))
 }
 
-/// 설치되지 않은 모델 목록과 추가로 필요한 총 바이트 수 계산 (손상 모델은 `corrupt` 오류).
 pub fn plan(
     ids: &[String],
     root: &Path,
@@ -166,7 +161,6 @@ pub fn plan(
     Ok((todo, need))
 }
 
-/// `need * 1.1` 바이트 이상의 여유 공간이 있는지 확인한다.
 pub fn check_disk_space(root: &Path, need: u64, w: &ModelWords) -> Result<(), ModelError> {
     if need == 0 {
         return Ok(());
@@ -405,7 +399,6 @@ pub fn forget_custom(model_id: &str, root: &Path, w: &ModelWords) -> Result<bool
     Ok(false)
 }
 
-/// HF 저장소 ID → `custom-<소문자-이름>` (최대 40자, 겹치면 `-2`, `-3`).
 pub fn custom_id(repo: &str, taken: &HashSet<String>) -> String {
     let lower = repo.to_ascii_lowercase();
     let mut slug = String::with_capacity(lower.len());
@@ -449,7 +442,6 @@ pub fn matches_custom_pattern(filename: &str) -> bool {
         || filename.ends_with(".model")
 }
 
-/// `config.json`의 `model_type` → 지원 엔진 계열 (`qwen3` | `whisper`). `sensevoice`는 제외.
 pub fn engine_of_config(cfg: &Value) -> Option<&'static str> {
     let kind = cfg.get("model_type").and_then(Value::as_str).unwrap_or("");
     match kind {
@@ -773,7 +765,6 @@ mod tests {
         .unwrap();
         assert_eq!(added.id, "custom-owner-qwen3-asr-test");
 
-        // Place valid custom dir + unregistered stale model + photo dir
         fs::create_dir_all(root.join(&added.local_dir)).unwrap();
         fs::write(root.join(&added.local_dir).join("config.json"), "{}").unwrap();
         let old = root.join("old-model");

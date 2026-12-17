@@ -1,8 +1,3 @@
-//! 로컬 임베딩 모델 선택 규약 (`KURE-v3` 기본/추천 · `Qwen3-Embedding-0.6B` macOS 경량/다국어).
-//!
-//! macOS는 MLX 8-bit(`KURE-v3` · `Qwen3-Embedding`), Windows는 ONNX INT8(`KURE-v3`)를 지원한다.
-//! 두 모델 모두 1024차원(KURE-v3는 Matryoshka 1024)을 출력한다.
-
 use crate::models_registry::Platform;
 use crate::pytext::py_strip;
 use std::path::{Path, PathBuf};
@@ -45,8 +40,6 @@ impl LocalEmbedKind {
     }
 }
 
-/// 환경변수 `TRACTUS_EMBED`에서 선호 로컬 임베딩 모델을 읽는다.
-/// 미지정 또는 구 `"local"`/`"upstage"` 값은 기본값 `LocalEmbedKind::Kure`로 해석한다.
 pub fn embed_preference_from_env(env_fn: impl Fn(&str) -> Option<String>) -> LocalEmbedKind {
     env_fn("TRACTUS_EMBED")
         .as_deref()
@@ -54,7 +47,6 @@ pub fn embed_preference_from_env(env_fn: impl Fn(&str) -> Option<String>) -> Loc
         .unwrap_or(LocalEmbedKind::Kure)
 }
 
-/// 현재 OS에서 선택 가능한 로컬 임베딩 모델 목록.
 pub fn available_local_embeds(platform: Platform) -> Vec<LocalEmbedKind> {
     match platform {
         Platform::Mac => vec![LocalEmbedKind::Kure, LocalEmbedKind::Qwen],
@@ -113,7 +105,6 @@ fn check_candidate(
     }
 }
 
-/// 설치된 로컬 임베딩 모델 목록(플랫폼 순서).
 pub fn installed_local_embeds(models_dir: &Path, platform: Platform) -> Vec<LocalEmbedKind> {
     available_local_embeds(platform)
         .into_iter()
@@ -121,7 +112,6 @@ pub fn installed_local_embeds(models_dir: &Path, platform: Platform) -> Vec<Loca
         .collect()
 }
 
-/// 선호 모델을 우선 사용하고, 미설치 시 같은 플랫폼에 설치된 다른 로컬 임베딩 모델로 자동 폴백한다.
 pub fn resolve_local_embed(
     models_dir: &Path,
     preferred: LocalEmbedKind,
@@ -175,14 +165,12 @@ mod tests {
         let root = tmp_models("mac");
         assert!(resolve_local_embed(&root, LocalEmbedKind::Kure, Platform::Mac).is_none());
 
-        // 기존 Qwen3만 설치된 환경: KURE 선호여도 Qwen으로 폴백
         fs::create_dir_all(root.join(QWEN_MLX_DIR)).unwrap();
         fs::write(root.join(QWEN_MLX_DIR).join(QWEN_MLX_WEIGHTS), b"w").unwrap();
         let r = resolve_local_embed(&root, LocalEmbedKind::Kure, Platform::Mac).unwrap();
         assert_eq!(r.kind, LocalEmbedKind::Qwen);
         assert_eq!(r.model_id, QWEN_MLX_MODEL_ID);
 
-        // KURE 추가 설치: 선호가 KURE면 KURE, Qwen이면 Qwen 선택
         fs::create_dir_all(root.join(KURE_MLX_DIR)).unwrap();
         fs::write(root.join(KURE_MLX_DIR).join(KURE_MLX_WEIGHTS), b"w").unwrap();
         assert_eq!(

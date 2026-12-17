@@ -1,6 +1,3 @@
-//! 노트 정리: 즐겨찾기·태그·폴더·정렬 (`src/tractus/organize.py` 1:1 이식).
-//! 화면 문장 대신 구조화된 `OrganizeError`를 돌려주고, 잠금 순서는 `folders_lock` → `note_lock`을 지킨다.
-
 use crate::fs_compat;
 use crate::pytext::{parse_iso_dt, py_casefold, py_strip, strip_cf_keep_zwj};
 use crate::store::{
@@ -83,13 +80,11 @@ impl From<std::io::Error> for OrganizeError {
     }
 }
 
-/// 이름·태그 비교 키: NFC + casefold (로케일에 따르지 않는다).
 pub fn fold(s: &str) -> String {
     let nfc: String = s.nfc().collect();
     py_casefold(&nfc)
 }
 
-/// 태그 한 개 정리. 비면 빈 문자열(호출자가 건너뛴다), 쉼표·30자 초과는 오류.
 pub fn clean_tag(raw: &str) -> Result<String, OrganizeError> {
     let ol = one_line(raw);
     let vis_nfc: String = strip_cf_keep_zwj(&ol).nfc().collect();
@@ -103,7 +98,6 @@ pub fn clean_tag(raw: &str) -> Result<String, OrganizeError> {
     Ok(tag)
 }
 
-/// 태그 목록 정리: 빈 것은 건너뛰고 대소문자 구분 없이 처음 쓴 모양을 남긴다. 20개 초과는 오류.
 pub fn clean_tags(raw: &Value) -> Result<Vec<String>, OrganizeError> {
     let Some(arr) = raw.as_array() else {
         return Err(OrganizeError::MetaFormat);
@@ -136,7 +130,6 @@ pub struct NoteMeta {
     pub folder: Option<String>,
 }
 
-/// 노트의 정리 정보. 키가 없거나 모양이 달라도 기본값을 돌려준다.
 pub fn meta_of(t: &Value) -> NoteMeta {
     let favorite = t.get("favorite").and_then(Value::as_bool) == Some(true);
     let tags = match t.get("tags").and_then(Value::as_array) {
@@ -160,7 +153,6 @@ pub fn meta_of(t: &Value) -> NoteMeta {
     }
 }
 
-/// patch(`{"favorite"?, "tags"?, "folder"?}`)를 검증해 반영한 새 전사와 저장된 `NoteMeta`.
 pub fn apply_meta(
     t: &Value,
     patch: &Value,
@@ -215,7 +207,6 @@ pub fn apply_meta(
     Ok((new, meta))
 }
 
-/// 노트의 정리 정보를 바꾼다 (`note_lock` 안에서 저장, 폴더 지정 시 `folders_lock` → `note_lock`).
 pub fn set_note_meta(
     home: &Path,
     dir: &Path,
@@ -681,7 +672,6 @@ pub fn resolve_folder(home: &Path, reference: &str) -> Result<Option<String>, Or
         .ok_or(OrganizeError::FolderMissing)
 }
 
-/// 노트 폴더의 이름 경로 (최상위부터, 원래 이름). 깊이 상한 8.
 pub fn folder_parts(home: &Path, note: &Value) -> Vec<String> {
     let folders = load_folders(home);
     let by_id: HashMap<&str, &Folder> = folders.iter().map(|f| (f.id.as_str(), f)).collect();
@@ -700,7 +690,6 @@ pub fn folder_parts(home: &Path, note: &Value) -> Vec<String> {
     parts
 }
 
-/// 노트 `dir`의 폴더 이름 (`transcript.md` frontmatter용).
 pub fn folder_name_for(dir: &Path, t: &Value) -> Option<String> {
     let fid = meta_of(t).folder?;
     let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -711,7 +700,6 @@ pub fn folder_name_for(dir: &Path, t: &Value) -> Option<String> {
         .map(|f| f.name)
 }
 
-/// `(폴더, transcript)` 한 쌍씩. `raw_ok`가 false면 JSON을 해석하지 않고 건너뛴다.
 pub fn iter_notes<F>(home: &Path, mut raw_ok: F) -> Vec<(PathBuf, Value)>
 where
     F: FnMut(&str) -> bool,

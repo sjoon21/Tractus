@@ -1,6 +1,3 @@
-//! `tractus doctor` 및 `tractus models list --json` 점검 (`src/tractus/doctor.py` 1:1 이식).
-//! 무엇이 없어도 실패하지 않는다.
-
 use crate::audio::find_ffmpeg_in;
 use crate::fs_compat;
 use crate::models_ops::{acquire_download_lock, unregistered, UnregisteredDir};
@@ -25,7 +22,6 @@ pub fn track_of(model_id: &str) -> &str {
     }
 }
 
-/// 점검 실행 환경. 운영체제·하드웨어 값 재정의를 허용해 결정적 단위 테스트가 가능하다.
 #[derive(Debug, Clone)]
 pub struct DoctorEnv {
     pub models_dir: PathBuf,
@@ -102,7 +98,6 @@ impl DoctorEnv {
         if fs_compat::lock_held(&lock_path) {
             return true;
         }
-        // POSIX에서는 다른 프로세스가 flock을 쥔 채 PID 파일 쓰기 직전일 수 있으므로 추가 검사 없음
         let _ = &acquire_download_lock;
         false
     }

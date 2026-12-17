@@ -1,5 +1,3 @@
-//! AI 프롬프트 문구 로더 (`src/tractus/prompts/__init__.py` · `i18n.ai_prompt` 1:1 이식).
-
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
@@ -24,8 +22,6 @@ fn raw_source(name: &str) -> Option<&'static str> {
     }
 }
 
-/// `src/tractus/prompts/__init__.py::load` 1:1 구현:
-/// `## ([a-z_]+)\n` 섹션을 분리하고 앞뒤 `\n`만 뗀 뒤, 같은 파일 안의 `{{이름}}`을 한 단계 치환한다.
 pub fn parse_blocks(raw: &str) -> BTreeMap<String, String> {
     let norm = raw.replace("\r\n", "\n");
     let mut sections: Vec<(String, String)> = Vec::new();
@@ -80,12 +76,10 @@ fn expand_refs(input: &str, vars: &BTreeMap<String, String>) -> String {
     out
 }
 
-/// 내장 프롬프트(`common`·`summarize`·`summaries`·`minutes`·`enhance`·`polish`·`ask`)를 읽는다.
 pub fn load(name: &str) -> BTreeMap<String, String> {
     raw_source(name).map(parse_blocks).unwrap_or_default()
 }
 
-/// 영어 화면일 때 `ko_rule`을 `common["lang_en"]`으로 치환한다 (`tractus.i18n.ai_prompt`).
 pub fn ai_prompt(prompt: &str, ko_rule: &str, lang_en: bool) -> String {
     if !lang_en {
         return prompt.to_string();
@@ -95,7 +89,6 @@ pub fn ai_prompt(prompt: &str, ko_rule: &str, lang_en: bool) -> String {
     prompt.replace(ko_rule, en_rule)
 }
 
-/// 프롬프트 SHA-256 앞 12자 (`prompt_hash`).
 pub fn prompt_hash12(prompt: &str) -> String {
     let digest = Sha256::digest(prompt.as_bytes());
     let mut hex = String::with_capacity(12);

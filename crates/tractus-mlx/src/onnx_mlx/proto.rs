@@ -1,5 +1,3 @@
-//! 최소 ONNX protobuf 파서 (`OnnxGraph`, `OnnxNode`, `AttrValue`).
-
 use super::host_tensor::{DType, HostData, HostTensor};
 use crate::error::{MlxError, Result};
 use super::SUPPORTED_OPS;

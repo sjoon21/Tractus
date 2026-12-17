@@ -1,5 +1,3 @@
-//! 요약·회의록·노트 완성·스마트 교정 고수준 워크플로 (`tractus-core` 규칙 + `LlmClient` 조립).
-
 use crate::client::LlmClient;
 use crate::provider::{LlmError, LlmWords, Provider};
 use serde_json::{json, Value};

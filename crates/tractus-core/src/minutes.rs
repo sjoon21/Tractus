@@ -1,5 +1,3 @@
-//! 회의록 생성·근거 대조·렌더링·사용자 편집 (`src/tractus/minutes.py` 1:1 순수 Rust 이식).
-
 use crate::fs_compat;
 use crate::itn::korean_numbers;
 use crate::prompts::{ai_prompt, load as load_prompt, prompt_hash12};
@@ -45,7 +43,6 @@ fn push_unique(out: &mut Vec<String>, seen: &mut HashSet<String>, s: String) {
     }
 }
 
-/// `minutes.build_input`: 대화 내용(+ 메모) + 확인된 참석자 이름 + 용어 표기 기준.
 pub fn build_input(transcript: &Value, glossary: &[String]) -> String {
     let body = build_prompt(transcript);
     let segs = transcript
@@ -301,8 +298,6 @@ pub fn parse_and_check(raw_json: &str, transcript: &Value) -> Result<Value, Stri
     check(&val, transcript)?;
     Ok(val)
 }
-
-// ── 근거 대조 (결정적) ─────────────────────────────────────────────────
 
 fn norm(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -960,8 +955,6 @@ pub fn write(
     save_minutes_files(dir, &data, transcript, words)?;
     Ok(KEY.to_string())
 }
-
-// ── 회의록 칸 고치기 ─────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MinutesEditError {

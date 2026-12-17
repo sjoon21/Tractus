@@ -1,6 +1,3 @@
-//! 회의 질의 도메인 규칙 (`src/tractus/ask.py` · `mcp_server.py::_cite` 1:1 이식).
-//! 프롬프트 조립, 질문/대화 기록 검증, 모아 묻는 질문 판별, 요약 항목 수집, 인용 검증·정리, 채팅 저장을 담당한다.
-
 use crate::fs_compat;
 use crate::prompts::load as load_prompt;
 use crate::pytext::{py_collapse_ws, py_strip};
@@ -343,7 +340,6 @@ fn has_gather(question: &str, re: &RecapRegexes) -> bool {
     if re.gather_rest.is_match(question) {
         return true;
     }
-    // Python `_GATHER`의 `할\s*일(?!정|부|단)` negative lookahead 수동 검사
     re.hal_il.find_iter(question).any(|m| {
         let next = question[m.end()..].chars().next();
         !matches!(next, Some('정' | '부' | '단'))
@@ -494,7 +490,6 @@ pub fn summary_items(dir: &Path) -> Vec<Value> {
         }
     }
 
-    // 결정·할 일 우선 (Python `sorted(..., key=lambda i: i["label"] not in ("결정", "할 일"))` 안정 정렬)
     out.sort_by_key(|(is_priority, _)| !*is_priority);
     out.into_iter()
         .take(RECAP_LINES)
@@ -1042,7 +1037,6 @@ mod tests {
         assert_eq!(cites[2]["source"], "memo");
         assert_eq!(cites[2]["line"], 1);
 
-        // 전역 몰린 인용 제거 (노트 4개 이상, 절반 초과 동시 인용)
         let global_sources = vec![
             json!({"meeting_id": budget, "segment_id": "s0002", "start": 1.0}),
             json!({"meeting_id": search, "segment_id": "s0002", "start": 1.0}),

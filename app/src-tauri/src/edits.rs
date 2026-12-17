@@ -1,6 +1,3 @@
-//! 노트를 고치는 짧은 명령: 메모·제목·대화 내용·참석자·AI 다듬기 제안·녹음 중 메모·예시 노트·내보내기.
-//! 9종 모두 `tractus-core` + `tractus-index`를 프로세스 안에서 직접 호출한다(`BusyGuard`).
-
 use crate::applog::log_eprintln;
 use crate::i18n::{doc_words, export_words, lang, summary_words, t, tv};
 use super::{blocking, is_meeting_id, is_tagged, meetings, summaries, AppState, BusyGuard};
@@ -87,7 +84,6 @@ fn marks_save_in(home: &Path, id: &str, marks: &Value) -> Result<Value, String> 
     Ok(json!({ "marks": saved }))
 }
 
-/// 녹음 중 남긴 메모·북마크 고치기·지우기. 남은 목록만 보낸다 → {"marks": […]}.
 #[tauri::command]
 pub async fn marks_save(state: State<'_, AppState>, id: String, marks: Value) -> Result<Value, String> {
     if !is_meeting_id(&id) {
@@ -102,7 +98,6 @@ pub async fn marks_save(state: State<'_, AppState>, id: String, marks: Value) ->
     .await
 }
 
-/// 참석자 편집 (docs/desktop.md §2.1). 프런트엔드가 {"op":"rename","label":"S1","name":"김민수"} 꼴로 보낸다.
 #[derive(Deserialize, Debug)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum SpeakerEdit {
@@ -166,7 +161,6 @@ fn edit_speakers_in(home: &Path, id: &str, edit: &SpeakerEdit) -> Result<meeting
     meetings::load(home, id)
 }
 
-/// 참석자 편집을 코어 모듈로 직접 처리하고 고친 노트를 다시 읽어 돌려준다.
 #[tauri::command]
 pub async fn edit_speakers(
     state: State<'_, AppState>,
@@ -183,7 +177,6 @@ pub async fn edit_speakers(
     .await
 }
 
-/// 문장 편집 한 건 (Phase 5.3). text가 원문과 같으면 `corrected_text`를 해제한다.
 #[derive(Deserialize, Serialize, Debug)]
 pub struct TextEdit {
     id: String,
@@ -207,7 +200,6 @@ fn validate_text_edits(id: &str, edits: &[TextEdit]) -> Result<Vec<CoreTextEdit>
         .collect())
 }
 
-/// 문장 편집 결과: 실제로 바뀐 대화 수(`changed`)와 고친 노트.
 #[derive(Serialize)]
 pub struct EditResult {
     changed: u64,
@@ -236,7 +228,6 @@ fn edit_segments_in(home: &Path, id: &str, edits: &[TextEdit]) -> Result<EditRes
     })
 }
 
-/// 문장 편집 묶음을 한 번에 저장하고 고친 노트를 돌려준다.
 #[tauri::command]
 pub async fn edit_segments(
     state: State<'_, AppState>,
@@ -328,7 +319,6 @@ fn polish_resolve_in(
     })
 }
 
-/// AI 다듬기 제안 받기·버리기. 고친 노트(남은 제안 포함)를 돌려준다.
 #[tauri::command]
 pub async fn polish_resolve(
     state: State<'_, AppState>,
@@ -349,7 +339,6 @@ pub async fn polish_resolve(
 const MEMO_BODY_MAX: usize = notes::MAX_BODY;
 const TITLE_MAX: usize = notes::MAX_TITLE;
 
-/// 제목: 공백·줄바꿈은 한 칸으로 줄이고 앞뒤를 자른다. 1~120자.
 pub(crate) fn clean_title(raw: &str) -> Result<String, String> {
     let title = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     match title.chars().count() {
@@ -362,7 +351,6 @@ pub(crate) fn clean_title(raw: &str) -> Result<String, String> {
     }
 }
 
-/// 새 메모 노트 결과.
 #[derive(Serialize)]
 pub struct NoteNew {
     meeting_id: String,
@@ -413,7 +401,6 @@ pub async fn note_new(
     blocking(move || note_new_in(&home, title.as_deref(), event.as_ref())).await
 }
 
-/// 메모 저장 결과: 만든 줄(대화) 수와 고친 노트.
 #[derive(Serialize)]
 pub struct NoteSaved {
     segments: u64,
@@ -456,7 +443,6 @@ fn note_save_in(home: &Path, id: &str, body: &str) -> Result<NoteSaved, String> 
     })
 }
 
-/// 메모 본문을 저장하고 고친 노트를 돌려준다.
 #[tauri::command]
 pub async fn note_save(
     state: State<'_, AppState>,
@@ -489,7 +475,6 @@ fn note_sample_in(home: &Path) -> Result<String, String> {
     Ok(mid)
 }
 
-/// 예시 노트(온보딩)를 만들고 그 ID를 돌려준다 (`tractus-core` 직접 호출).
 #[tauri::command]
 pub async fn note_sample(state: State<'_, AppState>) -> Result<String, String> {
     let home = state.settings().home();
@@ -517,7 +502,6 @@ fn note_title_in(home: &Path, id: &str, raw_title: &str) -> Result<String, Strin
     Ok(title)
 }
 
-/// 노트 제목을 바꾼다 (녹음·메모 모두). 폴더 이름은 그대로다.
 #[tauri::command]
 pub async fn note_title(
     state: State<'_, AppState>,
@@ -631,7 +615,6 @@ fn export_meeting_in(
         .into_owned())
 }
 
-/// 내보내고 Finder에서 그 파일을 보여 준다 (`tractus-core` 직접 호출).
 #[tauri::command]
 pub async fn export_meeting(
     state: State<'_, AppState>,
@@ -759,7 +742,6 @@ mod tests {
         assert_eq!(hit.hits.len(), 1);
         assert_eq!(hit.hits[0].title, "새 주간 메모");
 
-        // 녹음 노트 편집: 참석자·대화·다듬기 제안·녹음 중 메모
         let rdir = home.join("meetings").join("2026-12-04_녹음_01REC1");
         fs::create_dir_all(&rdir).unwrap();
         fs::write(

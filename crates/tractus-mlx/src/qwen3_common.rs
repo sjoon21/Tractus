@@ -1,5 +1,3 @@
-//! Qwen3-ASR · Qwen3-ForcedAligner 공용 MLX 백본 (양자화 Linear/Embedding, KvCache, AudioEncoder, TextModel).
-
 use crate::error::{MlxError, Result};
 use crate::mlx::{
     add, arange, argmax_axis, concatenate_axis, conv2d, cos, dequantize_affine, expand_dims_axes,
@@ -103,8 +101,6 @@ fn d_true() -> bool {
     true
 }
 
-/// 양자화(affine) 또는 비양자화(bf16/f16/f32) Linear 레이어.
-/// 양자화 zero-point(`{prefix}.biases`)와 가산 bias(`{prefix}.bias`)를 엄격히 구분한다.
 pub enum LinearLayer {
     Quant {
         weight: MlxArray,
@@ -204,7 +200,6 @@ impl LinearLayer {
     }
 }
 
-/// 양자화(affine) 또는 비양자화 Embedding 레이어 (`as_linear` 포함).
 pub enum EmbeddingLayer {
     Quant {
         weight: MlxArray,
@@ -302,7 +297,6 @@ impl EmbeddingLayer {
     }
 }
 
-/// 동적 확장 `KvCache` (`[B, n_kv_heads, T, head_dim]`, step=256).
 pub struct KvCache {
     keys: Option<MlxArray>,
     values: Option<MlxArray>,
@@ -414,8 +408,7 @@ impl Default for KvCache {
     }
 }
 
-/// Qwen3 AudioEncoder CNN 출력 프레임 길이 (`qwen3_asr.py::_get_feat_extract_output_lengths` 1:1).
-/// `input_len`이 100의 배수여도 Python 음수 floor division (`-1 // 2 == -1`)과 일치하도록 부호 있는 연산을 사용한다.
+// Quirk: 원본은 음수를 내림 나눗셈(-1 // 2 == -1)으로 계산한다.
 pub fn feat_extract_output_len(input_len: usize) -> usize {
     let il = input_len as isize;
     let leave = il % 100;
@@ -425,7 +418,6 @@ pub fn feat_extract_output_len(input_len: usize) -> usize {
     out.max(0) as usize
 }
 
-/// 사인·코사인 위치 임베딩 (`length x channels`, F32) 생성.
 pub fn build_sinusoids(length: i32, channels: i32, max_timescale: f32, s: &Stream) -> Result<MlxArray> {
     if channels <= 0 || channels % 2 != 0 {
         return Err(MlxError::Model(format!(
@@ -593,7 +585,6 @@ impl AudioEncoderLayer {
     }
 }
 
-/// Qwen3-ASR / ForcedAligner 공용 오디오 인코더 (`audio_tower`, Python `mlx-audio` 동일 Float32 정밀도).
 pub struct AudioEncoder {
     cfg: AudioEncoderConfig,
     conv2d1: Conv2dBias,
@@ -693,7 +684,6 @@ impl AudioEncoder {
 
         let sh = x.shape();
         let (b, f, t, c) = (sh[0], sh[1], sh[2], sh[3]);
-        // [b, f, t, c] -> transpose(0, 2, 3, 1) -> [b, t, c, f] -> reshape [b, t, c * f]
         let x = transpose_axes(&x, &[0, 2, 3, 1], s)?;
         let x = reshape(&x, &[b, t, c * f], s)?;
         let x = self.conv_out.forward(&x, s)?;
@@ -921,7 +911,6 @@ impl TextDecoderLayer {
     }
 }
 
-/// Qwen3-ASR / ForcedAligner 공용 LLM 디코더 (`model`).
 pub struct Qwen3TextModel {
     pub embed_tokens: EmbeddingLayer,
     layers: Vec<TextDecoderLayer>,
@@ -980,7 +969,6 @@ impl Qwen3TextModel {
     }
 }
 
-/// `<|audio_pad|>` 토큰 자리에 오디오 인코더 특징을 끼워 넣는다 (`_build_inputs_embeds`).
 pub fn merge_audio_embeds(
     text_embeds: &MlxArray,
     input_ids: &[u32],
@@ -1074,7 +1062,6 @@ pub fn merge_audio_embeds(
     expand_dims_axes(&stacked, &[0], s)
 }
 
-/// HuggingFace/thinker safetensors 키 접두어(`thinker.`)와 미포맷 conv2d 4D 축을 정규화한다.
 pub fn sanitize_qwen3_weights(
     weights: HashMap<String, MlxArray>,
     keep_lm_head: bool,
@@ -1100,7 +1087,6 @@ pub fn sanitize_qwen3_weights(
     Ok(out)
 }
 
-/// SplitMix64 기반 경량 PRNG (temperature > 0 Gumbel-max 샘플링 전용).
 pub struct Rng(u64);
 
 static SEED_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -1134,7 +1120,6 @@ impl Rng {
     }
 }
 
-/// `[V]` 또는 `[1, ..., V]` 마지막 축 로짓에서 다음 토큰 ID를 고른다.
 pub fn sample_next_token(logits: &MlxArray, temperature: f32, rng: &mut Rng, s: &Stream) -> Result<u32> {
     if temperature <= 0.0 {
         let idx = argmax_axis(logits, -1, false, s)?;
@@ -1181,7 +1166,6 @@ mod tests {
         }
         let s = Stream::default_gpu().unwrap();
 
-        // gelu 비교
         let x = MlxArray::from_f32(&[-1.0, 0.0, 1.0, 2.0], &[4]).unwrap();
         let g = gelu(&x, &s).unwrap().to_vec_f32(&s).unwrap();
         let expected = [-0.15865526_f32, 0.0, 0.8413447, 1.9544997];
@@ -1189,7 +1173,6 @@ mod tests {
             assert!((a - b).abs() < 1e-4, "gelu {a} vs {b}");
         }
 
-        // KvCache 2단계 갱신 + step 초과 확장(step=4)
         let mut cache = KvCache::with_step(4);
         let k0 = MlxArray::from_f32(&[1.0; 3 * 2], &[1, 1, 3, 2]).unwrap();
         let v0 = MlxArray::from_f32(&[2.0; 3 * 2], &[1, 1, 3, 2]).unwrap();
@@ -1204,7 +1187,6 @@ mod tests {
         assert_eq!(&vec2[0..6], &[1.0; 6]);
         assert_eq!(&vec2[6..12], &[3.0; 6]);
 
-        // merge_audio_embeds
         let txt = MlxArray::from_f32(&[0.0; 10], &[1, 5, 2]).unwrap();
         let af = MlxArray::from_f32(&[9.0, 8.0, 7.0, 6.0], &[2, 2]).unwrap();
         let merged = merge_audio_embeds(&txt, &[1, 99, 99, 2, 3], 99, &af, &s).unwrap();

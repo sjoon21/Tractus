@@ -1,6 +1,3 @@
-//! 실제 CAM++ ONNX 모델로 Python `voices.VoiceEmbedder`와의 코사인 유사도(≥ 0.9999)를 검증한다.
-//! 실행: `cargo test --locked -p tractus-onnx --test real_campp -- --ignored --nocapture`
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tractus_core::fbank::kaldi_fbank;
@@ -142,7 +139,6 @@ print(json.dumps(out))
         min_cos = min_cos.min(cos);
     }
 
-    // 동일 화자 쌍이 서로 다른 화자 쌍보다 높아야 한다
     let same = dot(&rust_embs[0], &rust_embs[1]).min(dot(&rust_embs[2], &rust_embs[3]));
     let diff = dot(&rust_embs[0], &rust_embs[2])
         .max(dot(&rust_embs[0], &rust_embs[3]))

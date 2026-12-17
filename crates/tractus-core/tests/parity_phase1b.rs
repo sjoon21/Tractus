@@ -1,5 +1,3 @@
-//! `phase1b.json` 골든 픽스처 대비 `tractus-core` Phase 1-B 모듈 1:1 동등성 및 동작 검증.
-
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -55,7 +53,6 @@ fn export_matches_python_golden_fixture() {
         serde_json::to_string(&doc["organize"]["folders_parsed"]).unwrap(),
     )
     .ok();
-    // Write folders object accurately from phase1b
     fs::write(
         home.join("folders.json"),
         serde_json::to_string_pretty(&json!({
@@ -177,7 +174,6 @@ fn export_matches_python_golden_fixture() {
         Err(ExportError::NoSubtitlesMemo)
     );
 
-    // Bundle ZIP entries exact match
     let bundle_bytes = render_export(&d, "bundle", None, None, None, &ew).unwrap();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bundle_bytes)).unwrap();
     let want_entries = fx["bundle_entries"].as_object().unwrap();
@@ -196,7 +192,6 @@ fn export_matches_python_golden_fixture() {
         }
     }
 
-    // DOCX generates valid ZIP with XML parts + validates control chars
     let docx_bytes =
         render_export(&d, "docx", None, Some(&keys), Some(&parts), &ew).unwrap();
     let mut dz = zip::ZipArchive::new(std::io::Cursor::new(docx_bytes)).unwrap();
@@ -224,7 +219,6 @@ fn obsidian_and_organize_match_python_golden_fixture() {
     let sw = SummaryWords::korean();
     let ow = ObsidianWords::korean();
 
-    // Organize unit checks
     for c in fx_org["folds"].as_array().unwrap() {
         assert_eq!(fold(c["in"].as_str().unwrap()), c["expected"].as_str().unwrap());
     }
@@ -262,7 +256,6 @@ fn obsidian_and_organize_match_python_golden_fixture() {
         );
     }
 
-    // Build home with folders, notes, summaries
     let d = home.join("meetings").join(fx_exp["meeting_dir_name"].as_str().unwrap());
     fs::create_dir_all(d.join("summaries")).unwrap();
     fs::write(
@@ -340,7 +333,6 @@ fn obsidian_and_organize_match_python_golden_fixture() {
         fx_org["list_notes_fav_folder"]
     );
 
-    // Obsidian render + lifecycle
     let mid = fx_exp["note"]["meeting_id"].as_str().unwrap();
     assert_eq!(
         obsidian_render(
@@ -395,13 +387,11 @@ fn obsidian_and_organize_match_python_golden_fixture() {
         serde_json::from_str(&fs::read_to_string(vroot.join(".tractus.json")).unwrap()).unwrap();
     assert_eq!(manifest, fx_obs["manifest"]);
 
-    // Vault inside home refused
     assert!(matches!(
         obsidian_send(&d, &fx_exp["note"], &home, &home, None, false, false, &ow),
         Err(tractus_core::obsidian::ObsidianError::InsideHome)
     ));
 
-    // Folder CRUD cycle + depth + loop + collision rename
     let f1 = create_folder(&home, "새1", None, None).unwrap();
     let f2 = create_folder(&home, "하위", Some(&f1.id), None).unwrap();
     assert_eq!(
@@ -426,7 +416,6 @@ fn attach_sample_and_deferred_match_python_golden_fixture() {
     let dw = DocWords::korean();
     let sw = SummaryWords::korean();
 
-    // Attach
     let fx_att = &doc["attach"];
     let tmp = tmp_dir("att_smp_def");
     let att_dir = tmp.join("att");
@@ -509,7 +498,6 @@ fn attach_sample_and_deferred_match_python_golden_fixture() {
     let got_chat: Value = serde_json::from_str(&fs::read_to_string(att_dir.join("chat.json")).unwrap()).unwrap();
     assert_eq!(got_chat, fx_att["remapped_chat_json"]);
 
-    // attach finish_append guard & read_attach_target
     let rec_dir = tmp.join("rec_att");
     fs::create_dir_all(&rec_dir).unwrap();
     assert_eq!(read_attach_target(&rec_dir), None);
@@ -524,7 +512,6 @@ fn attach_sample_and_deferred_match_python_golden_fixture() {
     assert!(fin_ok && fin_note == fx_att["converted"]);
     assert_eq!(read_transcript(&fin_dir).unwrap(), fin_note);
 
-    // Sample note + enhance hash
     let fx_smp = &doc["sample_note"];
     let ko_raw: Value = serde_json::from_str(include_str!("../assets/sample_note.json")).unwrap();
     let en_raw: Value = serde_json::from_str(include_str!("../assets/sample_note_en.json")).unwrap();
@@ -542,7 +529,6 @@ fn attach_sample_and_deferred_match_python_golden_fixture() {
     let secs = enhance_to_sections(&ko_raw["enhanced"], &ko_t, &srcs, &sw);
     assert_eq!(secs, fx_smp["ko_enhance_sections"]);
 
-    // Full sample create (ko + en zero-Hangul + idempotent)
     let home_ko = tmp.join("home_ko");
     let (sd1, sid1, c1) = sample_create(&home_ko, false, "예시", &dw, &sw).unwrap();
     let (sd2, sid2, c2) = sample_create(&home_ko, false, "예시", &dw, &sw).unwrap();
@@ -563,7 +549,6 @@ fn attach_sample_and_deferred_match_python_golden_fixture() {
         assert!(!content.chars().any(|c| ('가'..='힣').contains(&c)), "Hangul leaked in {fname}");
     }
 
-    // Deferred
     let fx_def = &doc["deferred"];
     let got_rt = recorded_transcript(
         "01REC0",

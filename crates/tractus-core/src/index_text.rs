@@ -1,5 +1,3 @@
-//! 검색 색인 텍스트 토크나이저·청킹·RRF 결합 (`src/tractus/index.py` 순수 규칙 1:1 이식).
-
 use crate::pytext::{py_split_ws, py_strip};
 use crate::store::{seg_text, speaker_name};
 use serde::{Deserialize, Serialize};
@@ -254,7 +252,6 @@ pub fn fuse(
     (order, score)
 }
 
-/// 연속 세그먼트를 300~500자 단위로 묶어 색인 청크를 만든다 (`src/tractus/index.py::make_chunks` 1:1).
 pub fn make_chunks(segments: &[Value], speakers: Option<&Value>) -> Vec<IndexChunk> {
     let mut groups: Vec<Vec<(&Value, String)>> = Vec::new();
     let mut cur: Vec<(&Value, String)> = Vec::new();

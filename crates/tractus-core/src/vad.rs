@@ -1,5 +1,3 @@
-//! Silero VAD 발화 구간 변환(`vad_onnx.timestamps`)과 청크 묶기(`vad.merge`).
-
 pub const SR: usize = 16_000;
 pub const CHUNK: usize = 512;
 pub const CONTEXT: usize = 64;
@@ -9,8 +7,6 @@ pub const MIN_SILENCE_MS: usize = 100;
 pub const PAD_MS: usize = 30;
 pub const MAX_CHUNK_S: f64 = 30.0;
 
-/// 확률열 → 발화 구간 `(start_sample, end_sample)` (`src/tractus/vad_onnx.py::timestamps` 1:1 이식).
-/// 임계값 0.5, 내려갈 때 0.35, 최소 발화 250ms, 최소 무음 100ms, 앞뒤 30ms 덧붙임(겹치면 합침).
 pub fn timestamps(probs: &[f32], audio_len: usize) -> Vec<(usize, usize)> {
     let min_speech = SR * MIN_SPEECH_MS / 1000;
     let min_silence = SR * MIN_SILENCE_MS / 1000;
@@ -68,8 +64,6 @@ pub fn timestamps(probs: &[f32], audio_len: usize) -> Vec<(usize, usize)> {
     padded
 }
 
-/// 발화 구간을 `max_s` 이하 청크로 묶는다 (`src/tractus/vad.py::merge` 1:1 이식).
-/// `max_s`보다 긴 단일 발화는 `max_s` 단위로 자른다.
 pub fn merge(speech: &[(usize, usize)], max_s: f64) -> Vec<(usize, usize)> {
     let max_n = (max_s * SR as f64) as usize;
     let mut chunks: Vec<(usize, usize)> = Vec::new();

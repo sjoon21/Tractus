@@ -1,6 +1,3 @@
-//! 오래 걸리는 작업: 변환·요약·단어 싱크·가져오기("job"), 질문("ask"), 검색 정보 갱신.
-//! 도는 동안 대상을 쓰는 중으로 표시하고(`hold`), 끝나면(exit 이벤트) 푼다.
-
 use crate::applog;
 use crate::i18n::{ask_words, doc_words, llm_words, t, tv};
 use super::{ask, attach, blocking, cancel_index, hold, is_busy, is_meeting_id, llm_key, meetings, procs, release, search, AppState, BusyGuard, Cancellable};
@@ -15,35 +12,26 @@ use tractus_core::store::{is_recorded, read_transcript, find_meeting_dir};
 use tractus_index::{Index, SearchFilter};
 use tractus_llm::{CancelToken, ChatMessage as LlmChatMsg, LlmClient};
 
-/// 가져오기 작업이 쓰는 표시 대상 (노트 ID나 녹음 폴더가 아니므로 삭제를 막지 않는다)
 const IMPORT_TARGET: &str = "<import>";
-/// 백그라운드 검색 정보 갱신이 쓰는 표시 대상
 const INDEX_TARGET: &str = "<index>";
-/// 노트 하나에 묶이지 않는 질문(전체 범위)이 쓰는 표시 대상 (갱신이 비켜 간다. 삭제는 막지 않는다)
 const ASK_TARGET: &str = "<ask>";
 
-/// 작업 종류 → tractus 인수. 대상은 종류마다 검사한다
 fn job_args(home: &Path, kind: &str, target: &str) -> Result<Vec<String>, String> {
     let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect();
     match kind {
         "transcribe" => {
-            // 녹음 폴더만 받는다 (임의 경로 전사 방지. 성공하면 코어가 이 폴더를 지운다)
             if !meetings::is_recording_dir(home, Path::new(target)) {
                 return Err(tv("녹음 폴더가 아닙니다: {path}", &[("path", target.to_string())]));
             }
             Ok(args(&["transcribe", "--recording", target, "--progress-json"]))
         }
         "summarize" if is_meeting_id(target) => Ok(args(&["summarize", target, "--progress-json"])),
-        // 단어 타이밍 (Phase 6.1). words가 없는 세그먼트만 맞춘다. 정렬하는 동안 앱에서 고친 문장은 코어가 덮어쓰지 않는다
         "align" if is_meeting_id(target) => Ok(args(&["align", target, "--progress-json"])),
-        // 파일 가져오기 (Phase 5.5). 원본 파일은 건드리지 않는다. 이미 전사한 파일이면 코어가 duplicate 경고 + done
         "import" => import_args(Path::new(target)),
         _ => Err(tv("잘못된 작업: {kind} {target}", &[("kind", kind.to_string()), ("target", target.to_string())])),
     }
 }
 
-/// 전사·요약·단어 타이밍 작업. 이벤트는 "job"으로 보내고 {job, kind}를 덧붙인다. job은 프론트엔드가 만든 ID.
-/// append_to: 글만 있는 노트의 ID. 있으면(transcribe·import만) 새 노트를 만들지 않고 그 노트에 녹음을 덧붙인다 (`--append-to`, docs/desktop.md §2.11). 작업하는 동안 그 노트는 삭제할 수 없다
 #[tauri::command]
 pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, target: String, job: String, append_to: Option<String>, provider: Option<String>) -> Result<(), String> {
     if kind == "summarize" {
@@ -59,13 +47,11 @@ pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, targe
     let args = s.with_asr_engine(attach::with_target(job_args(&s.home(), &kind, &target)?, &kind, append_to.as_deref(), &s.home(), |t| is_busy(&state.busy, t))?);
     let cmd = s.tractus(&args);
     let tag = json!({"job": job, "kind": kind}).as_object().unwrap().clone();
-    // 노트·녹음을 쓰는 동안은 삭제를 거절한다. 가져오기는 대상이 아직 없어 IMPORT_TARGET으로 표시만 한다 (백그라운드 검색 정보 갱신이 비켜 간다)
     let held = if kind == "import" { IMPORT_TARGET } else { target.as_str() };
     let key = Some((state.busy.clone(), hold(&state.busy, held)));
     let note = append_to.as_deref().map(|id| (state.busy.clone(), hold(&state.busy, id)));
     cancel_index(&state.index);
     let (slot, note_slot) = (key.clone(), note.clone());
-    // stdin은 쓰지 않으므로 바로 닫는다
     let started = procs::spawn_streaming(cmd, tag, move |ev| {
         if let (true, Some((busy, k))) = (ev["event"] == "exit", &slot) {
             release(busy, k);
@@ -86,10 +72,8 @@ pub fn job_start(app: AppHandle, state: State<'_, AppState>, kind: String, targe
     }
 }
 
-/// 회의 질의 (Phase 6.3, 프로세스 내 직접 실행). 이벤트는 "ask"로 보내고 {job}을 덧붙인다.
-/// meeting이 있으면 그 회의만 보고 chat.json에 남긴다.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)] // 프론트엔드 invoke 인수 그대로
+#[allow(clippy::too_many_arguments)]
 pub fn ask_start(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -407,7 +391,6 @@ pub fn ask_start(
     Ok(())
 }
 
-/// 질문 멈추기. 이미 끝났으면 아무것도 하지 않는다
 #[tauri::command]
 pub fn ask_cancel(state: State<'_, AppState>, job: String) {
     let handle = state.asks.lock().unwrap().get(&job).cloned();
@@ -416,8 +399,6 @@ pub fn ask_cancel(state: State<'_, AppState>, job: String) {
     }
 }
 
-/// 수정한 문장을 검색에 반영한다: macOS(MLX)·Windows(ONNX)·키워드 모두 프로세스 내에서 직접 동기화한다.
-/// 다른 작업이 하나라도 돌고 있거나 이미 갱신 중이면 하지 않고 false를 돌려준다.
 #[tauri::command]
 pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     let s = state.settings();
@@ -438,10 +419,8 @@ pub async fn index_refresh(state: State<'_, AppState>) -> Result<bool, String> {
     .await
 }
 
-/// 가져올 수 있는 파일 (lib.ts IMPORT_EXTS와 같다). 대소문자 무시
 const IMPORT_EXTS: &[&str] = &["m4a", "mp3", "wav", "aac", "flac", "ogg", "opus", "webm", "mp4", "mov", "m4v"];
 
-/// `tractus transcribe <파일> --progress-json`. 절대 경로의 기존 파일이고 확장자가 allowlist에 있을 때만
 fn import_args(path: &Path) -> Result<Vec<String>, String> {
     let ext_ok = path.extension().and_then(OsStr::to_str).is_some_and(|e| IMPORT_EXTS.contains(&e.to_ascii_lowercase().as_str()));
     if !(path.is_absolute() && ext_ok && path.is_file()) {
@@ -460,7 +439,7 @@ mod tests {
     fn import_command_args() {
         let dir = std::env::temp_dir().join(format!("tractus-import-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("회의 녹음.MOV"); // 대소문자 무시
+        let file = dir.join("회의 녹음.MOV");
         std::fs::write(&file, b"x").unwrap();
         let args = import_args(&file).unwrap();
         assert_eq!(args, ["transcribe", file.to_str().unwrap(), "--progress-json"]);
@@ -470,7 +449,7 @@ mod tests {
         std::fs::write(dir.join("a.txt"), b"x").unwrap();
         assert!(import_args(&dir.join("a.txt")).is_err());
         std::fs::write(dir.join(".m4a"), b"x").unwrap();
-        assert!(import_args(&dir.join(".m4a")).is_err()); // 확장자가 아니라 숨김 파일 이름
+        assert!(import_args(&dir.join(".m4a")).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -491,14 +470,12 @@ mod tests {
         let first = BusyGuard::new_if_idle(&busy, INDEX_TARGET).expect("한가하면 잡는다");
         assert!(BusyGuard::new_if_idle(&busy, INDEX_TARGET).is_none(), "이미 갱신 중이면 하나만");
         drop(first);
-        // 변환·요약·수정·녹음·가져오기 같은 다른 표시가 있으면 비켜 간다
         for target in ["01AAA", "/h/recordings/01REC", IMPORT_TARGET] {
             let key = hold(&busy, target);
             assert!(BusyGuard::new_if_idle(&busy, INDEX_TARGET).is_none(), "{target}");
             release(&busy, &key);
         }
         assert!(BusyGuard::new_if_idle(&busy, INDEX_TARGET).is_some());
-        // 갱신 표시는 어느 노트의 삭제도 막지 않는다
         let _g = BusyGuard::new(&busy, INDEX_TARGET);
         assert!(!is_busy(&busy, "01AAA"));
     }

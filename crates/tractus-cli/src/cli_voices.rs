@@ -1,5 +1,3 @@
-//! `tractus voices <list|enroll|forget|match>` CLI 구현 (`src/tractus/commands/voiceprint.py` 1:1 이식).
-
 use crate::{doc_words, emit_json_line, ResolvedEnv};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};

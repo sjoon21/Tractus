@@ -1,5 +1,4 @@
-//! NVIDIA `Nemotron-3-Diarization` (`mlx-c 0.8.0` `dlopen`) 화자 분리 · 실시간 화자 추적 백엔드.
-//! (`mlx_audio/vad/models/nemotron_diarization/nemotron_diarization.py` 1:1 이식)
+// Source: mlx-audio (MIT) mlx_audio/vad/models/nemotron_diarization
 
 use crate::error::{MlxError, Result};
 use crate::mlx::{
@@ -20,7 +19,7 @@ use tractus_core::diarize::{
 use tractus_core::live::{SpeakerTrackBuffer, SpeakerTracker};
 use tractus_core::mel::{nemo_hann_window, nemo_slaney_fb, nemo_stft_power};
 
-const LOG_GUARD: f32 = 1.0 / ((1_u32 << 24) as f32); // 2^-24
+const LOG_GUARD: f32 = 1.0 / ((1_u32 << 24) as f32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamingPreset {
@@ -409,7 +408,7 @@ fn concat_non_empty(parts: &[&MlxArray], axis: i32, s: &Stream) -> Result<MlxArr
 struct MelPreprocessor {
     cfg: NemotronProcessorConfig,
     window: Vec<f32>,
-    fb_t: MlxArray, // [n_freqs, n_mels] F32
+    fb_t: MlxArray,
 }
 
 impl MelPreprocessor {
@@ -787,7 +786,6 @@ impl SpeakerModules {
     }
 }
 
-/// Sortformer AOSC(`Arrival-Order Speaker Cache`) 압축 인덱스 및 비활성 마스크 선택 (`sortformer.py::_compress_spkcache_aosc`).
 pub(crate) fn aosc_select_indices(
     preds_flat: &[f32],
     n_frames: usize,
@@ -972,12 +970,11 @@ fn pool_output_probs(
     (groups, out)
 }
 
-/// Nemotron 3 Diarization 스트리밍 상태 (80ms AOSC/FIFO + 경계 보존 CPU 오디오 버퍼).
 pub struct StreamingState {
-    spkcache: MlxArray,       // [1, cache_len, d_model]
-    spkcache_preds: MlxArray, // [1, cache_len, n_spk] F32
-    fifo: MlxArray,           // [1, fifo_len, d_model]
-    fifo_preds: MlxArray,     // [1, fifo_len, n_spk] F32
+    spkcache: MlxArray,
+    spkcache_preds: MlxArray,
+    fifo: MlxArray,
+    fifo_preds: MlxArray,
     spkcache_compressed: bool,
     pub frames_processed: usize,
     pub samples_received: usize,
@@ -986,7 +983,6 @@ pub struct StreamingState {
     pub finished: bool,
 }
 
-/// Apple Silicon MLX (`dlopen` `libmlxc.dylib`) 기반 Nemotron 3 Diarization 추론기.
 pub struct NemotronDiarizerMlx {
     stream: Stream,
     pub config: NemotronConfig,
@@ -1198,7 +1194,6 @@ impl NemotronDiarizerMlx {
         result.to_vec_f32(s)
     }
 
-    /// 16kHz mono PCM 청크를 스트리밍 입력해 현재까지 생성된 `[T_out, num_speakers]` 확률과 프레임 수를 반환한다.
     pub fn feed(
         &self,
         audio: &[f32],
@@ -1282,7 +1277,6 @@ impl NemotronDiarizerMlx {
         ))
     }
 
-    /// 16kHz mono 전체 오디오 → `(n_frames, [n_frames, num_speakers] f32)`.
     pub fn generate_probs(&self, pcm: &[f32]) -> Result<(usize, Vec<f32>)> {
         let mut state = self.init_streaming_state()?;
         let step = self.config.modules_config.chunk_len
@@ -1301,7 +1295,6 @@ impl NemotronDiarizerMlx {
         Ok((total_frames, out))
     }
 
-    /// (1, n_mels, T) 단일 창 디버그/테스트용 포워드.
     pub fn forward_single_window(
         &self,
         audio_signal: &MlxArray,
@@ -1350,7 +1343,6 @@ impl DiarizerBackend for NemotronDiarizerMlx {
     }
 }
 
-/// 실시간 자막(`tractus_core::live::Live`)용 Nemotron `'low'` 스트리밍 화자 추적기 (`live.py::SpeakerTrack`).
 pub struct NemotronSpeakerTrack {
     diarizer: NemotronDiarizerMlx,
     state: StreamingState,
@@ -1510,21 +1502,19 @@ mod tests {
             max_index: 99999,
             ..Default::default()
         };
-        // 8 frames, 2 speakers: frames 0..3 spk0 active, 4..5 silent, 6..7 spk1 active
         let preds = [
-            0.95, 0.02, // 0
-            0.90, 0.03, // 1
-            0.60, 0.10, // 2
-            0.85, 0.05, // 3
-            0.05, 0.05, // 4 (silence)
-            0.05, 0.05, // 5 (silence)
-            0.03, 0.92, // 6
-            0.04, 0.88, // 7
+            0.95, 0.02,
+            0.90, 0.03,
+            0.60, 0.10,
+            0.85, 0.05,
+            0.05, 0.05,
+            0.05, 0.05,
+            0.03, 0.92,
+            0.04, 0.88,
         ];
         let (indices, disabled) = aosc_select_indices(&preds, 8, &cfg);
         assert_eq!(indices.len(), 6);
         assert_eq!(disabled.len(), 6);
-        // spkcache_sil_frames_per_spk=1 x 2 speakers => 정확히 2개 무음 슬롯이 disabled=true
         let disabled_count = disabled.iter().filter(|&&d| d).count();
         assert_eq!(disabled_count, 2);
         let active: Vec<i32> = indices
@@ -1731,7 +1721,6 @@ mod tests {
 
         {
             let mut model = NemotronDiarizerMlx::load(&dir).unwrap();
-            // 1. Bool 마스크 포함 single-window sdpa_masked 검증
             let x_data = f32_bytes(feat_in * 7, 1.5);
             let x_f32: Vec<f32> = x_data
                 .as_chunks::<4>().0.iter()
@@ -1743,10 +1732,8 @@ mod tests {
             assert_eq!(sw.shape(), vec![1, 8, n_spk as i32]);
             let sw_vec = sw.to_vec_f32(&model.stream).unwrap();
             assert!(sw_vec.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.0));
-            // 6..8 프레임은 valid_frames=5 이후라 마스킹돼 0이어야 한다 (ceil(5/2)*2 = 6).
             assert!(sw_vec[6 * n_spk..].iter().all(|&v| v == 0.0));
 
-            // 2. AOSC 압축까지 유도하는 긴 스트리밍 오디오 (fifo_len=2, spkcache_len=8 => 12 sub frames 이상)
             let pcm: Vec<f32> = (0..16_000)
                 .map(|i| 0.25 * ((i as f32) * 0.05).sin())
                 .collect();
@@ -1757,7 +1744,6 @@ mod tests {
             let turns = model.diarize(&pcm, Some(2)).unwrap();
             assert!(turns.len() <= pcm.len() / 160);
 
-            // 3. NemotronSpeakerTrack reset/feed/label 동작 확인
             let mut tracker = NemotronSpeakerTrack::load(&dir).unwrap();
             tracker.feed(&pcm[..8_000]).unwrap();
             let _ = tracker.label(0.0, 0.5);

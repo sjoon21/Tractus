@@ -1,5 +1,3 @@
-//! `tractus-mlx` 오류 타입.
-
 use std::fmt;
 
 #[derive(Debug)]
