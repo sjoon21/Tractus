@@ -565,10 +565,11 @@ export function App() {
     } else if (route.kind === "mute" || route.kind === "unmute") {
       void sendRec(route.kind);
     } else if (route.kind === "bookmark") void sendRec("bookmark");
-    else openMeeting(route.id);
+    else openMeeting(route.id, route.segId ? { segId: route.segId } : undefined);
   };
   useEffect(() => {
     const un = listen("tray-action", (e) => trayAct.current(e.payload));
+    void un.then(() => api.noteLinkTake()).then((link) => link && trayAct.current({ action: "open_note", ...link }), () => {});
     return () => void un.then((f) => f());
   }, []);
 

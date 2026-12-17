@@ -17,6 +17,7 @@ pub mod glossary;
 pub mod index_text;
 pub mod itn;
 pub mod live;
+pub mod live_share;
 pub mod mel;
 pub mod minutes;
 pub mod models_ops;

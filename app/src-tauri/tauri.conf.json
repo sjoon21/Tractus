@@ -57,6 +57,13 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "tractus"
+        ]
+      }
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5RTFENDZDOTM0MTcwNjEKUldSaGNFR1RiTlRobVdNVDJ4Zm8wR01landxRHdPMi9xTlhUM3dlbGtzSnFIUFNxWGlwUEZkUm4K",
       "endpoints": [

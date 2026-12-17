@@ -115,6 +115,7 @@ export interface Settings {
   tray_enabled?: boolean;
   keep_in_tray?: boolean;
   mini_recorder?: boolean;
+  mcp_live?: boolean;
   call_detect?: boolean;
   call_autostop?: boolean;
   after_record?: string;
@@ -137,6 +138,13 @@ export interface LlmProfile {
   base_url: string;
   model: string;
   name?: string;
+}
+
+export interface AiAppLink {
+  id: "claude-code" | "codex" | "claude-desktop";
+  state: "missing" | "off" | "on" | "other" | "plugin";
+  file: string;
+  current: string | null;
 }
 
 export interface LocalAi {
@@ -282,6 +290,10 @@ export const api = {
   llmSettingsSave: (provider: string, baseUrl: string, model: string, name?: string) => invoke<void>("llm_settings_save", { provider, baseUrl, model, name }),
   llmServerRemove: (provider: string) => invoke<void>("llm_server_remove", { provider }),
   llmLocalFind: () => invoke<LocalAi[]>("llm_local_find"),
+  aiApps: () => invoke<AiAppLink[]>("ai_apps"),
+  aiAppSet: (id: string, connect: boolean) => invoke<AiAppLink>("ai_app_set", { id, connect }),
+  setMcpLive: (enabled: boolean) => invoke<void>("set_mcp_live", { enabled }),
+  noteLinkTake: () => invoke<{ id: string; segId: string | null } | null>("note_link_take"),
   openrouterLogin: () => invoke<boolean>("openrouter_login"),
   openrouterCancel: () => invoke<void>("openrouter_cancel"),
   llmDefaultSave: (provider: string) => invoke<void>("llm_default_save", { provider }),

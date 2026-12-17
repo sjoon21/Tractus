@@ -19,6 +19,7 @@ import { BinField } from "./BinField";
 import { onIndexed } from "./indexer";
 import { statusLine } from "./lib";
 import { LlmKeySection } from "./LlmKeySettings";
+import { AI_APPS_SECTION, AiAppsSection } from "./AiAppsSettings";
 import { ObsidianSection } from "./ObsidianSettings";
 import { CalendarSection } from "./CalendarSettings";
 import { HELP_REPLAY, HELP_REPLAY_BUTTON, HELP_SECTION, HELP_TIPS, resetOnboard } from "./onboarding";
@@ -242,6 +243,7 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
             )
           }
         />
+        <AiAppsSection liveOn={base?.live_captions === true} initialLive={s.mcp_live === true} />
         <TemplatesSection />
         <VoicesSection />
 
@@ -311,7 +313,7 @@ export function SettingsView({ onSaved, relaunchBlocked, onBack, toUpdate, insta
   );
 }
 
-const NAV_SECTIONS = [t("화면"), t("녹음"), t("AI 요약·질문"), t("업데이트")];
+const NAV_SECTIONS = [t("화면"), t("녹음"), t("AI 요약·질문"), AI_APPS_SECTION, t("업데이트")];
 function SettingsNav() {
   const go = (title: string) => {
     const el = [...document.querySelectorAll<HTMLElement>("section[aria-label]")].find((x) => x.getAttribute("aria-label") === title);

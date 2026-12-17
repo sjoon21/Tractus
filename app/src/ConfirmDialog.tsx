@@ -9,6 +9,7 @@ export function ConfirmDialog({
   cancelLabel,
   confirmLabel,
   busy,
+  safe: harmless = false,
   onCancel,
   onConfirm,
 }: {
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   cancelLabel: string;
   confirmLabel: string;
   busy: boolean;
+  safe?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -56,7 +58,7 @@ export function ConfirmDialog({
         <Button ref={safe} variant="outline" disabled={busy} onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+        <Button variant={harmless ? "default" : "destructive"} disabled={busy} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </div>

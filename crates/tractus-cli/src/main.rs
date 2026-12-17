@@ -279,7 +279,7 @@ fn detect_repo_root(exe: Option<&Path>, cwd: &Path) -> Option<PathBuf> {
 
 fn print_help() {
     println!(
-        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title|meta>\n  tractus folders <list|create|rename|move|delete>\n  tractus marks <노트> save\n  tractus glossary <list|add|remove|rename>\n  tractus speakers <노트> <list|rename|set|merge|dismiss>\n  tractus render [<노트> | --all]\n  tractus segments <노트> edit\n  tractus export <노트> --format <형식> --out <경로> [옵션]\n  tractus obsidian <노트> --vault <폴더> [옵션]\n  tractus search <검색어> [옵션]\n  tractus llm <test|models> [옵션]\n  tractus templates <list|save|delete>\n  tractus summaries <노트> <list|delete>\n  tractus minutes <노트> <show|save>\n  tractus summarize <노트> [옵션]\n  tractus ask [질문] [옵션]\n  tractus polish <노트> <run|show|accept|reject>\n  tractus engines [--json]\n  tractus mcp\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
+        "tractus {} — Local-first 노트·녹음 CLI\n\n사용법:\n  tractus transcribe [파일] [옵션]\n  tractus align <노트> [--progress-json]\n  tractus live --recording <폴더> [옵션]\n  tractus recording finish <폴더> [--title 제목] [--keep] [--progress-json]\n  tractus notes list [--json]\n  tractus note <new|sample|save|title|meta>\n  tractus folders <list|create|rename|move|delete>\n  tractus marks <노트> save\n  tractus glossary <list|add|remove|rename>\n  tractus speakers <노트> <list|rename|set|merge|dismiss>\n  tractus render [<노트> | --all]\n  tractus segments <노트> edit\n  tractus export <노트> --format <형식> --out <경로> [옵션]\n  tractus obsidian <노트> --vault <폴더> [옵션]\n  tractus search <검색어> [옵션]\n  tractus llm <test|models> [옵션]\n  tractus templates <list|save|delete>\n  tractus summaries <노트> <list|delete>\n  tractus minutes <노트> <show|save>\n  tractus summarize <노트> [옵션]\n  tractus ask [질문] [옵션]\n  tractus polish <노트> <run|show|accept|reject>\n  tractus engines [--json]\n  tractus mcp [--app]\n  tractus index [--rebuild]\n  tractus doctor [--json]\n  tractus models <list|download|add|remove|move|prune>\n  tractus voices <list|enroll|forget|match>",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -293,6 +293,9 @@ fn main() -> ExitCode {
     if matches!(args[0].as_str(), "-V" | "--version") {
         println!("tractus {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args[0] == "mcp" && args[1..].iter().any(|a| a == "--app") {
+        mcp::use_app_settings();
     }
     let env = ResolvedEnv::resolve();
     let code = match args[0].as_str() {

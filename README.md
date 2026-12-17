@@ -149,7 +149,7 @@ The release moved to October 22 — a week later than planned, because of the pa
 API issue and too little QA time. [Weekly dev sync 00:02:11]
 ```
 
-The MCP server exposes 6 read-only tools (status, search, list, transcript, summaries, to-dos) plus validated `save_summary`. Your notes stay local; only text returned to the agent is visible to that agent's model. See [Agents (MCP)](docs/en/mcp.md).
+Connect Claude Code, Codex or the Claude desktop app from Settings › `Connect AI apps`. The MCP server exposes 7 read-only tools (status, search, list, transcript, live transcript, summaries, to-dos) plus validated `save_summary`. Your notes stay local; only text returned to the agent is visible to that agent's model. See [Agents (MCP)](docs/en/mcp.md).
 
 ## Privacy
 
@@ -218,7 +218,7 @@ Everything outside AI generation works offline with no API key. Enable `TRACTUS_
 
 <br>
 
-> The local `tractus mcp` server only accesses your configured `TRACTUS_HOME` notes folder. Six tools are read-only (`status`, `search`, `list_notes`, `get_transcript`, `get_summaries`, `list_todos`), and only `save_summary` writes validated structured summaries. The MCP server never reads your LLM API keys and makes no LLM calls itself.
+> The local `tractus mcp` server only accesses your configured `TRACTUS_HOME` notes folder. Seven tools are read-only (`status`, `search_meetings`, `list_meetings`, `get_transcript`, `get_live_transcript`, `get_summary`, `list_action_items`), and only `save_summary` writes validated structured summaries. The MCP server never reads your LLM API keys and makes no LLM calls itself.
 
 </details>
 
@@ -256,7 +256,7 @@ User guides are available in English and Korean; developer and architecture docs
 | [Setup](docs/en/setup.md) ([한국어](docs/setup.md)) | Installers, building from source, permissions, updates, Windows guide, troubleshooting |
 | [Usage](docs/en/usage.md) ([한국어](docs/usage.md)) | Recording, memo notes, speakers & editing, summaries, Tact, shortcuts |
 | [AI providers and keys](docs/en/ai-services.md) ([한국어](docs/ai-services.md)) | LLM provider setup, local LLMs (Ollama/vLLM), `KURE-v3` vs `Qwen3-Embedding` smart search |
-| [Agents (MCP)](docs/en/mcp.md) ([한국어](docs/mcp.md)) | Claude Code plugin, Codex / Antigravity / desktop MCP config, the 7 MCP tools |
+| [Agents (MCP)](docs/en/mcp.md) ([한국어](docs/mcp.md)) | Claude Code plugin, Codex / Antigravity / desktop MCP config, the 8 MCP tools |
 | [How it works](docs/en/how-it-works.md) ([한국어](docs/how-it-works.md)) | Pure-Rust architecture, data flow, and privacy boundaries |
 | [Rust core design](docs/design/rust-core.md) (Korean) | 6-crate workspace architecture, MLX/ONNX backends, and bundle sizing |
 | [Models and licenses](docs/models.md) (Korean) | Model registry (`macOS` & `Windows`), presets, sizes, and licenses |

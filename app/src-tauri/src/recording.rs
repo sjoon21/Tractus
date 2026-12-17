@@ -3,8 +3,10 @@ use super::{attach, calendar, cancel_index, hold, is_busy, meetings, procs, rele
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
+use tractus_core::live_share::{LiveLine, LiveShare};
 
 const REC_FLAGS: &[&str] = &["--no-system", "--echo-cancel"];
 
@@ -24,10 +26,28 @@ fn live_args(home: &Path, dir: &Path) -> Result<Vec<String>, String> {
     Ok(vec!["live".into(), "--recording".into(), dir.to_string_lossy().into_owned(), "--progress-json".into()])
 }
 
+fn open_share(home: &Path, dir: &Path) -> Option<LiveShare> {
+    let name = dir.file_name()?.to_str()?;
+    LiveShare::create(home, name).map_err(|e| crate::applog::write(&format!("could not share live lines: {e}"))).ok()
+}
+
+fn share_line(share: &mut Option<LiveShare>, ev: &Value) {
+    if ev["event"] == "exit" {
+        *share = None;
+    } else if ev["event"] == "live" && ev["kind"] == "final" {
+        let Ok(line) = serde_json::from_value::<LiveLine>(ev.clone()) else { return };
+        if let Some(s) = share.as_mut().filter(|_| !line.text.is_empty()) {
+            let _ = s.push(&line);
+        }
+    }
+}
+
 fn start_live(app: &AppHandle, s: &Settings, dir: &Path, live: &LiveSlot) {
     let forward = app.clone();
+    let share = Mutex::new(s.mcp_live.then(|| open_share(&s.home(), dir)).flatten());
     let spawned = live_args(&s.home(), dir).and_then(|args| {
         procs::spawn_stoppable(s.tractus(&args), serde_json::Map::new(), move |ev| {
+            share_line(&mut share.lock().unwrap(), &ev);
             let _ = forward.emit("live", ev);
         })
     });
@@ -141,6 +161,23 @@ pub fn rec_send(state: State<'_, AppState>, cmd: String, text: Option<String>, i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn only_finished_live_lines_are_shared_until_exit() {
+        let home = std::env::temp_dir().join(format!("tractus-share-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("recordings")).unwrap();
+        let mut share = open_share(&home, &home.join("recordings/01REC"));
+        let line = |kind: &str, text: &str| json!({"event": "live", "kind": kind, "id": "l1", "start": 1.0, "end": 2.0, "text": text, "speaker": null});
+        for ev in [line("partial", "안"), line("final", "안녕"), line("final", ""), json!({"event": "stage", "stage": "live"})] {
+            share_line(&mut share, &ev);
+        }
+        let read = || tractus_core::live_share::read(&home);
+        assert_eq!(read().unwrap().iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["안녕"]);
+        share_line(&mut share, &json!({"event": "exit", "code": 0}));
+        assert_eq!(read(), None);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn live_command_args() {

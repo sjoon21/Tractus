@@ -4,7 +4,19 @@
 
 Agent CLIs connect to Tractus via the Model Context Protocol (MCP) to search past notes, cite exact moments like `[Weekly dev sync 00:05:31]`, and save structured summaries. **The MCP server never calls an LLM or receives API keys.** Reasoning happens inside your CLI client using its own subscription or credentials.
 
-## Claude Code plugin (recommended on macOS)
+## Connect from the app (easiest)
+
+In the app, open Settings › `Connect AI apps` and press `Connect` next to Claude Code, Codex or Claude (the desktop app). Tractus shows the file it is about to change and only edits it after you confirm. It works the same way on macOS and Windows.
+
+| AI app | File that changes | After connecting |
+| --- | --- | --- |
+| Claude Code | `~/.claude.json` (`claude mcp add`) | Start it again |
+| Codex | `~/.codex/config.toml` (`codex mcp add`) | Start it again |
+| Claude desktop app | `claude_desktop_config.json` (only adds `mcpServers.tractus`) | Quit it completely, then reopen |
+
+The registered command is `<tractus inside the app> mcp --app`. `--app` follows the data folder, models folder and smart search engine from the app's settings, and never reads `.env` from the project you are working in. If you move the data folder, you don't need to reconnect.
+
+## Claude Code plugin (macOS)
 
 With the macOS app installed, one command wires up the MCP server and skills — no manual paths required:
 
@@ -21,9 +33,11 @@ From a shell: `claude plugin marketplace add sjoon21/Tractus && claude plugin in
 - **Manual override:** If auto-detection misses a custom location, set `tractus executable` and `Tractus data folder` under `/plugin` › Installed › tractus › Configure options, or pass `--config tractus_bin=/path --config tractus_home=/path`.
 - **Included:** `tractus` MCP server (`mcp__plugin_tractus_tractus__search_meetings`, etc.), `meetings` skill, and `/tractus:recap [period]`.
 - **Security boundary:** The server changes directory into `TRACTUS_HOME` so it won't pick up `.env` files from your active coding workspace, and restricts note access to inside `TRACTUS_HOME`.
-- **Windows users:** The plugin wrapper `bin/tractus-mcp` is a bash script, so on Windows use **Connect directly** below with `tractus.exe mcp`.
+- **Windows users:** The plugin wrapper `bin/tractus-mcp` is a bash script, so on Windows use **Connect from the app** above.
 
-## Connecting directly (Windows, Codex, Antigravity, or without the plugin)
+## Connecting directly (Antigravity, or CLI only)
+
+With the app installed, you can drop `TRACTUS_HOME` from the commands below and add `--app` after `mcp`.
 
 Opening the desktop app automatically updates your search index. If you run CLI-only without opening the app, index your notes locally once first (`KURE-v3` or `Qwen3-Embedding`):
 
@@ -69,7 +83,7 @@ agy mcp add --env TRACTUS_HOME=$HOME/Tractus \
 
 For headless runs (`agy -p`), allow `"mcp(tractus/*)"` under `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`. Pass `TRACTUS_MODELS_DIR` if your models live outside the default app directory.
 
-## Available MCP tools (7)
+## Available MCP tools (8)
 
 | Tool | What it does |
 | --- | --- |
@@ -78,7 +92,16 @@ For headless runs (`agy -p`), allow `"mcp(tractus/*)"` under `permissions.allow`
 | `list_meetings` | List notes in a date range |
 | `get_transcript` | Paged transcript and memo lines with user edits applied |
 | `get_summary` / `list_action_items` | Read saved summaries (`template`) and recent action items |
+| `get_live_transcript` | Finished lines of the conversation being recorded (`after` returns only new lines). Only when turned on in Settings |
 | `save_summary` | Schema-validated summary write tool (the only write operation) |
+
+### Note links
+
+Search results, note lists, action items and transcripts include a `link` (`tractus://note/<note id>?line=<line id>`). Opening it shows that line in the Tractus app. Some AI apps may not make these links clickable.
+
+### Reading the conversation while recording (macOS)
+
+This is off by default. Turn on both live transcription and `Read the conversation while recording` in Settings, and `get_live_transcript` works from your next recording. Finished lines are kept in `$TRACTUS_HOME/recordings/.live-<recording id>.jsonl` (POSIX `0600`) only while recording, then deleted.
 
 Example: `claude -p "Find in my notes how last quarter's GPU server purchase decision changed, and cite sources"`
 

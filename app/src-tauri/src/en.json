@@ -218,5 +218,12 @@
   "{name}에 연결하지 못했습니다. 인터넷 연결을 확인하세요.": "Couldn’t reach {name}. Check your internet connection.",
   "로그인 시간이 지났습니다. 다시 시도하세요.": "Sign-in timed out. Try again.",
   "{name} 로그인을 마치지 못했습니다\n{e}": "Couldn’t finish signing in to {name}\n{e}",
-  "이미 로그인을 기다리고 있습니다.": "Already waiting for a sign-in."
+  "이미 로그인을 기다리고 있습니다.": "Already waiting for a sign-in.",
+  "알 수 없는 AI 앱입니다: {id}": "Unknown AI app: {id}",
+  "{name}를 찾지 못했습니다.": "Couldn’t find {name}.",
+  "{name}가 응답하지 않습니다.": "{name} isn’t responding.",
+  "설정 파일을 읽을 수 없어 고치지 않았습니다: {path}\n{e}": "The settings file couldn’t be read, so it wasn’t changed: {path}\n{e}",
+  "사용자 폴더를 찾을 수 없습니다": "Couldn’t find your home folder",
+  "Tractus를 응용 프로그램 폴더로 옮긴 뒤 다시 연결하세요.": "Move Tractus to the Applications folder, then connect again.",
+  "연결 설정을 바꾸지 못했습니다\n{e}": "Couldn’t change the connection\n{e}"
 }

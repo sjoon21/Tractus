@@ -4,7 +4,19 @@
 
 AI 에이전트 CLI가 Tractus를 MCP 도구로 연결해 로컬 노트를 검색하고, `[노트 제목 00:05:31]` 형식으로 근거를 인용하며, 요약을 직접 저장합니다. **MCP 서버는 LLM을 호출하거나 API 키를 받지 않습니다.** 추론은 각 에이전트 CLI가 자신의 구독이나 키로 처리합니다.
 
-## Claude Code 플러그인 (macOS 권장)
+## 앱에서 연결 (가장 간단)
+
+앱 설정 › `AI 앱에서 연결`에서 Claude Code · Codex · Claude(데스크톱 앱)의 `연결`을 누릅니다. 바뀔 파일을 보여 주고, 확인한 뒤에만 고칩니다. macOS와 Windows에서 같은 방식입니다.
+
+| AI 앱 | 바뀌는 파일 | 연결한 뒤 |
+| --- | --- | --- |
+| Claude Code | `~/.claude.json` (`claude mcp add`) | 새로 시작 |
+| Codex | `~/.codex/config.toml` (`codex mcp add`) | 새로 시작 |
+| Claude 데스크톱 앱 | `claude_desktop_config.json` (`mcpServers.tractus`만 추가) | 완전히 종료한 뒤 다시 열기 |
+
+등록되는 명령은 `<앱 안의 tractus> mcp --app`입니다. `--app`은 앱 설정의 데이터 폴더·모델 폴더·스마트 검색 엔진을 따르고, 작업 중인 프로젝트 폴더의 `.env`는 읽지 않습니다. 데이터 폴더를 옮겨도 다시 연결할 필요가 없습니다.
+
+## Claude Code 플러그인 (macOS)
 
 macOS에서 Tractus 앱을 설치했다면 아래 한 줄로 연결이 끝납니다. 플러그인이 `tractus` 바이너리와 데이터 폴더를 자동으로 찾습니다.
 
@@ -21,9 +33,11 @@ macOS에서 Tractus 앱을 설치했다면 아래 한 줄로 연결이 끝납니
 - **직접 지정:** 자동 탐색이 안 되면 `/plugin` › Installed › tractus › Configure options에서 `tractus executable`·`Tractus data folder`를 넣거나 `--config tractus_bin=/path --config tractus_home=/path`로 지정합니다.
 - **포함 구성:** MCP 서버 `tractus`, 회의 검색 스킬 `meetings`, 기간 회고 명령 `/tractus:recap [기간]`.
 - **보안 경계:** 서버는 `TRACTUS_HOME`을 작업 폴더로 띄워 다른 프로젝트 폴더의 `.env`를 읽지 않으며, `TRACTUS_HOME` 안의 노트만 조회합니다.
-- **Windows 안내:** 플러그인 실행기(`bin/tractus-mcp`)가 bash 스크립트이므로 Windows에서는 아래 `직접 연결` 방식으로 `tractus.exe mcp`를 등록하세요.
+- **Windows 안내:** 플러그인 실행기(`bin/tractus-mcp`)가 bash 스크립트이므로 Windows에서는 위의 `앱에서 연결`을 쓰세요.
 
-## 직접 연결 (Windows · Codex · Antigravity · 플러그인 미사용)
+## 직접 연결 (Antigravity · 앱 없이 CLI만 쓸 때)
+
+앱이 설치되어 있으면 아래 명령에서 `TRACTUS_HOME`을 빼고 `mcp` 뒤에 `--app`을 붙여도 됩니다.
 
 앱을 한 번 열면 백그라운드에서 검색 색인을 맞춥니다. 앱 없이 CLI만 쓸 때는 먼저 로컬 임베딩(`KURE-v3`) 색인을 한 번 돌립니다.
 
@@ -69,7 +83,7 @@ agy mcp add --env TRACTUS_HOME=$HOME/Tractus \
 
 헤드리스(`agy -p`)에서 쓰려면 `~/.gemini/antigravity-cli/settings.json`의 `permissions.allow`에 `"mcp(tractus/*)"`를 추가합니다. (모델 경로가 기본값과 다르면 `TRACTUS_MODELS_DIR`도 함께 넘기세요.)
 
-## 제공 도구 (7종)
+## 제공 도구 (8종)
 
 | 도구 | 기능 |
 | --- | --- |
@@ -78,7 +92,16 @@ agy mcp add --env TRACTUS_HOME=$HOME/Tractus \
 | `list_meetings` | 기간·필터별 노트 목록 |
 | `get_transcript` | 대화 본문과 메모 내용 조회 (교정 텍스트 반영, 페이지 단위) |
 | `get_summary` / `list_action_items` | 저장된 요약(`template` 지정) 및 할 일 조회 |
+| `get_live_transcript` | 녹음 중인 대화의 확정된 줄 (`after`로 새 줄만). 설정에서 켠 때만 |
 | `save_summary` | 에이전트가 작성한 요약을 스키마 검증 후 저장 (유일한 쓰기 도구) |
+
+### 노트 링크
+
+검색 결과·노트 목록·할 일·대화 내용에는 `link`(`tractus://note/<노트 id>?line=<줄 id>`)가 함께 나옵니다. 누르면 Tractus 앱이 그 노트의 그 줄을 엽니다. AI 앱에 따라 이런 링크를 누를 수 없게 표시할 수 있습니다.
+
+### 녹음 중 대화 읽기 (macOS)
+
+기본은 꺼져 있습니다. 앱 설정에서 `실시간 텍스트 변환`과 `녹음 중 대화도 읽기`를 모두 켜면 다음 녹음부터 `get_live_transcript`로 읽을 수 있습니다. 확정된 줄은 녹음하는 동안만 `$TRACTUS_HOME/recordings/.live-<녹음 id>.jsonl`(POSIX `0600`)에 있고, 녹음이 끝나면 지워집니다.
 
 예시: `claude -p "지난 분기 GPU 서버 구매 결정이 어떻게 바뀌었는지 내 노트에서 찾아서 근거와 함께 알려줘"`
 
