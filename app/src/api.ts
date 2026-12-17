@@ -136,6 +136,12 @@ export interface ObsidianSent {
 export interface LlmProfile {
   base_url: string;
   model: string;
+  name?: string;
+}
+
+export interface LocalAi {
+  provider: string;
+  models: string[];
 }
 
 export interface LlmSettings {
@@ -273,7 +279,11 @@ export const api = {
   llmKeySave: (provider: string, key: string) => invoke<void>("llm_key_save", { provider, key }),
   llmKeyDelete: (provider: string) => invoke<void>("llm_key_delete", { provider }),
   llmSettings: () => invoke<LlmSettings>("llm_settings"),
-  llmSettingsSave: (provider: string, baseUrl: string, model: string) => invoke<void>("llm_settings_save", { provider, baseUrl, model }),
+  llmSettingsSave: (provider: string, baseUrl: string, model: string, name?: string) => invoke<void>("llm_settings_save", { provider, baseUrl, model, name }),
+  llmServerRemove: (provider: string) => invoke<void>("llm_server_remove", { provider }),
+  llmLocalFind: () => invoke<LocalAi[]>("llm_local_find"),
+  openrouterLogin: () => invoke<boolean>("openrouter_login"),
+  openrouterCancel: () => invoke<void>("openrouter_cancel"),
   llmDefaultSave: (provider: string) => invoke<void>("llm_default_save", { provider }),
   embeddingModelSave: (model: "kure" | "qwen") => invoke<void>("embedding_model_save", { model }),
   llmTest: (provider?: string | null) => invoke<LlmTestResult>("llm_test", { provider: provider ?? null }),

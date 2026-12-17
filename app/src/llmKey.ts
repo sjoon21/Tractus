@@ -1,10 +1,14 @@
-import { isLoopbackHost, PROVIDERS } from "./ask";
+import { isAddedServer, isLoopbackHost, providerInfo, PROVIDERS, type ProviderGroup } from "./ask";
 import { errorView, JOB_ERROR } from "./lib";
 import { t } from "./i18n";
 
-export const LLM_CHOICES = ["upstage", "openai", "claude", "gemini", "custom"] as const;
-export type LlmChoice = (typeof LLM_CHOICES)[number];
-export const isLlmChoice = (id: string): id is LlmChoice => (LLM_CHOICES as readonly string[]).includes(id);
+export const choicesIn = (group: ProviderGroup): string[] => Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].group === group);
+export const LLM_CHOICES = [...choicesIn("key"), ...choicesIn("local"), ...choicesIn("server")];
+export const isLlmChoice = (id: string): boolean => LLM_CHOICES.includes(id) || isAddedServer(id);
+export const isServer = (id: string): boolean => providerInfo(id)?.group === "server";
+export const isLocalAi = (id: string): boolean => providerInfo(id)?.group === "local";
+
+export const newServerId = (): string => `custom-${Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => (b % 36).toString(36)).join("")}`;
 
 export const KEY_MIN = 5;
 export const KEY_MAX = 200;
@@ -40,10 +44,11 @@ export function hostOfUrl(url: string | null | undefined): string | null {
   }
 }
 
-export function providerDisplayName(provider: string | null | undefined, baseUrl?: string | null, host?: string | null): string | null {
+export function providerDisplayName(provider: string | null | undefined, baseUrl?: string | null, host?: string | null, name?: string | null): string | null {
   if (!provider) return null;
-  const label = PROVIDERS[provider]?.label ?? provider;
-  if (provider === "custom") {
+  if (name) return name;
+  const label = providerInfo(provider)?.label ?? provider;
+  if (isServer(provider)) {
     const h = host || hostOfUrl(baseUrl);
     if (h) return `${label} · ${h}`;
   }
@@ -72,9 +77,9 @@ export const OPEN_SETTINGS = "tractus:open-settings";
 export const requestSettings = () => window.dispatchEvent(new Event(OPEN_SETTINGS));
 
 
-export const defaultBaseUrl = (provider: string): string => PROVIDERS[provider]?.url ?? "";
+export const defaultBaseUrl = (provider: string): string => providerInfo(provider)?.url ?? "";
 
-export const defaultModel = (provider: string): string => PROVIDERS[provider]?.model ?? "";
+export const defaultModel = (provider: string): string => providerInfo(provider)?.model ?? "";
 
 export const URL_BAD = t("공급자 주소는 http:// 또는 https://로 시작하는 올바른 주소여야 합니다.");
 export const URL_CREDENTIALS = t("공급자 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다. API 키는 따로 입력하세요.");
@@ -116,37 +121,48 @@ export interface LlmForm {
   provider: string;
   baseUrl: string;
   model: string;
+  name?: string;
 }
+
+export const SERVER_NAME_MAX = 40;
 
 export function formProblem(f: LlmForm, needModel = true): string | null {
   if (!isLlmChoice(f.provider)) return t("알 수 없는 AI 공급자입니다: {name}", { name: f.provider });
   const url = normalizeBaseUrl(f.baseUrl);
   if ("problem" in url) return url.problem;
-  if (f.provider === "custom" && !url.url) return URL_REQUIRED;
+  if (isServer(f.provider) && !url.url) return URL_REQUIRED;
   const model = f.model.trim();
   if (needModel && !model && !defaultModel(f.provider)) return MODEL_REQUIRED;
   if ([...model].length > 200 || /[\s\p{Cc}]/u.test(model)) return MODEL_BAD;
+  if ([...(f.name ?? "").trim()].length > SERVER_NAME_MAX) return t("서버 이름은 {max}자까지 쓸 수 있습니다.", { max: SERVER_NAME_MAX });
   return null;
 }
 
-export function toStored(f: LlmForm): { baseUrl: string; model: string } {
+export function toStored(f: LlmForm): { baseUrl: string; model: string; name?: string } {
   const url = normalizeBaseUrl(f.baseUrl);
   const base = "url" in url ? url.url : "";
   const model = f.model.trim();
-  return { baseUrl: base === defaultBaseUrl(f.provider) ? "" : base, model: model === defaultModel(f.provider) ? "" : model };
+  return { baseUrl: base === defaultBaseUrl(f.provider) ? "" : base, model: model === defaultModel(f.provider) ? "" : model, ...(isServer(f.provider) && { name: (f.name ?? "").trim() }) };
 }
 
-export const toForm = (provider: string, storedBase: string, storedModel: string): LlmForm => ({ provider, baseUrl: storedBase || defaultBaseUrl(provider), model: storedModel });
+export const toForm = (provider: string, storedBase: string, storedModel: string, name?: string): LlmForm => ({ provider, baseUrl: storedBase || defaultBaseUrl(provider), model: storedModel, ...(name && { name }) });
 
-export const keyReady = (provider: string, baseUrl: string, saved: boolean): boolean => saved || (provider === "custom" && isLoopbackUrl(baseUrl));
+export const keyReady = (provider: string, baseUrl: string, saved: boolean): boolean => {
+  const rule = providerInfo(provider)?.key;
+  return saved || rule === "optional" || (rule === "unless_local" && isLoopbackUrl(baseUrl));
+};
 
-export const PROVIDER_NOTE: Record<LlmChoice, string> = {
+const PROVIDER_NOTE: Record<string, string> = {
   upstage: t("키는 console.upstage.ai에서 받을 수 있습니다."),
   openai: t("키는 platform.openai.com에서 받을 수 있습니다."),
   claude: t("키는 console.anthropic.com에서 받을 수 있습니다."),
   gemini: t("키는 aistudio.google.com에서 받을 수 있습니다."),
-  custom: t("OpenAI 호환 공급자(OpenRouter, Ollama 등)의 주소와 키를 입력합니다."),
+  openrouter: t("키 하나로 여러 회사의 AI 모델을 씁니다. 사용자 데이터를 수집하는 곳으로는 보내지 않도록 요청합니다."),
+  ollama: t("이 Mac에서 실행 중인 Ollama를 씁니다. 키가 필요 없습니다."),
+  lmstudio: t("이 Mac에서 실행 중인 LM Studio를 씁니다. 키가 필요 없습니다."),
+  custom: t("OpenAI 호환 서버(vLLM, 사내 서버 등)의 주소와 키를 입력합니다."),
 };
+export const providerNote = (provider: string): string | undefined => PROVIDER_NOTE[isAddedServer(provider) ? "custom" : provider];
 
 const NOT_CHAT = /embed|tts|image|imagen|veo|aqa|whisper|moderation|transcribe|dall-e|realtime|rerank|audio|speech/i;
 export const chatModels = (ids: readonly string[]): string[] => {

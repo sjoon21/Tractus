@@ -66,6 +66,7 @@ struct AppState {
     rec: Arc<Mutex<Option<ChildStdin>>>,
     asks: Arc<Mutex<HashMap<String, Cancellable>>>,
     live: LiveSlot,
+    signin: Mutex<Arc<tractus_llm::CancelToken>>,
     busy: Busy,
     index: IndexSlot,
     search_vector_off_until: Arc<Mutex<Option<Instant>>>,
@@ -235,13 +236,22 @@ fn sync_index_later(home: PathBuf) {
     });
 }
 
+#[derive(serde::Serialize)]
+struct NamedLlmConfig {
+    #[serde(flatten)]
+    config: ask::LlmConfig,
+    name: Option<String>,
+}
+
 #[tauri::command]
-async fn llm_config(state: State<'_, AppState>, provider: Option<String>) -> Result<ask::LlmConfig, String> {
+async fn llm_config(state: State<'_, AppState>, provider: Option<String>) -> Result<NamedLlmConfig, String> {
     let s = state.settings();
     blocking(move || {
         let c = s.llm_choice(provider.as_deref())?;
         let cfg = ask::llm_config(&[&s.tractus_cwd(), &s.home()], |k| std::env::var(k).ok());
-        Ok(llm_key::effective(cfg, &c, s.key_saved(c.provider)))
+        let config = llm_key::effective(cfg, &c, s.key_saved(c.provider));
+        let name = config.provider.as_ref().and_then(|p| s.llm_profiles.get(p)).map(|p| p.name.clone()).filter(|n| !n.is_empty());
+        Ok(NamedLlmConfig { config, name })
     })
     .await
 }
@@ -314,6 +324,7 @@ pub fn run() {
                 rec: Arc::default(),
                 asks: Arc::default(),
                 live: Arc::default(),
+                signin: Mutex::default(),
                 busy: Arc::default(),
                 index: Arc::default(),
                 search_vector_off_until: Arc::default(),
@@ -427,6 +438,10 @@ pub fn run() {
             llm_key::llm_settings,
             llm_key::llm_settings_save,
             llm_key::llm_default_save,
+            llm_key::llm_server_remove,
+            llm_key::llm_local_find,
+            llm_key::openrouter_login,
+            llm_key::openrouter_cancel,
             llm_key::embedding_model_save,
             llm_key::llm_test,
             llm_key::llm_models,

@@ -3,6 +3,8 @@ import { PROVIDERS } from "./ask";
 import { errorView } from "./lib";
 import {
   chatModels,
+  choicesIn,
+  newServerId,
   baseUrlWarning,
   defaultBaseUrl,
   defaultModel,
@@ -24,7 +26,7 @@ import {
   normalizeBaseUrl,
   PRIVACY_NOTE,
   PROVIDER_ERROR_CODES,
-  PROVIDER_NOTE,
+  providerNote,
   providerDisplayName,
   testOkText,
   toForm,
@@ -65,17 +67,19 @@ describe("llmErrorView", () => {
 });
 
 describe("서비스 표", () => {
-  it("lists the five choices with defaults; only custom has no default address", () => {
-    expect(LLM_CHOICES).toEqual(["upstage", "openai", "claude", "gemini", "custom"]);
+  it("lists the choices by group with defaults; only custom has no default address", () => {
+    expect(LLM_CHOICES).toEqual(["upstage", "openai", "claude", "gemini", "openrouter", "ollama", "lmstudio", "custom"]);
+    expect(choicesIn("local")).toEqual(["ollama", "lmstudio"]);
+    expect(LLM_CHOICES.filter((p) => !defaultBaseUrl(p))).toEqual(["custom"]);
     expect(defaultBaseUrl("claude")).toBe("https://api.anthropic.com/v1");
     expect(defaultBaseUrl("gemini")).toBe("https://generativelanguage.googleapis.com/v1beta/openai");
     expect(defaultBaseUrl("custom")).toBe("");
     expect([defaultModel("upstage"), defaultModel("claude"), defaultModel("openai"), defaultModel("gemini"), defaultModel("custom")]).toEqual(["solar-pro4", "claude-sonnet-5-5", "", "gemini-flash-latest", ""]);
-    expect(isLlmChoice("claude") && !isLlmChoice("gemma-local") && !isLlmChoice("../x")).toBe(true);
-    for (const p of LLM_CHOICES) expect(PROVIDER_NOTE[p].length).toBeGreaterThan(10);
+    expect(isLlmChoice(newServerId()) && !isLlmChoice("custom-A") && isLlmChoice("claude") && !isLlmChoice("gemma-local") && !isLlmChoice("../x")).toBe(true);
+    for (const p of LLM_CHOICES) expect(providerNote(p)).toBeTruthy();
   });
   it("says where to get each key and what is sent, briefly", () => {
-    expect(PROVIDER_NOTE.claude).toContain("console.anthropic.com");
+    expect(providerNote("claude")).toContain("console.anthropic.com");
     expect(PRIVACY_NOTE).toContain("노트 내용이 선택한 AI 공급자로 전송됩니다");
     expect(PRIVACY_NOTE).not.toMatch(/TRACTUS_/);
   });
@@ -154,7 +158,7 @@ describe("saving and showing the form", () => {
     expect(toStored({ provider: "claude", baseUrl: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5" })).toEqual({ baseUrl: "", model: "" });
     expect(toStored({ provider: "claude", baseUrl: "https://api.anthropic.com/v1/", model: " claude-x " })).toEqual({ baseUrl: "", model: "claude-x" });
     expect(toStored({ provider: "openai", baseUrl: "https://gw.example.com/v1/", model: "gpt-x" })).toEqual({ baseUrl: "https://gw.example.com/v1", model: "gpt-x" });
-    expect(toStored({ provider: "custom", baseUrl: "http://localhost:11434/v1", model: "llama" })).toEqual({ baseUrl: "http://localhost:11434/v1", model: "llama" });
+    expect(toStored({ provider: "custom", baseUrl: "http://localhost:11434/v1", model: "llama", name: " 사내 " })).toEqual({ baseUrl: "http://localhost:11434/v1", model: "llama", name: "사내" });
   });
   it("prefills the default address but leaves the model empty so the placeholder shows its default", () => {
     expect(toForm("claude", "", "")).toEqual({ provider: "claude", baseUrl: "https://api.anthropic.com/v1", model: "" });
@@ -176,6 +180,7 @@ describe("keyReady and summaries", () => {
     expect(keyReady("custom", "http://localhost:11434/v1", false)).toBe(true);
     expect(keyReady("custom", "https://gw.example.com/v1", false)).toBe(false);
     expect(keyReady("openai", "http://localhost:11434/v1", false)).toBe(false);
+    expect(keyReady("ollama", "", false)).toBe(true);
   });
   it("words the test result", () => {
     expect(testOkText({ host: "api.anthropic.com", latency_ms: 412 })).toBe("연결되었습니다 (api.anthropic.com, 412ms)");
@@ -220,6 +225,8 @@ describe("providerDisplayName and provider error attribution", () => {
     expect(providerDisplayName("custom", "http://127.0.0.1:8317/v1")).toBe("직접 입력 · 127.0.0.1:8317");
     expect(providerDisplayName("custom", "", "gw.example.com")).toBe("직접 입력 · gw.example.com");
     expect(providerDisplayName("custom", "")).toBe("직접 입력");
+    expect(providerDisplayName("custom-1", "https://gw.example.com/v1")).toBe("직접 입력 · gw.example.com");
+    expect(providerDisplayName("custom-1", "https://gw.example.com/v1", null, "사내 서버")).toBe("사내 서버");
     expect(providerDisplayName(null)).toBeNull();
   });
 

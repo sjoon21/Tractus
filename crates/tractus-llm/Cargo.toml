@@ -11,6 +11,8 @@ publish = false
 tractus-core.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+base64 = "0.22"
+ring = "0.17"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "net", "io-util", "sync"] }
 futures-util = "0.3"
 serde.workspace = true

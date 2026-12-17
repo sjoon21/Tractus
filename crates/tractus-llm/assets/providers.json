@@ -1,0 +1,102 @@
+[
+  {
+    "id": "upstage",
+    "group": "key",
+    "label": "Upstage",
+    "base_url": "https://api.upstage.ai/v1",
+    "key_env": "UPSTAGE_API_KEY",
+    "key": "required",
+    "model": "solar-pro4",
+    "json_schema": true,
+    "temperature": true
+  },
+  {
+    "id": "openai",
+    "group": "key",
+    "label": "OpenAI",
+    "base_url": "https://api.openai.com/v1",
+    "key_env": "OPENAI_API_KEY",
+    "key": "required",
+    "model": null,
+    "json_schema": true,
+    "temperature": false
+  },
+  {
+    "id": "claude",
+    "group": "key",
+    "label": "Claude",
+    "base_url": "https://api.anthropic.com/v1",
+    "key_env": "ANTHROPIC_API_KEY",
+    "key": "required",
+    "model": "claude-sonnet-5-5",
+    "json_schema": false,
+    "temperature": false
+  },
+  {
+    "id": "gemini",
+    "group": "key",
+    "label": "Gemini",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "key_env": "GEMINI_API_KEY",
+    "key": "required",
+    "model": "gemini-flash-latest",
+    "json_schema": true,
+    "temperature": true
+  },
+  {
+    "id": "openrouter",
+    "group": "key",
+    "label": "OpenRouter",
+    "base_url": "https://openrouter.ai/api/v1",
+    "key_env": "OPENROUTER_API_KEY",
+    "key": "required",
+    "model": null,
+    "json_schema": true,
+    "temperature": false
+  },
+  {
+    "id": "ollama",
+    "group": "local",
+    "label": "Ollama",
+    "base_url": "http://localhost:11434/v1",
+    "key_env": "OLLAMA_API_KEY",
+    "key": "optional",
+    "model": null,
+    "json_schema": true,
+    "temperature": true,
+    "wire": "ollama"
+  },
+  {
+    "id": "lmstudio",
+    "group": "local",
+    "label": "LM Studio",
+    "base_url": "http://localhost:1234/v1",
+    "key_env": "LMSTUDIO_API_KEY",
+    "key": "optional",
+    "model": null,
+    "json_schema": true,
+    "temperature": true
+  },
+  {
+    "id": "custom",
+    "group": "server",
+    "label": "직접 입력",
+    "base_url": "",
+    "key_env": "TRACTUS_LLM_API_KEY",
+    "key": "unless_local",
+    "model": null,
+    "json_schema": false,
+    "temperature": true
+  },
+  {
+    "id": "gemma-local",
+    "group": "cli",
+    "label": "이 Mac의 AI",
+    "base_url": "http://localhost:11434/v1",
+    "key_env": null,
+    "key": "optional",
+    "model": "gemma4:31b",
+    "json_schema": true,
+    "temperature": true
+  }
+]

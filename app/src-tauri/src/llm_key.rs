@@ -6,34 +6,44 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::time::Duration;
 use tauri::State;
+use tractus_llm::{ProviderGroup, ProviderSpec};
 
 const PROVIDER_ENV: &str = "TRACTUS_LLM_PROVIDER";
 const BASE_URL_ENV: &str = "TRACTUS_LLM_BASE_URL";
 const MODEL_ENV: &str = "TRACTUS_LLM_MODEL";
-const PROVIDERS: [(&str, &str, &str); 5] = [
-    ("upstage", "UPSTAGE_API_KEY", "https://api.upstage.ai/v1"),
-    ("openai", "OPENAI_API_KEY", "https://api.openai.com/v1"),
-    ("claude", "ANTHROPIC_API_KEY", "https://api.anthropic.com/v1"),
-    ("gemini", "GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai"),
-    ("custom", "TRACTUS_LLM_API_KEY", ""),
-];
+const CUSTOM: &str = "custom";
+const CUSTOM_PREFIX: &str = "custom-";
+const NAME_MAX: usize = 40;
 pub const DEFAULT_PROVIDER: &str = "upstage";
 const MIN_LEN: usize = 5;
 const MAX_LEN: usize = 200;
 const MODEL_MAX: usize = 200;
 const TEST_TARGET: &str = "<llm-test>";
 
+fn is_added_server(id: &str) -> bool {
+    id.strip_prefix(CUSTOM_PREFIX).is_some_and(|s| (1..=26).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
+}
+
+fn core_id(id: &str) -> &str {
+    if is_added_server(id) { CUSTOM } else { id }
+}
+
+fn spec(id: &str) -> Option<&'static ProviderSpec> {
+    tractus_llm::provider_spec(core_id(id)).filter(|p| p.group != ProviderGroup::Cli)
+}
+
 pub fn is_provider(id: &str) -> bool {
-    PROVIDERS.iter().any(|(p, ..)| *p == id)
+    spec(id).is_some()
 }
 
 pub fn provider_ids() -> impl Iterator<Item = &'static str> {
-    PROVIDERS.iter().map(|(p, ..)| *p)
+    tractus_llm::provider_specs().iter().filter(|p| p.group != ProviderGroup::Cli).map(|p| p.id.as_str())
 }
 
-pub fn canonical(id: &str) -> Option<&'static str> {
-    PROVIDERS.iter().find(|(p, ..)| *p == id).map(|(p, ..)| *p)
+pub fn all_ids<'a>(profiles: &'a BTreeMap<String, Profile>) -> impl Iterator<Item = &'a str> {
+    provider_ids().map(|p| -> &'a str { p }).chain(profiles.keys().map(String::as_str).filter(|p| is_added_server(p)))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -41,10 +51,12 @@ pub fn canonical(id: &str) -> Option<&'static str> {
 pub struct Profile {
     pub base_url: String,
     pub model: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
-pub fn usable(provider: &str, base_url: &str, key_saved: bool) -> bool {
-    key_saved || (provider == "custom" && is_loopback(base_url))
+pub fn usable(c: &Choice, key_saved: bool) -> bool {
+    spec(c.provider).is_some_and(|p| if p.group == ProviderGroup::Local { !c.model.is_empty() } else { key_saved || !p.needs_key(c.base_url) })
 }
 
 pub fn migrate_llm(v: &mut Value) {
@@ -54,8 +66,8 @@ pub fn migrate_llm(v: &mut Value) {
         return;
     }
     let [Some(provider), base, model] = old else { return };
-    let Some(provider) = canonical(&provider) else { return };
-    obj.insert("llm_default".into(), provider.into());
+    let Some(provider) = Some(provider).filter(|p| is_provider(p)) else { return };
+    obj.insert("llm_default".into(), provider.clone().into());
     let (base_url, model) = (base.unwrap_or_default(), model.unwrap_or_default());
     if !base_url.is_empty() || !model.is_empty() {
         obj.insert("llm_profiles".into(), serde_json::json!({ provider: { "base_url": base_url, "model": model } }));
@@ -63,28 +75,23 @@ pub fn migrate_llm(v: &mut Value) {
 }
 
 fn key_env(provider: &str) -> Option<&'static str> {
-    PROVIDERS.iter().find(|(p, ..)| *p == provider).map(|(_, e, _)| *e)
+    spec(provider)?.key_env.as_deref()
 }
 
 pub fn default_url(provider: &str) -> Option<&'static str> {
-    PROVIDERS.iter().find(|(p, ..)| *p == provider).map(|(.., u)| *u).filter(|u| !u.is_empty())
+    Some(spec(provider)?.base_url.as_str()).filter(|u| !u.is_empty())
 }
 
 fn default_model(provider: &str) -> Option<&'static str> {
-    match provider {
-        "upstage" => Some("solar-pro4"),
-        "claude" => Some("claude-sonnet-5-5"),
-        "gemini" => Some("gemini-flash-latest"),
-        _ => None,
-    }
+    spec(provider)?.model.as_deref()
 }
 
 pub fn fixed_provider(set: &ask::LlmConfig) -> Option<&str> {
-    set.provider.as_deref().filter(|p| canonical(p).is_none())
+    set.provider.as_deref().filter(|p| !is_provider(p))
 }
 
 fn app_decides(c: &Choice, key_saved: bool, set: &ask::LlmConfig) -> bool {
-    fixed_provider(set).is_none() && (set.provider.is_none() || usable(c.provider, c.base_url, key_saved))
+    fixed_provider(set).is_none() && (set.provider.is_none() || usable(c, key_saved))
 }
 
 fn check_provider(id: &str) -> Result<&str, String> {
@@ -238,9 +245,9 @@ pub fn env(c: &Choice, key: Option<&str>, process_env: impl Fn(&str) -> Option<S
     }
     let pristine = key.is_none() && c.provider == DEFAULT_PROVIDER && c.base_url.is_empty() && c.model.is_empty();
     if !pristine {
-        env.push((PROVIDER_ENV.to_string(), c.provider.to_string()));
+        env.push((PROVIDER_ENV.to_string(), core_id(c.provider).to_string()));
         let base = if c.base_url.is_empty() { default_url(c.provider).unwrap_or("") } else { c.base_url };
-        let other_env = set.provider.as_deref().is_some_and(|p| p != c.provider);
+        let other_env = set.provider.as_deref().is_some_and(|p| p != core_id(c.provider));
         let model = if c.model.is_empty() && other_env { default_model(c.provider).unwrap_or("") } else { c.model };
         for (name, value) in [(BASE_URL_ENV, base), (MODEL_ENV, model)] {
             if !value.is_empty() {
@@ -255,10 +262,10 @@ pub fn effective(cfg: ask::LlmConfig, c: &Choice, key_saved: bool) -> ask::LlmCo
     let (provider, model, base) = if !app_decides(c, key_saved, &cfg) {
         (cfg.provider, cfg.model, cfg.base_url)
     } else {
-        let usable = usable(c.provider, c.base_url, key_saved);
+        let usable = usable(c, key_saved);
         let some = |v: &str| Some(v.to_string()).filter(|v| !v.is_empty());
         let base = some(c.base_url).or_else(|| default_url(c.provider).map(String::from)).or(cfg.base_url);
-        let env_model = cfg.model.filter(|_| cfg.provider.as_deref().is_none_or(|p| p == c.provider));
+        let env_model = cfg.model.filter(|_| cfg.provider.as_deref().is_none_or(|p| p == core_id(c.provider)));
         (usable.then(|| c.provider.to_string()), some(c.model).or(env_model), base)
     };
     ask::LlmConfig { provider, model, local_only: cfg.local_only, host: base.as_deref().and_then(host_of), base_url: None }
@@ -316,8 +323,8 @@ pub struct LlmSettings {
 pub async fn llm_settings(state: State<'_, AppState>) -> Result<LlmSettings, String> {
     let s = state.settings();
     crate::blocking(move || {
-        let saved = PROVIDERS.iter().map(|(p, ..)| (p.to_string(), s.key_saved(p))).collect();
-        let profiles = PROVIDERS.iter().map(|(p, ..)| (p.to_string(), s.llm_profiles.get(*p).cloned().unwrap_or_default())).collect();
+        let saved = all_ids(&s.llm_profiles).map(|p| (p.to_string(), s.key_saved(p))).collect();
+        let profiles = all_ids(&s.llm_profiles).map(|p| (p.to_string(), s.llm_profiles.get(p).cloned().unwrap_or_default())).collect();
         let set = ask::llm_config(&[&s.tractus_cwd(), &s.home()], |k| std::env::var(k).ok());
         let fixed = fixed_provider(&set).is_some();
         let env_override = fixed || set.model.is_some() || set.base_url.is_some();
@@ -350,11 +357,19 @@ pub async fn llm_settings(state: State<'_, AppState>) -> Result<LlmSettings, Str
     .await
 }
 
-fn with_profile(v: &mut Value, provider: &str, base_url: &str, model: &str) {
+fn with_profile(v: &mut Value, provider: &str, profile: &Profile) {
     if !v["llm_profiles"].is_object() {
         v["llm_profiles"] = serde_json::json!({});
     }
-    v["llm_profiles"][provider] = serde_json::json!({ "base_url": base_url, "model": model });
+    v["llm_profiles"][provider] = serde_json::json!(profile);
+}
+
+fn normalize_name(raw: &str) -> Result<String, String> {
+    let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.chars().count() > NAME_MAX || name.chars().any(char::is_control) {
+        return Err(tv("서버 이름은 {max}자까지 쓸 수 있습니다.", &[("max", NAME_MAX.to_string())]));
+    }
+    Ok(name)
 }
 
 fn patch_file(state: &AppState, edit: impl FnOnce(&mut Value)) -> Result<(), String> {
@@ -367,11 +382,27 @@ fn patch_file(state: &AppState, edit: impl FnOnce(&mut Value)) -> Result<(), Str
 }
 
 #[tauri::command]
-pub fn llm_settings_save(state: State<'_, AppState>, provider: String, base_url: String, model: String) -> Result<(), String> {
+pub fn llm_settings_save(state: State<'_, AppState>, provider: String, base_url: String, model: String, name: Option<String>) -> Result<(), String> {
     let provider = check_provider(&provider)?.to_string();
-    let (base_url, model) = (normalize_base_url(&base_url)?, normalize_model(&model)?);
-    patch_file(&state, |v| with_profile(v, &provider, &base_url, &model))?;
-    state.settings.lock().unwrap().llm_profiles.insert(provider, Profile { base_url, model });
+    let profile = Profile { base_url: normalize_base_url(&base_url)?, model: normalize_model(&model)?, name: normalize_name(&name.unwrap_or_default())? };
+    patch_file(&state, |v| with_profile(v, &provider, &profile))?;
+    state.settings.lock().unwrap().llm_profiles.insert(provider, profile);
+    refresh_mcp(&state);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn llm_server_remove(state: State<'_, AppState>, provider: String) -> Result<(), String> {
+    if core_id(&provider) != CUSTOM {
+        return Err(tv("알 수 없는 AI 공급자입니다: {id}", &[("id", provider)]));
+    }
+    delete(dir(&state)?, &provider)?;
+    patch_file(&state, |v| {
+        if let Some(profiles) = v["llm_profiles"].as_object_mut() {
+            profiles.remove(&provider);
+        }
+    })?;
+    state.settings.lock().unwrap().llm_profiles.remove(&provider);
     refresh_mcp(&state);
     Ok(())
 }
@@ -420,7 +451,7 @@ pub struct TestResult {
 }
 
 fn custom_needs_key(c: &Choice, key: Option<&str>) -> bool {
-    c.provider == "custom" && key.is_none() && !is_loopback(c.base_url)
+    core_id(c.provider) == CUSTOM && key.is_none() && !is_loopback(c.base_url)
 }
 
 pub fn resolve_llm<F>(
@@ -492,16 +523,114 @@ pub struct ModelList {
 }
 
 pub fn run_models_for(s: &Settings, config_dir: Option<&Path>, provider: Option<&str>, env_fn: impl Fn(&str) -> Option<String>) -> Result<ModelList, String> {
+    let words = crate::i18n::llm_words();
+    if let Some(p) = provider.and_then(spec).filter(|p| p.group == ProviderGroup::Local).and_then(|p| local_provider(s, p)) {
+        if ask::llm_config(&[&s.tractus_cwd(), &s.home()], &env_fn).local_only && !is_loopback(&p.base_url) {
+            return Ok(ModelList { code: Some("llm_local_only".into()), message: Some(words.local_only_denied.replace("{name}", p.name)), ..Default::default() });
+        }
+        let key = config_dir.and_then(|d| load(d, p.name)).unwrap_or_default();
+        return list_models(&p, &key, TEST_WAIT);
+    }
     let (p, _, key) = match resolve_llm(s, config_dir, provider, false, env_fn) {
         Ok(v) => v,
         Err(Ok(e)) => return Ok(ModelList { code: Some(e.code.into()), message: Some(e.message), ..Default::default() }),
         Err(Err(msg)) => return Err(msg),
     };
+    list_models(&p, &key, TEST_WAIT)
+}
+
+fn list_models(p: &tractus_llm::Provider, key: &str, wait: Duration) -> Result<ModelList, String> {
     let client = tractus_llm::LlmClient::new().map_err(|e| e.message)?;
-    Ok(match client.list_models(&p, &key, &crate::i18n::llm_words()) {
+    Ok(match client.list_models_with_timeout(p, key, wait, &crate::i18n::llm_words()) {
         Ok(models) => ModelList { models, code: None, message: None },
         Err(e) => ModelList { code: Some(e.code.into()), message: Some(e.message), ..Default::default() },
     })
+}
+
+fn local_provider(s: &Settings, spec: &ProviderSpec) -> Option<tractus_llm::Provider> {
+    let mut p = tractus_llm::find_provider(&spec.id)?;
+    if let Some(profile) = s.llm_profiles.get(&spec.id).filter(|x| !x.base_url.is_empty()) {
+        p.base_url = profile.base_url.clone();
+    }
+    Some(p)
+}
+
+const TEST_WAIT: Duration = Duration::from_secs(tractus_llm::provider::TEST_TIMEOUT_S);
+const FIND_WAIT: Duration = Duration::from_millis(1500);
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct LocalAi {
+    provider: String,
+    models: Vec<String>,
+}
+
+fn find_local(s: &Settings) -> Vec<LocalAi> {
+    tractus_llm::provider_specs()
+        .iter()
+        .filter(|p| p.group == ProviderGroup::Local)
+        .filter_map(|spec| {
+            let p = local_provider(s, spec).filter(|p| is_loopback(&p.base_url))?;
+            let key = s.config_dir.as_deref().and_then(|d| load(d, &spec.id)).unwrap_or_default();
+            let list = list_models(&p, &key, FIND_WAIT).ok().filter(|l| l.code.is_none())?;
+            Some(LocalAi { provider: spec.id.clone(), models: list.models })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn llm_local_find(state: State<'_, AppState>) -> Result<Vec<LocalAi>, String> {
+    let s = state.settings();
+    crate::blocking(move || Ok(find_local(&s))).await
+}
+
+const SIGNIN_TARGET: &str = "<llm-signin>";
+
+fn signin_page(done: bool) -> String {
+    if done {
+        t("로그인을 마쳤습니다. 이 창을 닫고 Tractus로 돌아가세요.")
+    } else {
+        t("로그인하지 않았습니다. 이 창을 닫고 Tractus에서 다시 시도하세요.")
+    }
+}
+
+fn signin_error(e: &tractus_llm::LlmError, name: &str) -> String {
+    match (e.code, e.message.as_str()) {
+        ("llm_conn", _) => tv("{name}에 연결하지 못했습니다. 인터넷 연결을 확인하세요.", &[("name", name.into())]),
+        (_, "timeout") => t("로그인 시간이 지났습니다. 다시 시도하세요."),
+        (_, detail) => tv("{name} 로그인을 마치지 못했습니다\n{e}", &[("name", name.into()), ("e", detail.into())]),
+    }
+}
+
+#[tauri::command]
+pub async fn openrouter_login(state: State<'_, AppState>) -> Result<bool, String> {
+    use tractus_llm::signin::{openrouter_url, Attempt, Callback, SIGNIN_LIMIT};
+    const ID: &str = "openrouter";
+    if crate::is_busy(&state.busy, SIGNIN_TARGET) {
+        return Err(t("이미 로그인을 기다리고 있습니다."));
+    }
+    let guard = BusyGuard::new(&state.busy, SIGNIN_TARGET);
+    let config_dir = dir(&state)?.to_path_buf();
+    let cancel = tractus_llm::CancelToken::new();
+    *state.signin.lock().unwrap() = cancel.clone();
+    let login = move || {
+        let _guard = guard;
+        let callback = Callback::bind()?;
+        let attempt = Attempt::new()?;
+        tauri_plugin_opener::open_url(openrouter_url(&attempt, callback.port()), None::<&str>).map_err(|_| tractus_llm::LlmError::new("llm_signin", "browser"))?;
+        let Some(params) = callback.wait("/callback", &attempt.state, SIGNIN_LIMIT, &cancel, signin_page)? else { return Ok(None) };
+        let base = default_url(ID).unwrap_or_default();
+        tractus_llm::LlmClient::new()?.openrouter_key(base, &params["code"], &attempt).map(Some)
+    };
+    let key = crate::blocking(move || login().map_err(|e| signin_error(&e, "OpenRouter"))).await?;
+    let Some(key) = key else { return Ok(false) };
+    save(&config_dir, ID, &key)?;
+    refresh_mcp(&state);
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn openrouter_cancel(state: State<'_, AppState>) {
+    state.signin.lock().unwrap().cancel();
 }
 
 #[tauri::command]
@@ -516,7 +645,7 @@ mod tests {
     use super::*;
     use std::io::Read;
     use std::process::{Child, Output, Stdio};
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
     #[cfg(unix)]
     use std::process::Command;
 
@@ -615,12 +744,13 @@ mod tests {
 
     #[test]
     fn provider_ids_are_a_fixed_safe_list() {
-        for (p, env, _) in PROVIDERS {
+        for p in provider_ids() {
             assert!(p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'), "{p}");
-            assert!(env.ends_with("_KEY") && is_provider(p));
+            assert!(key_env(p).unwrap().ends_with("_KEY") && is_provider(p));
         }
+        assert!(is_provider("custom-01k0abc"));
         let d = tmp("ids");
-        for bad in ["", "../x", "upstage/../x", "Upstage", "claude ", "gemma-local", "llm_key", "a/b"] {
+        for bad in ["", "../x", "upstage/../x", "Upstage", "claude ", "gemma-local", "llm_key", "a/b", "custom-", "custom-A", "custom-../x", "custom-a.tmp", "openai-1"] {
             assert!(!is_provider(bad), "{bad}");
             assert!(save(&d, bad, KEY).is_err() && delete(&d, bad).is_err() && load(&d, bad).is_none(), "{bad}");
         }
@@ -720,7 +850,8 @@ mod tests {
     #[test]
     fn each_provider_key_goes_only_to_its_own_variable() {
         let none = |_: &str| None;
-        for (p, var, url) in PROVIDERS {
+        for p in provider_ids() {
+            let (var, url) = (key_env(p).unwrap(), default_url(p).unwrap_or(""));
             let c = Choice { provider: p, base_url: if url.is_empty() { "https://gw.example.com/v1" } else { "" }, model: "m-1" };
             let e = env(&c, Some(KEY), none, &cfg(None));
             assert_eq!(e.iter().filter(|(_, v)| v == KEY).map(|(k, _)| k.as_str()).collect::<Vec<_>>(), [var], "{p}");
@@ -828,7 +959,7 @@ mod tests {
         migrate_llm(&mut v);
         assert_eq!((v["llm_default"].as_str(), v["llm_profiles"]["claude"]["model"].as_str(), v["home"].as_str()), (Some("claude"), Some("claude-x"), Some("/x")));
         assert!(v.get("llm_provider").is_none() && v.get("llm_model").is_none() && v.get("llm_base_url").is_none());
-        with_profile(&mut v, "gemini", "", "gemini-flash-latest");
+        with_profile(&mut v, "gemini", &Profile { model: "gemini-flash-latest".into(), ..Default::default() });
         assert_eq!((v["llm_profiles"]["claude"]["model"].as_str(), v["llm_profiles"]["gemini"]["model"].as_str()), (Some("claude-x"), Some("gemini-flash-latest")));
         let mut v: Value = serde_json::from_str(r#"{"llm_default":"openai","llm_provider":"claude","llm_model":"x"}"#).unwrap();
         migrate_llm(&mut v);
@@ -840,15 +971,33 @@ mod tests {
         migrate_llm(&mut v);
         assert!(v.get("llm_default").is_none() && v.get("llm_profiles").is_none());
         let mut v = serde_json::json!({"llm_profiles": 3});
-        with_profile(&mut v, "openai", "", "m");
+        with_profile(&mut v, "openai", &Profile { model: "m".into(), ..Default::default() });
         assert_eq!(v["llm_profiles"]["openai"]["model"], "m");
     }
 
     #[test]
-    fn usable_means_a_key_or_a_local_custom_address() {
-        assert!(usable("gemini", "", true) && !usable("gemini", "", false));
-        assert!(usable("custom", "http://localhost:11434/v1", false) && !usable("custom", "https://gw.example.com", false));
-        assert!(!usable("openai", "http://localhost:11434/v1", false));
+    fn usable_means_a_key_or_a_chosen_local_model() {
+        let u = |provider, base_url, model, key| usable(&Choice { provider, base_url, model }, key);
+        assert!(u("gemini", "", "", true) && !u("gemini", "", "", false));
+        assert!(u("custom", "http://localhost:11434/v1", "", false) && !u("custom", "https://gw.example.com", "", false));
+        assert!(u("custom-1", "http://localhost:11434/v1", "", false) && !u("custom-1", "https://gw.example.com", "", false));
+        assert!(!u("openai", "http://localhost:11434/v1", "", false));
+        assert!(u("ollama", "", "llama", false) && !u("ollama", "", "", false) && !u("lmstudio", "", "", true));
+    }
+
+    #[test]
+    fn added_servers_keep_their_own_key_and_run_as_custom() {
+        let d = tmp("servers");
+        save(&d, "custom-1", KEY).unwrap();
+        save(&d, "custom-2", "other-key-4567").unwrap();
+        assert_eq!((load(&d, "custom-1").as_deref(), load(&d, "custom")), (Some(KEY), None));
+        let c = Choice { provider: "custom-2", base_url: "https://gw.example.com/v1", model: "m" };
+        let e = env(&c, load(&d, "custom-2").as_deref(), |_| None, &cfg(None));
+        assert_eq!(e, kv(&[("TRACTUS_LLM_API_KEY", "other-key-4567"), ("TRACTUS_LLM_PROVIDER", "custom"), ("TRACTUS_LLM_BASE_URL", "https://gw.example.com/v1"), ("TRACTUS_LLM_MODEL", "m")]));
+        assert_eq!(effective(cfg(None), &c, true).provider.as_deref(), Some("custom-2"));
+        assert_eq!(normalize_name("  사내   서버 ").unwrap(), "사내 서버");
+        assert!(normalize_name(&"가".repeat(41)).is_err());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -123,7 +123,7 @@ export function AskPanel({
     if (!saved) return;
     const job = crypto.randomUUID();
     const history = trimHistory(turnsHistory(turns));
-    const providerLabel = services.providerLabel ?? providerDisplayName(llm?.provider, null, llm?.host);
+    const providerLabel = services.providerLabel ?? providerDisplayName(llm?.provider, null, llm?.host, llm?.name);
     pinned.current = true;
     setTurns((ts) => [...ts, { id: job, question, state: START_ASK, providerLabel }]);
     if (text === undefined) setDraft("");

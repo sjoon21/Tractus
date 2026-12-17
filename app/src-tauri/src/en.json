@@ -211,5 +211,12 @@
   "잘못된 날짜입니다: {date}": "Invalid date: {date}",
   "고를 제안이 없습니다": "No suggestions selected",
   "제안을 수락하지 못했습니다": "Couldn’t accept the suggestions",
-  "제안을 거절하지 못했습니다": "Couldn’t dismiss the suggestions"
+  "제안을 거절하지 못했습니다": "Couldn’t dismiss the suggestions",
+  "서버 이름은 {max}자까지 쓸 수 있습니다.": "A server name can have up to {max} characters.",
+  "로그인을 마쳤습니다. 이 창을 닫고 Tractus로 돌아가세요.": "You’re signed in. Close this window and go back to Tractus.",
+  "로그인하지 않았습니다. 이 창을 닫고 Tractus에서 다시 시도하세요.": "You’re not signed in. Close this window and try again in Tractus.",
+  "{name}에 연결하지 못했습니다. 인터넷 연결을 확인하세요.": "Couldn’t reach {name}. Check your internet connection.",
+  "로그인 시간이 지났습니다. 다시 시도하세요.": "Sign-in timed out. Try again.",
+  "{name} 로그인을 마치지 못했습니다\n{e}": "Couldn’t finish signing in to {name}\n{e}",
+  "이미 로그인을 기다리고 있습니다.": "Already waiting for a sign-in."
 }

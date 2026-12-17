@@ -1,13 +1,13 @@
 import { ProviderLogo } from "@/components/ui/provider-logo";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Row, Section } from "@/components/ui/section";
 import { cn } from "@/components/ui/utils";
 import { OK_TEXT } from "@/components/settings/tone";
-import { api, errDetail, errText, type LlmSettings } from "./api";
-import { PROVIDERS } from "./ask";
+import { api, errDetail, errText, type LlmSettings, type LocalAi } from "./api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmbeddingSection } from "./EmbeddingSettings";
 import { ErrorDetail } from "./ErrorDetail";
@@ -21,14 +21,17 @@ import {
   defaultModel,
   ENV_OVERRIDE_NOTE,
   formProblem,
-  isLlmChoice,
+  choicesIn,
+  isLocalAi,
+  isServer,
   keyProblem,
   keyReady,
   KEY_CHANGED,
-  LLM_CHOICES,
+  newServerId,
   normalizeBaseUrl,
   PRIVACY_NOTE,
-  PROVIDER_NOTE,
+  providerDisplayName,
+  providerNote,
   TEST_HINT,
   testOkText,
   toForm,
@@ -38,7 +41,13 @@ import {
 
 type Msg = { text: string; detail: string | null; ok?: boolean };
 
-const formOf = (s: LlmSettings, provider: string): LlmForm => toForm(provider, s.profiles[provider]?.base_url ?? "", s.profiles[provider]?.model ?? "");
+const formOf = (s: LlmSettings, provider: string): LlmForm => toForm(provider, s.profiles[provider]?.base_url ?? "", s.profiles[provider]?.model ?? "", s.profiles[provider]?.name);
+const nameOf = (s: LlmSettings, provider: string): string => providerDisplayName(provider, s.profiles[provider]?.base_url, null, s.profiles[provider]?.name) ?? "";
+const GROUPS = [
+  { group: "key", title: t("API 키") },
+  { group: "local", title: t("이 Mac의 AI") },
+  { group: "server", title: t("OpenAI 호환 서버") },
+] as const;
 
 const SERVICE =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[13px] font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:border-ring aria-pressed:bg-ring/8 aria-pressed:ring-1 aria-pressed:ring-ring/40";
@@ -52,8 +61,10 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<string[]>([]);
+  const [found, setFound] = useState<LocalAi[]>([]);
+  const [signingIn, setSigningIn] = useState(false);
   const composing = useRef(false);
-  const ids = { url: useId(), key: useId(), model: useId() };
+  const ids = { url: useId(), key: useId(), model: useId(), name: useId() };
   const { refresh: refreshCaps } = useCapabilities();
 
   const fail = (e: unknown) => setMsg({ text: errText(e), detail: errDetail(e) });
@@ -66,7 +77,11 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     window.dispatchEvent(new Event(KEY_CHANGED));
     void refreshCaps();
   };
-  useEffect(() => void load(), []);
+  useEffect(() => {
+    void load();
+    void api.llmLocalFind().then(setFound, () => {});
+    return () => void api.openrouterCancel().catch(() => {});
+  }, []);
 
   if (!form || !cfg) {
     return (
@@ -85,10 +100,14 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     );
   }
 
-  const info = PROVIDERS[form.provider];
-  const choice = isLlmChoice(form.provider) ? form.provider : null;
+  const server = isServer(form.provider);
+  const local = isLocalAi(form.provider);
+  const note = providerNote(form.provider);
   const saved = !!cfg.saved[form.provider];
+  const registered = cfg.registered.includes(form.provider);
   const isDefault = cfg.default === form.provider;
+  const removable = saved || (local && registered) || (server && form.provider in cfg.profiles && !!cfg.profiles[form.provider].base_url);
+  const servers = [...new Set([...Object.keys(cfg.profiles).filter((p) => isServer(p) && !!cfg.profiles[p].base_url), ...(server ? [form.provider] : [])])];
   const url = normalizeBaseUrl(form.baseUrl);
   const warning = "url" in url ? baseUrlWarning(url.url) : null;
   const urlText = "url" in url ? url.url : "";
@@ -103,9 +122,9 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     }
     const stored = toStored(form);
     try {
-      await api.llmSettingsSave(form.provider, stored.baseUrl, stored.model);
+      await api.llmSettingsSave(form.provider, stored.baseUrl, stored.model, stored.name);
       if (key.trim()) await api.llmKeySave(form.provider, key);
-      if (key.trim() && cfg.registered.length === 0) await api.llmDefaultSave(form.provider);
+      if (needModel && cfg.registered.length === 0) await api.llmDefaultSave(form.provider);
       setKey("");
       changed();
       await load();
@@ -142,9 +161,19 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   const remove = async () => {
     setBusy(true);
     try {
-      await api.llmKeyDelete(form.provider);
+      if (server) {
+        await api.llmServerRemove(form.provider);
+        setMsg({ text: t("서버를 삭제했습니다."), detail: null });
+        setForm(formOf(cfg, cfg.default === form.provider ? "upstage" : cfg.default));
+      } else {
+        await api.llmKeyDelete(form.provider);
+        if (local) {
+          await api.llmSettingsSave(form.provider, "", "");
+          setForm(toForm(form.provider, "", ""));
+        }
+        setMsg({ text: local ? t("연결을 해제했습니다.") : t("API 키를 삭제했습니다."), detail: null });
+      }
       setAsking(false);
-      setMsg({ text: t("API 키를 삭제했습니다."), detail: null });
       changed();
       await load();
     } catch (e) {
@@ -159,14 +188,31 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     setForm(formOf(cfg, provider));
     setKey("");
     setMsg(null);
-    setModels([]);
+    setModels(chatModels(found.find((f) => f.provider === provider)?.models ?? []));
+  };
+
+  const signIn = async () => {
+    setSigningIn(true);
+    setMsg({ text: t("브라우저에서 OpenRouter 로그인을 마치세요."), detail: null });
+    try {
+      if (!(await api.openrouterLogin())) return setMsg(null);
+      if (cfg.registered.length === 0) await api.llmDefaultSave(form.provider);
+      setMsg({ text: t("OpenRouter에 연결했습니다. 사용할 AI 모델을 고르세요."), detail: null, ok: true });
+      changed();
+      await load();
+      setModels(chatModels((await api.llmModels(form.provider)).models));
+    } catch (e) {
+      fail(e);
+    } finally {
+      setSigningIn(false);
+    }
   };
 
   const makeDefault = async () => {
     setBusy(true);
     try {
       await api.llmDefaultSave(form.provider);
-      setMsg({ text: t("기본 AI 공급자를 {name}(으)로 바꿨습니다.", { name: info?.label ?? form.provider }), detail: null, ok: true });
+      setMsg({ text: t("기본 AI 공급자를 {name}(으)로 바꿨습니다.", { name: nameOf(cfg, form.provider) }), detail: null, ok: true });
       changed();
       await load();
     } catch (e) {
@@ -197,7 +243,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   };
 
   const model = defaultModel(form.provider);
-  const label = info?.label ?? form.provider;
+  const label = nameOf(cfg, form.provider);
   return (
     <>
       <Section
@@ -217,31 +263,66 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
           }}
         >
           <div className="px-4 py-3">
-            <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={t("AI 공급자")}>
-              {LLM_CHOICES.map((p) => {
-                const on = cfg.registered.includes(p);
-                return (
-                  <li key={p}>
-                    <button type="button" className={SERVICE} aria-pressed={form.provider === p} disabled={busy} onClick={() => select(p)}>
-                      <ProviderLogo provider={p} />
-                      <span>
-                        {PROVIDERS[p].label}
-                        {p === "custom" ? " " + t("(OpenAI 호환)") : ""}
-                      </span>
-                      {on && (
-                        <>
-                          <span className={cn("size-1.5 rounded-full bg-current", OK_TEXT)} aria-hidden />
-                          <span className="sr-only">{t("등록됨")}</span>
-                        </>
-                      )}
-                      {on && cfg.default === p && <Badge>{t("기본")}</Badge>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {choice && <p className="m-0 mt-2 text-xs leading-relaxed text-muted-foreground">{PROVIDER_NOTE[choice]}</p>}
+            {GROUPS.map(({ group, title }) => (
+              <div key={group} className="not-first:mt-3">
+                <h3 id={`${ids.url}-${group}`} className="m-0 mb-1.5 text-xs font-medium text-muted-foreground">
+                  {title}
+                </h3>
+                <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-labelledby={`${ids.url}-${group}`}>
+                  {(group === "server" ? servers : choicesIn(group)).map((p) => {
+                    const on = cfg.registered.includes(p);
+                    return (
+                      <li key={p} className="max-w-full">
+                        <button type="button" className={SERVICE} aria-pressed={form.provider === p} disabled={busy || signingIn} onClick={() => select(p)}>
+                          <ProviderLogo provider={p} />
+                          <span className="truncate">{p in cfg.profiles ? nameOf(cfg, p) : t("새 서버")}</span>
+                          {on && (
+                            <>
+                              <span className={cn("size-1.5 rounded-full bg-current", OK_TEXT)} aria-hidden />
+                              <span className="sr-only">{t("등록됨")}</span>
+                            </>
+                          )}
+                          {on && cfg.default === p && <Badge>{t("기본")}</Badge>}
+                          {!on && found.some((f) => f.provider === p) && <Badge>{t("실행 중")}</Badge>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {group === "server" && (
+                    <li>
+                      <Button variant="ghost" disabled={busy || signingIn} onClick={() => select(newServerId())}>
+                        <Plus aria-hidden />
+                        {t("서버 추가")}
+                      </Button>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            ))}
+            {note && <p className="m-0 mt-3 text-xs leading-relaxed text-muted-foreground">{note}</p>}
+            {form.provider === "openrouter" && (
+              <div className="mt-2">
+                {signingIn ? (
+                  <Button variant="outline" size="sm" onClick={() => void api.openrouterCancel()}>
+                    {t("로그인 취소")}
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => void signIn()}>
+                    {t("OpenRouter로 로그인")}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
+          {server && (
+            <Row
+              label={t("서버 이름")}
+              htmlFor={ids.name}
+              control={
+                <Input id={ids.name} className={FIELD} type="text" name="llm-server-name" value={form.name ?? ""} placeholder={t("직접 입력")} onChange={(e) => change({ name: e.target.value })} autoCorrect="off" spellCheck={false} />
+              }
+            />
+          )}
           <Row
             label={t("공급자 주소")}
             htmlFor={ids.url}
@@ -271,7 +352,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
                 type="password"
                 name="llm-api-key"
                 value={key}
-                placeholder={saved ? "••••••••" : "sk-…"}
+                placeholder={saved ? "••••••••" : local ? t("필요할 때만 입력") : "sk-…"}
                 onChange={(e) => setKey(e.target.value)}
                 onCompositionStart={() => (composing.current = true)}
                 onCompositionEnd={() => (composing.current = false)}
@@ -312,14 +393,14 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
             }
           />
           <div className="flex flex-wrap items-center gap-1.5 bg-muted/50 px-3 py-2.5">
-            <Button variant="ghost" size="sm" disabled={busy || !ready || isDefault} onClick={() => void makeDefault()}>
+            <Button variant="ghost" size="sm" disabled={busy || !registered || isDefault} onClick={() => void makeDefault()}>
               {t("기본으로 사용")}
             </Button>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => void loadModels()}>
               {t("AI 모델 목록 불러오기")}
             </Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" disabled={busy || !saved} onClick={() => setAsking(true)}>
-              {t("삭제")}
+            <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" disabled={busy || !removable} onClick={() => setAsking(true)}>
+              {local ? t("연결 해제") : t("삭제")}
             </Button>
             <div className="ml-auto flex items-center gap-1.5">
               <Button variant="outline" size="sm" disabled={busy} title={TEST_HINT} onClick={() => void onTest()}>
@@ -349,10 +430,16 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
       />
       {asking && (
         <ConfirmDialog
-          title={t("API 키를 삭제할까요?")}
-          body={t("이 Mac에 저장된 {name} 키를 지웁니다. 키를 다시 등록하기 전에는 이 공급자로 요약과 질문을 쓸 수 없습니다.", { name: info?.label ?? "" })}
+          title={server ? t("서버를 삭제할까요?") : local ? t("연결을 해제할까요?") : t("API 키를 삭제할까요?")}
+          body={
+            server
+              ? t("이 Mac에 저장된 {name}의 주소와 키를 지웁니다.", { name: label })
+              : local
+                ? t("{name}의 주소와 AI 모델 설정을 지웁니다.", { name: label })
+                : t("이 Mac에 저장된 {name} 키를 지웁니다. 키를 다시 등록하기 전에는 이 공급자로 요약과 질문을 쓸 수 없습니다.", { name: label })
+          }
           cancelLabel={t("취소")}
-          confirmLabel={t("삭제")}
+          confirmLabel={local ? t("연결 해제") : t("삭제")}
           busy={busy}
           onCancel={() => setAsking(false)}
           onConfirm={() => void remove()}

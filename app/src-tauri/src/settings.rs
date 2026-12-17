@@ -197,14 +197,18 @@ impl Settings {
         self.config_dir.as_deref().and_then(|d| llm_key::load(d, provider)).is_some()
     }
 
-    pub(crate) fn registered(&self) -> Vec<&'static str> {
-        llm_key::provider_ids().filter(|p| llm_key::usable(p, self.llm_profiles.get(*p).map_or("", |x| x.base_url.as_str()), self.key_saved(p))).collect()
+    fn choice<'a>(&'a self, provider: &'a str) -> llm_key::Choice<'a> {
+        let profile = self.llm_profiles.get(provider);
+        llm_key::Choice { provider, base_url: profile.map_or("", |p| &p.base_url), model: profile.map_or("", |p| &p.model) }
     }
 
-    pub(crate) fn default_provider(&self) -> &'static str {
-        let chosen = llm_key::canonical(&self.llm_default).unwrap_or(llm_key::DEFAULT_PROVIDER);
+    pub(crate) fn registered(&self) -> Vec<&str> {
+        llm_key::all_ids(&self.llm_profiles).filter(|p| llm_key::usable(&self.choice(p), self.key_saved(p))).collect()
+    }
+
+    pub(crate) fn default_provider(&self) -> &str {
         let reg = self.registered();
-        if reg.contains(&chosen) { chosen } else { reg.first().copied().unwrap_or(chosen) }
+        if reg.contains(&self.llm_default.as_str()) { &self.llm_default } else { reg.first().copied().unwrap_or(&self.llm_default) }
     }
 
     pub(crate) fn tractus_cwd(&self) -> PathBuf {
@@ -246,13 +250,12 @@ impl Settings {
         args
     }
 
-    pub(crate) fn llm_choice(&self, provider: Option<&str>) -> Result<llm_key::Choice<'_>, String> {
-        let provider = match provider {
-            Some(p) => llm_key::canonical(p).ok_or_else(|| tv("알 수 없는 AI 공급자입니다: {id}", &[("id", p.to_string())]))?,
-            None => self.default_provider(),
-        };
-        let profile = self.llm_profiles.get(provider);
-        Ok(llm_key::Choice { provider, base_url: profile.map_or("", |p| &p.base_url), model: profile.map_or("", |p| &p.model) })
+    pub(crate) fn llm_choice<'a>(&'a self, provider: Option<&'a str>) -> Result<llm_key::Choice<'a>, String> {
+        match provider {
+            Some(p) if !llm_key::is_provider(p) => Err(tv("알 수 없는 AI 공급자입니다: {id}", &[("id", p.to_string())])),
+            Some(p) => Ok(self.choice(p)),
+            None => Ok(self.choice(self.default_provider())),
+        }
     }
 
     pub(crate) fn mcp_spawn(&self) -> mcp::Spawn {
@@ -443,7 +446,7 @@ mod tests {
     }
 
     fn profiles(items: &[(&str, &str, &str)]) -> BTreeMap<String, llm_key::Profile> {
-        items.iter().map(|(p, b, m)| (p.to_string(), llm_key::Profile { base_url: b.to_string(), model: m.to_string() })).collect()
+        items.iter().map(|(p, b, m)| (p.to_string(), llm_key::Profile { base_url: b.to_string(), model: m.to_string(), ..Default::default() })).collect()
     }
 
     #[test]
@@ -558,7 +561,7 @@ mod tests {
         assert_eq!((old.home.as_str(), old.rec_mode.as_str()), ("/x", "hybrid"));
         let sel = Settings::load(Some(r#"{"llm_provider": "claude", "llm_base_url": "https://x.example.com/v1", "llm_model": "claude-x"}"#));
         assert_eq!(sel.llm_default, "claude");
-        assert_eq!(sel.llm_profiles["claude"], llm_key::Profile { base_url: "https://x.example.com/v1".into(), model: "claude-x".into() });
+        assert_eq!(sel.llm_profiles["claude"], llm_key::Profile { base_url: "https://x.example.com/v1".into(), model: "claude-x".into(), ..Default::default() });
         assert_eq!(sel.llm_choice(Some("claude")).unwrap().model, "claude-x");
         assert_eq!(sel.llm_choice(Some("openai")).unwrap().model, "");
         let new = Settings::load(Some(r#"{"llm_default": "gemini", "llm_profiles": {"gemini": {"model": "gemini-flash-latest"}, "../x": {"model": "y"}}}"#));

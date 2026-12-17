@@ -1,4 +1,5 @@
 use regex::Regex;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -88,93 +89,95 @@ impl fmt::Display for LlmError {
 
 impl std::error::Error for LlmError {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyRule {
+    Required,
+    Optional,
+    UnlessLocal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderGroup {
+    Key,
+    Local,
+    Server,
+    Cli,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wire {
+    #[default]
+    Chat,
+    Ollama,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ProviderSpec {
+    pub id: String,
+    pub group: ProviderGroup,
+    pub base_url: String,
+    pub key_env: Option<String>,
+    pub key: KeyRule,
+    pub model: Option<String>,
+    json_schema: bool,
+    temperature: bool,
+    #[serde(default)]
+    wire: Wire,
+}
+
+impl ProviderSpec {
+    pub fn env_prefix(&self) -> Option<&str> {
+        if self.group == ProviderGroup::Server {
+            return None;
+        }
+        self.key_env.as_deref()?.strip_suffix("_API_KEY")
+    }
+
+    pub fn needs_key(&self, base_url: &str) -> bool {
+        match self.key {
+            KeyRule::Required => true,
+            KeyRule::Optional => false,
+            KeyRule::UnlessLocal => !is_loopback(base_url),
+        }
+    }
+}
+
+static PROVIDERS: LazyLock<Vec<ProviderSpec>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../assets/providers.json")).expect("valid provider table")
+});
+
+pub fn provider_specs() -> &'static [ProviderSpec] {
+    &PROVIDERS
+}
+
+pub fn provider_spec(id: &str) -> Option<&'static ProviderSpec> {
+    PROVIDERS.iter().find(|p| p.id == id)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Provider {
     pub name: &'static str,
     pub base_url: String,
-    pub api_key_env: Option<&'static str>,
-    pub default_model: Option<&'static str>,
     pub json_schema: bool,
-    pub local: bool,
     pub temperature: Option<f64>,
+    pub wire: Wire,
 }
-
-impl Provider {
-    pub fn env_prefix(&self) -> Option<&'static str> {
-        if self.name == "custom" {
-            return None;
-        }
-        self.api_key_env.and_then(|k| k.strip_suffix("_API_KEY"))
-    }
-}
-
-pub const PROVIDER_NAMES: [&str; 6] = [
-    "upstage",
-    "openai",
-    "claude",
-    "gemini",
-    "gemma-local",
-    "custom",
-];
 
 pub fn find_provider(name: &str) -> Option<Provider> {
-    match name {
-        "upstage" => Some(Provider {
-            name: "upstage",
-            base_url: "https://api.upstage.ai/v1".to_string(),
-            api_key_env: Some("UPSTAGE_API_KEY"),
-            default_model: Some("solar-pro4"),
-            json_schema: true,
-            local: false,
-            temperature: Some(TEMPERATURE),
-        }),
-        "openai" => Some(Provider {
-            name: "openai",
-            base_url: "https://api.openai.com/v1".to_string(),
-            api_key_env: Some("OPENAI_API_KEY"),
-            default_model: None,
-            json_schema: true,
-            local: false,
-            temperature: None,
-        }),
-        "claude" => Some(Provider {
-            name: "claude",
-            base_url: "https://api.anthropic.com/v1/".to_string(),
-            api_key_env: Some("ANTHROPIC_API_KEY"),
-            default_model: Some("claude-sonnet-5-5"),
-            json_schema: false,
-            local: false,
-            temperature: None,
-        }),
-        "gemini" => Some(Provider {
-            name: "gemini",
-            base_url: "https://generativelanguage.googleapis.com/v1beta/openai/".to_string(),
-            api_key_env: Some("GEMINI_API_KEY"),
-            default_model: Some("gemini-flash-latest"),
-            json_schema: true,
-            local: false,
-            temperature: Some(TEMPERATURE),
-        }),
-        "gemma-local" => Some(Provider {
-            name: "gemma-local",
-            base_url: "http://localhost:11434/v1".to_string(),
-            api_key_env: None,
-            default_model: Some("gemma4:31b"),
-            json_schema: true,
-            local: true,
-            temperature: Some(TEMPERATURE),
-        }),
-        "custom" => Some(Provider {
-            name: "custom",
-            base_url: String::new(),
-            api_key_env: Some("TRACTUS_LLM_API_KEY"),
-            default_model: None,
-            json_schema: false,
-            local: false,
-            temperature: Some(TEMPERATURE),
-        }),
-        _ => None,
-    }
+    provider_spec(name).map(|p| Provider {
+        name: &p.id,
+        base_url: p.base_url.clone(),
+        json_schema: p.json_schema,
+        temperature: p.temperature.then_some(TEMPERATURE),
+        wire: p.wire,
+    })
+}
+
+fn provider_choices() -> String {
+    PROVIDERS.iter().map(|p| p.id.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -348,25 +351,17 @@ pub fn resolve_all_env(dirs: &[&Path]) -> BTreeMap<String, String> {
     map
 }
 
-const TRACKED_ENV_KEYS: [&str; 17] = [
-    "TRACTUS_LLM_PROVIDER",
-    "TRACTUS_LLM_BASE_URL",
-    "TRACTUS_LLM_MODEL",
-    "TRACTUS_LLM_API_KEY",
-    "TRACTUS_LOCAL_ONLY",
-    "UPSTAGE_API_KEY",
-    "UPSTAGE_BASE_URL",
-    "UPSTAGE_MODEL",
-    "OPENAI_API_KEY",
-    "OPENAI_BASE_URL",
-    "OPENAI_MODEL",
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_BASE_URL",
-    "ANTHROPIC_MODEL",
-    "GEMINI_API_KEY",
-    "GEMINI_BASE_URL",
-    "GEMINI_MODEL",
-];
+static TRACKED_ENV_KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
+    let mut keys: Vec<String> = ["PROVIDER", "BASE_URL", "MODEL", "API_KEY"]
+        .iter()
+        .map(|k| format!("TRACTUS_LLM_{k}"))
+        .collect();
+    keys.push("TRACTUS_LOCAL_ONLY".to_string());
+    for prefix in PROVIDERS.iter().filter_map(ProviderSpec::env_prefix) {
+        keys.extend(["API_KEY", "BASE_URL", "MODEL"].map(|k| format!("{prefix}_{k}")));
+    }
+    keys
+});
 
 pub fn resolve_env_layers(
     overrides: &[(String, String)],
@@ -377,7 +372,7 @@ pub fn resolve_env_layers(
     for dir in dirs.iter().rev() {
         for fname in [".env", ".env.local"] {
             if let Ok(content) = std::fs::read_to_string(dir.join(fname)) {
-                for key in TRACKED_ENV_KEYS {
+                for key in TRACKED_ENV_KEYS.iter() {
                     if let Some(val) = dotenv_value(&content, key).filter(|v| !v.is_empty()) {
                         map.insert(key.to_string(), val);
                     }
@@ -385,7 +380,7 @@ pub fn resolve_env_layers(
             }
         }
     }
-    for key in TRACKED_ENV_KEYS {
+    for key in TRACKED_ENV_KEYS.iter() {
         if let Some(val) = process_env(key).filter(|v| !v.is_empty()) {
             map.insert(key.to_string(), val);
         }
@@ -414,19 +409,21 @@ pub fn resolve_provider(
                 "llm_config",
                 words
                     .choose_provider
-                    .replace("{choices}", &PROVIDER_NAMES.join(", ")),
+                    .replace("{choices}", &provider_choices()),
             )
         })?;
-    let mut provider = find_provider(chosen_name).ok_or_else(|| {
-        LlmError::new(
-            "llm_config",
-            words
-                .unknown_provider
-                .replace("{name}", &format!("'{chosen_name}'"))
-                .replace("{choices}", &PROVIDER_NAMES.join(", ")),
-        )
-    })?;
-    let pre = provider.env_prefix();
+    let (spec, mut provider) = provider_spec(chosen_name)
+        .zip(find_provider(chosen_name))
+        .ok_or_else(|| {
+            LlmError::new(
+                "llm_config",
+                words
+                    .unknown_provider
+                    .replace("{name}", &format!("'{chosen_name}'"))
+                    .replace("{choices}", &provider_choices()),
+            )
+        })?;
+    let pre = spec.env_prefix();
     let use_global =
         chosen_name == "custom" || selected.as_deref().is_none_or(|s| s == chosen_name);
     let get_pair = |global_var: &str, suffix: &str| -> (String, String) {
@@ -464,18 +461,18 @@ pub fn resolve_provider(
         ));
     }
 
-    let loopback = is_loopback(&provider.base_url);
-    if is_local_only(env("TRACTUS_LOCAL_ONLY").as_deref()) && !loopback {
+    let local_only = is_local_only(env("TRACTUS_LOCAL_ONLY").as_deref());
+    if local_only && !is_loopback(&provider.base_url) {
         return Err(LlmError::new(
             "llm_local_only",
             words.local_only_denied.replace("{name}", chosen_name),
         ));
     }
 
-    let api_key = match provider.api_key_env {
+    let api_key = match spec.key_env.as_deref() {
         Some(var) => {
             let val = env(var).unwrap_or_default();
-            if val.is_empty() && !(chosen_name == "custom" && loopback) {
+            if val.is_empty() && spec.needs_key(&provider.base_url) {
                 return Err(LlmError::new(
                     "llm_config",
                     words.missing_env_var.replace("{var}", var),
@@ -492,7 +489,7 @@ pub fn resolve_provider(
         .map(String::from)
         .or_else(|| (!g_model.is_empty()).then_some(g_model))
         .or_else(|| (!s_model.is_empty()).then_some(s_model))
-        .or_else(|| provider.default_model.map(String::from));
+        .or_else(|| spec.model.clone());
 
     let final_model = match resolved_model {
         Some(m) => m,
@@ -505,12 +502,20 @@ pub fn resolve_provider(
         None => String::new(),
     };
 
+    if local_only && is_cloud_model(&provider, &final_model) {
+        return Err(LlmError::new("llm_local_only", words.local_only_denied.replace("{name}", &final_model)));
+    }
+
     Ok((provider, final_model, api_key))
+}
+
+fn is_cloud_model(provider: &Provider, model: &str) -> bool {
+    provider.wire == Wire::Ollama && (model.ends_with(":cloud") || model.ends_with("-cloud"))
 }
 
 static CONTEXT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)context.{0,20}(length|window)|too (long|many tokens)|maximum.{0,20}(context|tokens)|prompt is too long",
+        r"(?i)context.{0,20}(length|window|size)|too (long|many tokens)|maximum.{0,20}(context|tokens)|prompt is too long",
     )
     .expect("valid regex")
 });
@@ -590,8 +595,11 @@ fn extract_error_fields(body_str: &str) -> (String, Option<String>, Option<Strin
                 val = first.clone();
             }
         }
-        if let Some(inner) = val.as_object().and_then(|o| o.get("error")).filter(|v| v.is_object()) {
+        if let Some(inner) = val.as_object().and_then(|o| o.get("error")).filter(|v| v.is_object() || v.is_string()) {
             val = inner.clone();
+        }
+        if let Some(msg) = val.as_str().or_else(|| val.get("detail").and_then(Value::as_str)) {
+            return (msg.to_string(), None, None);
         }
         if let Some(obj) = val.as_object() {
             let code = obj.get("code").and_then(Value::as_str).map(String::from);
