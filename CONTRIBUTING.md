@@ -28,6 +28,7 @@ cd app && pnpm install && pnpm test && pnpm build          # app frontend: vites
 (cd recorder && swift build -c release && swift test)      # recorder (Swift 5.10+)
 (cd recorder/diar && swift build -c release && swift test) # 9+ speaker helper (Swift 6.2+)
 cd app && pnpm tauri dev                                   # run the app (browser preview: http://localhost:1420/preview.html)
+node scripts/check_comments.mjs                            # comment rule (--fix removes what is not allowed)
 scripts/check_words.sh                                     # banned-word check for user-facing text (no output = pass)
 python3 scripts/check_licenses.py                          # copyleft check (npm, Rust)
 scripts/check_pr_title.sh "<title>"                        # PR title check (same as CI)
@@ -139,7 +140,7 @@ The template (`.github/pull_request_template.md`) has four sections and a checkl
 
 The full rules are in [AGENTS.md](AGENTS.md), with details per area in [docs/contributing/invariants.md](docs/contributing/invariants.md). The ones contributors hit most:
 
-- No code comments, and never dates or change history in one. Exceptions: tool directives, `// SAFETY:`, source notices on ported code, and one line for a platform quirk the code cannot show. Explain the reason in the pull request.
+- No code comments, and never dates or change history in one. Exceptions: tool directives, `// SAFETY:`, `// Source:` on ported code, and one `// Quirk:` line for platform behaviour the code cannot show. `node scripts/check_comments.mjs` checks this. Explain the reason in the pull request.
 - Tests assert values a machine consumes, never the wording of documentation or prompts.
 - To change a design decision, update [ARCHITECTURE.md](ARCHITECTURE.md) first. Do not change or add a registered ASR model without benchmarking.
 - User-facing text follows [WORDS.md](WORDS.md) and goes through `t()` with an English entry in `app/src/en/*.ts`.
