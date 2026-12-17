@@ -1,4 +1,3 @@
-/* Tractus 소개 사이트 (GitHub Pages). 앱과 같은 톤: 무채색 바탕, 색은 의미로만(녹음 빨강), macOS 시스템 글꼴. */
 :root {
   --bg: #fbfbfa;
   --fg: #1d1d1f;
@@ -46,7 +45,6 @@ code { font: 0.88em var(--mono); background: var(--wash); padding: 0.1em 0.35em;
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 16px; }
 @media (min-width: 720px) { .wrap { padding: 0 32px; } }
 
-/* 머리 */
 .top { display: flex; align-items: center; gap: 12px; height: 64px; }
 .top .brand { display: flex; align-items: center; gap: 10px; color: var(--fg); font-weight: 650; font-size: 17px; }
 .top .brand img { width: 28px; height: 28px; }
@@ -54,7 +52,6 @@ code { font: 0.88em var(--mono); background: var(--wash); padding: 0.1em 0.35em;
 .top nav a { color: var(--muted); }
 .top nav a[aria-current="page"] { color: var(--fg); font-weight: 600; }
 
-/* 첫 화면 */
 .hero { padding-block: clamp(2.5rem, 2rem + 4vw, 5.5rem) 2rem; }
 .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); margin: 0 0 18px; }
 .eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 4px var(--rec-wash); }
@@ -71,15 +68,13 @@ code { font: 0.88em var(--mono); background: var(--wash); padding: 0.1em 0.35em;
 .demo video { width: 100%; aspect-ratio: 16 / 10; }
 .caption { font-size: 14px; color: var(--subtle); margin: 12px 2px 0; }
 
-/* 구역 */
-section.wrap { margin-top: var(--space-section); } /* .wrap의 margin·padding 단축 속성보다 우선해야 위 여백이 남는다 */
+section.wrap { margin-top: var(--space-section); }
 .kicker { font-size: 14px; font-weight: 600; color: var(--rec); margin: 0 0 10px; }
 h2 { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.7rem); line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 16px; max-width: 22ch; }
 :lang(ko) h2 { max-width: 20em; }
 h3 { font-size: 19px; margin: 0 0 6px; letter-spacing: -0.015em; }
 .sub { color: var(--muted); max-width: 42em; margin: 0 0 36px; }
 
-/* 왜 (번호 목록) */
 .why { display: grid; gap: 0; border-top: 1px solid var(--line); }
 .why li { list-style: none; display: grid; grid-template-columns: 3rem 1fr; gap: 8px 16px; padding: 22px 0; border-bottom: 1px solid var(--line); }
 .why { padding: 0; margin: 0; }
@@ -87,7 +82,6 @@ h3 { font-size: 19px; margin: 0 0 6px; letter-spacing: -0.015em; }
 .why p { margin: 0; color: var(--muted); }
 @media (min-width: 900px) { .why li { grid-template-columns: 3rem 18rem 1fr; } .why h3 { margin: 0; } }
 
-/* 기능: 화면과 글을 번갈아 */
 .feature { display: grid; gap: 24px; align-items: center; margin: 0 0 clamp(3rem, 2rem + 3vw, 5rem); }
 .feature figure { margin: 0; }
 .feature img { border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
@@ -99,7 +93,6 @@ h3 { font-size: 19px; margin: 0 0 6px; letter-spacing: -0.015em; }
   .feature.flip .text { order: 2; }
 }
 
-/* 표 */
 .table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .table th, .table td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -109,14 +102,12 @@ h3 { font-size: 19px; margin: 0 0 6px; letter-spacing: -0.015em; }
 .table .win td:first-child::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rec); margin-right: 8px; vertical-align: 2px; }
 .lower { font-size: 13px; color: var(--subtle); margin: 10px 2px 0; }
 
-/* 코드 */
 pre { margin: 0; padding: 18px 20px; border-radius: var(--radius); background: #111113; color: #e9e9ea; overflow-x: auto; font: 14px/1.6 var(--mono); }
 pre .p { color: #ff6369; }
 pre .c { color: #8a8a91; }
 .split { display: grid; gap: 28px; }
 @media (min-width: 900px) { .split { grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; } }
 
-/* 자주 묻는 질문 */
 .faq details { border-top: 1px solid var(--line); padding: 18px 0; }
 .faq details:last-child { border-bottom: 1px solid var(--line); }
 .faq summary { cursor: pointer; font-weight: 600; font-size: 18px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
@@ -125,7 +116,6 @@ pre .c { color: #8a8a91; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { color: var(--muted); margin: 10px 0 0; max-width: 46em; }
 
-/* 글 (벤치마크) */
 .article { max-width: 760px; }
 .article h1 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.2rem); line-height: 1.1; letter-spacing: -0.03em; margin: 2.5rem 0 12px; }
 .article .meta { color: var(--subtle); font-size: 15px; margin: 0 0 28px; }
@@ -134,7 +124,6 @@ pre .c { color: #8a8a91; }
 .article p, .article li { color: var(--fg); }
 .article ul { padding-left: 1.2em; }
 
-/* 릴리스 노트 (scripts/releases_page.py가 만든다): 목록은 최신순, 버전마다 한 페이지 */
 .release-list { list-style: none; padding: 0; margin: 0; }
 .release-list li { padding: 20px 0; border-top: 1px solid var(--line); }
 .release-list li a { font-size: 1.15rem; }

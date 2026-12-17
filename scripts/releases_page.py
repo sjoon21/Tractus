@@ -1,12 +1,3 @@
-"""릴리스 노트 페이지: docs/releases/v*.md → <사이트>/releases/ (영어)·<사이트>/ko/releases/ (한국어).
-
-버전마다 한 페이지(앱의 업데이트 칸이 `releases/v<버전>/`을 연다)와, 최신순 목록 한 페이지를 만든다.
-파일 모양: 앞머리(version·date·summary·summary_en) + 한국어 본문 + (선택) `---` 뒤 `## English` 본문.
-영어 본문이 없는 옛 버전은 영어 페이지에 한국어 본문을 싣는다. sitemap.xml에 페이지를 더한다.
-실행: scripts/site.sh가 부른다 (uv run --no-project --with markdown-it-py python scripts/releases_page.py <사이트>).
-release.sh는 `--release-texts`로 앱 업데이트 칸에 보일 짧은 글과 GitHub 릴리스 본문을 꺼낸다(표준 라이브러리만).
-"""
-
 from __future__ import annotations
 
 import html
@@ -41,7 +32,7 @@ class Release:
     version: str
     date: str
     summary: dict[str, str]
-    body: dict[str, str]  # 언어 → Markdown (제목 줄 뺌)
+    body: dict[str, str]
     ko_only: bool
 
     @property
@@ -50,7 +41,6 @@ class Release:
 
 
 def parse(path: Path) -> Release:
-    """앞머리를 읽고 본문을 한국어·영어로 나눈다. 앞머리 키가 빠지면 멈춘다(조용히 빈 페이지를 내지 않게)"""
     text = path.read_text(encoding="utf-8")
     m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
     if not m:
@@ -63,16 +53,15 @@ def parse(path: Path) -> Release:
         raise SystemExit(f"{path}: 버전 모양이 아닙니다: {meta['version']}")
     parts = EN_SPLIT.split(m.group(2), maxsplit=1)
     strip = lambda s: re.sub(r"\A\s*# .*\n", "", s).strip()  # noqa: E731 — 페이지가 제목을 따로 그린다
-    ko = strip(parts[0]).replace(" (English below)", "")  # 한국어 페이지에는 영어가 없다
+    ko = strip(parts[0]).replace(" (English below)", "")
     en = strip(parts[1]) if len(parts) > 1 else ko
     return Release(meta["version"], meta["date"], {"ko": meta["summary"], "en": meta["summary_en"]}, {"ko": ko, "en": en}, len(parts) == 1)
 
 
 def page(lang: str, depth: int, path: str, title: str, description: str, main: str) -> str:
-    """사이트의 다른 페이지(benchmark)와 같은 머리·꼬리. depth = 사이트 뿌리까지 올라갈 단계 수"""
     T = TEXT[lang]
     up = "../" * depth
-    root = up if lang == "en" else "../" * (depth - 1)  # 한국어 페이지는 ko/ 아래라 홈이 한 단계 위
+    root = up if lang == "en" else "../" * (depth - 1)
     en_url, ko_url = f"{SITE}{path}", f"{SITE}ko/{path}"
     other = f"{up}ko/{path}" if lang == "en" else f"{up}{path}"
     other_lang = "ko" if lang == "en" else "en"
@@ -132,8 +121,7 @@ def write(out: Path, rel: str, text: str) -> None:
 
 
 def build(src: Path, out: Path) -> list[str]:
-    """페이지를 쓰고 sitemap에 넣을 경로(영어 기준, 뿌리 기준)를 돌려준다"""
-    from markdown_it import MarkdownIt  # 페이지를 만들 때만 (release.sh의 글 꺼내기는 표준 라이브러리로 돈다)
+    from markdown_it import MarkdownIt
 
     MD = MarkdownIt("commonmark", {"html": False}).enable("table")
     releases = sorted((parse(p) for p in src.glob("v*.md")), key=lambda r: r.key, reverse=True)
@@ -181,7 +169,6 @@ def add_to_sitemap(out: Path, paths: list[str]) -> None:
 
 
 def release_texts(path: Path, out: Path) -> None:
-    """release.sh용: notes.txt(latest.json notes: 앱의 업데이트 칸이 앞 3줄을 보인다) + body.md(GitHub 릴리스 본문)"""
     r = parse(path)
     ko_url, en_url = f"{SITE}ko/releases/v{r.version}/", f"{SITE}releases/v{r.version}/"
     (out / "notes.txt").write_text(f"{r.summary['ko']}\n{r.summary['en']}\n{ko_url}\n", encoding="utf-8")

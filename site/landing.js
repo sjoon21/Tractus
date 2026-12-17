@@ -1,17 +1,14 @@
-// Tractus 소개 첫 페이지의 움직임과 GitHub 실시간 숫자. 없어도 페이지는 다 읽힌다(점진적 향상).
-// 참고한 것: magicui FlickeringGrid·BorderBeam·NumberTicker, react-bits BlurText (모두 React라 바닐라로 다시 짰다).
+// Source: magicui FlickeringGrid, BorderBeam, NumberTicker (MIT), react-bits BlurText
 (() => {
   const root = document.documentElement;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const REPO = "sjoon21/Tractus";
 
-  // ── 떠 있는 메뉴: 내려가면 그림자 ──
   const nav = document.querySelector(".nav");
   const onScroll = () => nav && nav.classList.toggle("scrolled", scrollY > 24);
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  // ── 제목 단어가 흐림에서 또렷해진다 (react-bits BlurText) ──
   const h1 = document.querySelector("h1[data-blur]");
   if (h1 && !reduce) {
     h1.querySelectorAll(".w").forEach((w, i) => {
@@ -22,14 +19,12 @@
     });
   }
 
-  // ── 보일 때 나타나기 ──
   const io = new IntersectionObserver(
     (es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }),
     { rootMargin: "0px 0px -10% 0px", threshold: 0.12 },
   );
   document.querySelectorAll(".reveal, .bars").forEach((el) => io.observe(el));
 
-  // ── 반짝이는 격자 (magicui FlickeringGrid) ──
   const canvas = document.querySelector(".hero-bg canvas");
   if (canvas) {
     const ctx = canvas.getContext("2d");
@@ -65,7 +60,6 @@
     if (!reduce) requestAnimationFrame(tick);
   }
 
-  // ── 3단계 둘러보기: 저절로 넘어가고, 누르면 그 단계 ──
   const tour = document.querySelector("[data-tour]");
   if (tour) {
     const steps = [...tour.querySelectorAll(".step")];
@@ -102,7 +96,6 @@
     raf = requestAnimationFrame(loop);
   }
 
-  // ── 상자 위 커서 빛 ──
   document.querySelectorAll(".card").forEach((c) => {
     c.addEventListener("pointermove", (e) => {
       const r = c.getBoundingClientRect();
@@ -111,7 +104,6 @@
     });
   });
 
-  // ── 검색 상자에 질의가 쳐진다 ──
   const typed = document.querySelector(".search .typed");
   if (typed && !reduce) {
     const qs = JSON.parse(typed.dataset.queries || "[]");
@@ -126,7 +118,6 @@
     if (qs.length) setTimeout(() => { del = true; step(); }, 2600);
   }
 
-  // ── 숫자가 올라간다 (magicui NumberTicker) ──
   const tickTo = (el, to, digits = 0) => {
     const fmt = new Intl.NumberFormat(root.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
     if (reduce) { el.textContent = fmt.format(to); return; }
@@ -142,8 +133,6 @@
   }), { threshold: 0.5 });
   document.querySelectorAll("[data-count]").forEach((el) => countIO.observe(el));
 
-  // ── GitHub 실시간 숫자 (실패하면 HTML에 적힌 값 그대로) ──
-  // GitHub 통계는 처음 부르면 202(계산 중)와 빈 몸을 준다: 몇 번 더 묻고, 그래도 없으면 저장하지 않는다
   const cached = async (key, url, tries = 4) => {
     const k = `tractus:${key}`;
     try { const c = JSON.parse(sessionStorage.getItem(k) || "null"); if (c && Date.now() - c.t < 30 * 60e3) return c.d; } catch {}
@@ -175,7 +164,6 @@
     if (dmg) document.querySelectorAll('[data-dl="mac"]').forEach((a) => { a.href = dmg.browser_download_url; });
   }).catch(() => {});
 
-  // 최근 52주 커밋 → 작은 곡선 + 지난 4주 변경 수. 처음 부르면 202(계산 중)일 수 있어 그때는 그냥 둔다
   const spark = document.querySelector("svg.spark");
   cached("activity", `https://api.github.com/repos/${REPO}/stats/commit_activity`).then((weeks) => {
     if (!Array.isArray(weeks) || !weeks.length) return;

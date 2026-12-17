@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# 빌드 산출물 지우기: 크기를 보여 주고, 확인을 받고, 다시 만들 수 있는 것만 지웁니다. 안내서는 docs/setup.md.
-# 절대 지우지 않는 것: .venv, models/, data/, 노트(TRACTUS_HOME), 소스. 다음 scripts/install.sh 가 지운 것을 다시 만듭니다.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
-# 기본: 컴파일 산출물. --all: 의존성 폴더까지 (다시 받아야 하므로 인터넷이 필요합니다)
 TARGETS=(app/src-tauri/target recorder/.build recorder/diar/.build)
 ALL_EXTRA=(app/node_modules)
 YES=0
@@ -38,7 +35,6 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# 이 저장소의 실행 파일이 돌고 있으면 멈춘다 (앱 번들·개발 빌드·녹음 프로그램은 target/.build 안에서 실행된다)
 if [ "$FORCE" -eq 0 ]; then
   for rel in app/src-tauri/target recorder/.build recorder/diar/.build; do
     pat="$(printf '%s' "$REPO/$rel/" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
@@ -49,7 +45,6 @@ if [ "$FORCE" -eq 0 ]; then
   done
 fi
 
-# 지울 것만 추린다. 저장소 밖을 가리키는 링크(심볼릭 링크)는 건드리지 않는다.
 FOUND=()
 for rel in "${TARGETS[@]}"; do
   path="$REPO/$rel"

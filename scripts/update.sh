@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tractus 업데이트: 최신 코드를 받아(git pull --ff-only) 바뀐 커밋을 보여 주고, scripts/install.sh 로 다시 설치합니다.
-# 여러 번 실행해도 안전합니다. 안내서는 docs/setup.md.
 set -euo pipefail
 
 usage() {
@@ -15,7 +13,6 @@ usage() {
 USAGE
 }
 
-# 스크립트 전체를 함수 안에 둔다: pull 로 이 파일이 바뀌어도 bash 가 이미 다 읽어 둔 것을 실행한다
 main() {
   local repo check=0 args=() arg
   repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

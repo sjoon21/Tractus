@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# 릴리스 묶음 만들기: 미리 만든 앱(scripts/build_app_bundle.sh) → 업데이트용 Tractus.app.tar.gz + 서명(.sig) → latest.json → .dmg(scripts/make_dmg.sh) → sha256.
-# 앱 안의 업데이트 확인(tauri-plugin-updater)은 공개 저장소 정식 릴리스의 latest.json(releases/latest/download/latest.json)만 본다.
-# tauri build 가 만드는 tar.gz 는 쓰지 않는다: build_app_bundle.sh 의 마지막 ad-hoc 재서명 전 것이라 쓸모가 없다. 여기서는 최종 서명된 앱을 직접 압축한다.
-# 서명 키: 개인 키 ~/.tauri/tractus.key (비밀번호 없음, 저장소 밖), 공개 키는 app/src-tauri/tauri.conf.json 의 plugins.updater.pubkey. 개인 키 내용은 어디에도 찍지 않는다.
-# 기본은 --dry-run: gh release create 명령을 출력만 한다. --publish 를 주면 실제로 만든다(리드가 쓴다).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -74,7 +69,6 @@ step "사전 조건 확인 (버전 $VERSION)"
 for t in tar shasum python3 pnpm codesign; do
   if command -v "$t" >/dev/null 2>&1; then ok "$t"; else fail "$t 이(가) 없습니다"; fi
 done
-# 서명 키: 환경변수(키 문자열)가 있으면 그것, 아니면 파일. 내용은 읽지도 찍지도 않는다
 if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then ok "서명 키: TAURI_SIGNING_PRIVATE_KEY"
 elif [ -f "$KEY" ]; then ok "서명 키: $KEY"
 else fail "서명 키가 없습니다: $KEY  (cd app && pnpm tauri signer generate -w ~/.tauri/tractus.key --ci)"; fi
@@ -96,7 +90,7 @@ mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd -P)"
 
 if [ -z "$APP" ]; then
   step "1. 앱 만들기 (scripts/build_app_bundle.sh)"
-  "$REPO/scripts/build_app_bundle.sh" --out "$OUT/app.noindex" $WITH_FLUID $ALLOW_HOST_MINOS   # .noindex: Spotlight가 사본을 앱으로 띄우지 않게
+  "$REPO/scripts/build_app_bundle.sh" --out "$OUT/app.noindex" $WITH_FLUID $ALLOW_HOST_MINOS
   APP="$OUT/app.noindex/Tractus.app"
 fi
 APP="$(cd "$APP" && pwd -P)"
@@ -107,14 +101,11 @@ codesign --verify --deep --strict "$APP" || { echo "앱 서명 검증에 실패�
 step "2. 업데이트용 압축 (앱 폴더가 아카이브 루트)"
 TGZ="$OUT/Tractus.app.tar.gz"
 DMG="$OUT/Tractus-$VERSION-arm64.dmg"
-# 지난 실행의 산출물을 먼저 모두 지운다: 중간에 실패해도 새 tar.gz 와 옛 latest.json·dmg 가 한 폴더에 섞여 올라가지 않게
 rm -f "$TGZ" "$TGZ.sig" "$OUT/latest.json" "$DMG" "$DMG.sha256"
-# COPYFILE_DISABLE=1: macOS tar 가 넣는 ._* (리소스 포크·xattr) 를 뺀다. 서명은 ditto 처럼 그대로 보존된다
 (cd "$(dirname "$APP")" && COPYFILE_DISABLE=1 tar czf "$TGZ" "$(basename "$APP")")
 ok "$TGZ ($(du -h "$TGZ" | awk '{print $1}'))"
 
 step "3. 서명 (tauri signer)"
-# 개인 키는 파일 경로(-f) 또는 TAURI_SIGNING_PRIVATE_KEY 로만 넘긴다. 비밀번호 없는 키라 -p "" 로 물어보지 않게 한다
 SIGN_KEY=(); [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || SIGN_KEY=(-f "$KEY")
 (cd "$REPO/app" && pnpm --silent tauri signer sign ${SIGN_KEY[@]+"${SIGN_KEY[@]}"} -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" --app-version "$VERSION" "$TGZ" >/dev/null)
 [ -s "$TGZ.sig" ] || { echo "서명 파일이 만들어지지 않았습니다: $TGZ.sig" >&2; exit 1; }

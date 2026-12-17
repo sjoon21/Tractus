@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Windows Tractus NSIS 설치본을 만든다 (Pure Rust CLI + onnxruntime.dll, Python 미포함).
-# Windows(Git Bash)에서 실행한다 (.github/workflows/windows-bundle.yml).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -8,7 +6,6 @@ OUT="$REPO/dist/windows"
 FFMPEG_DIR=""
 CHECK_ONLY=0
 
-# 고정된 onnxruntime Windows x64 wheel(순수 C API DLL만 추출, Python 런타임 미포함)
 ORT_WHL_URL="https://files.pythonhosted.org/packages/a9/3e/27039badc39a1b01628b6b40b1ff1bf4a886e6dfb2f311c483606b7c86f7/onnxruntime-1.32.0-cp312-cp312-win_amd64.whl"
 ORT_WHL_FILE="onnxruntime-1.32.0-cp312-cp312-win_amd64.whl"
 ORT_WHL_SHA256="efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40"
@@ -68,7 +65,6 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd -P)"
 CACHE="$OUT/.cache"
 mkdir -p "$CACHE"
-# Tauri Windows 리소스 경로는 CARGO_MANIFEST_DIR(D:)과 같은 드라이브에 있어야 한다(/tmp는 C:라 실패).
 STAGE="$OUT/.stage"
 rm -rf "$STAGE"
 trap 'rm -rf "$STAGE"' EXIT

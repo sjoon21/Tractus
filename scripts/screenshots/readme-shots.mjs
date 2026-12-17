@@ -1,6 +1,3 @@
-// README 스크린샷: 미리보기(가짜 데이터)를 찍고 macOS 창 테두리를 입혀 투명 배경 PNG로 저장
-// 실행: scripts/screenshots/make_shots.sh [--lang en]  (→ docs/images/*.png, 영어는 docs/images/en/*.png)
-// 직접: node readme-shots.mjs <출력 폴더> [ko|en]  (playwright-core가 있는 폴더에서, 미리보기 서버 `cd app && pnpm dev` 필요)
 import { chromium } from "playwright-core";
 const OUT = process.argv[2];
 const EN = process.argv[3] === "en";
@@ -11,8 +8,8 @@ const L = EN
 const scenes = [
   { name: "note", steps: [["text", L.note], ["wait", 700], ["text", "0:34"], ["wait", 300]] },
   { name: "home", steps: [["wait", 900]] },
-  { name: "ask", steps: [["text", L.note], ["wait", 600], ["dock", L.ask], ["wait", 300], ["type", L.question], ["key", "Enter"], ["wait", 1500]] }, // 택트 단추 → 메뉴 입력칸(autoFocus)에 질문 → Enter
-  { name: "record", steps: [["role", "button", L.record], ["wait", 9000]] }, // 파형이 화면을 채우게 기다린다
+  { name: "ask", steps: [["text", L.note], ["wait", 600], ["dock", L.ask], ["wait", 300], ["type", L.question], ["key", "Enter"], ["wait", 1500]] },
+  { name: "record", steps: [["role", "button", L.record], ["wait", 9000]] },
   { name: "memo", steps: [["text", L.memo], ["wait", 700]] },
   { name: "settings", steps: [["text", L.settings], ["wait", 700]] },
 ];
@@ -20,7 +17,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 for (const scheme of ["light", "dark"]) {
   for (const sc of scenes) {
     const page = await browser.newPage({ viewport: { width: W, height: H }, colorScheme: scheme, deviceScaleFactor: DPR });
-    await page.addInitScript(() => { // 깨끗한 화면: 기능 안내·시작 안내 카드 끔 (demo-app.mjs와 같다)
+    await page.addInitScript(() => {
       localStorage.setItem("tractus.tips", JSON.stringify({ seen: [], off: true }));
       localStorage.setItem("tractus.onboarding", JSON.stringify({ dismissed: true, sampleOpened: true, enhancedSeen: true, tactIntro: true }));
     });
@@ -30,7 +27,7 @@ for (const scheme of ["light", "dark"]) {
       if (k === "wait") await page.waitForTimeout(a);
       else if (k === "text") await page.getByText(a, { exact: false }).first().click();
       else if (k === "role") await page.getByRole(a, { name: b, exact: true }).first().click();
-      else if (k === "dock") await page.getByRole("toolbar").getByRole("button", { name: a, exact: true }).click(); // 사이드바의 같은 이름 단추(⌘J)와 가른다
+      else if (k === "dock") await page.getByRole("toolbar").getByRole("button", { name: a, exact: true }).click();
       else if (k === "type") await page.keyboard.type(a);
       else if (k === "key") await page.keyboard.press(a);
     }
@@ -38,7 +35,6 @@ for (const scheme of ["light", "dark"]) {
     await page.waitForTimeout(300);
     const shot = (await page.screenshot()).toString("base64");
     await page.close();
-    // 창 테두리: 둥근 모서리, 얇은 선, 그림자, 사이드바 위의 신호등 단추
     const frame = await browser.newPage({ viewport: { width: W + 120, height: H + 120 }, deviceScaleFactor: DPR });
     const border = scheme === "dark" ? "rgba(255,255,255,.14)" : "rgba(0,0,0,.14)";
     await frame.setContent(`<html><body style="margin:0;background:transparent">

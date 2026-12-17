@@ -1,5 +1,3 @@
-# Checks that the PR title (which becomes the squash commit subject) follows CONTRIBUTING.md#commit-and-pr-titles.
-# Runs again when the title is edited. Untrusted title goes through env, never ${{ }} inside run.
 name: PR title
 
 on:
@@ -12,7 +10,6 @@ permissions:
 jobs:
   title:
     name: PR title
-    # Dependabot writes a lowercase "bump" after the prefix; its titles are machine-made.
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

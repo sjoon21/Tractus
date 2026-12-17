@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# README 데모 GIF(docs/images/demo.gif) 다시 만들기: 앱 미리보기(가짜 데이터) 녹화 + Claude Code 답 화면 → GIF.
-# `--lang en`이면 영어 화면·영어 가짜 데이터로 docs/images/demo-en.gif를 만든다.
-# 필요: Google Chrome, ffmpeg, Node. 미리보기 서버가 떠 있어야 한다: (cd app && pnpm dev) → http://localhost:1420/preview.html
-# playwright-core는 저장소 의존성에 넣지 않고 임시 폴더에 받는다. 터미널 화면의 답은 실제 플러그인 답(가상 회의)을 줄인 것이다.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"
 LANG_ARG=ko

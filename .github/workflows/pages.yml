@@ -1,4 +1,3 @@
-# 소개 사이트(site/) → GitHub Pages (https://sjoon21.github.io/Tractus/). 스크린샷은 scripts/site.sh가 docs/images에서 모은다
 name: Pages
 
 on:
@@ -24,7 +23,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # 릴리스 노트 페이지(markdown-it-py)
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: scripts/site.sh _site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
