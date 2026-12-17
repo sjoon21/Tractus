@@ -67,7 +67,7 @@ AI 공급자 설정은 `settings.json`에 둔다(`llm_default`, `llm_profiles`, 
 | 시작 점검 | 처음 실행 때 한 번 저절로 열리고 설정·첫 화면에서 다시 연다. 시스템·도구·모델·권한 안내·AI 키 행과 고치는 길 | `tractus doctor --json` + 앱이 쓰는 실행 파일 경로 확인 |
 | 기능 잠금 | `useCapabilities()`의 `can(id)`가 `{ok}` 또는 `{ok: false, reason, fix}`를 준다. `GatedButton`(`aria-disabled` + 이유 팝오버)·`GateHint`(이유 한 줄)가 그린다. 점검을 못 읽으면 막지 않는다 | `doctor`의 `capabilities[].ready·missing` |
 
-- 새 기능이 모델을 쓰면 코어 `crates/tractus-core/src/models_registry.rs`에 선언하고 앱에서 `caps.ts`의 `decide`에 이유 문장을 더한 뒤 `GatedButton`·`GateHint`로 막는다(CLAUDE.md).
+- 새 기능이 모델을 쓰면 코어 `crates/tractus-core/src/models_registry.rs`에 선언하고 앱에서 `caps.ts`의 `decide`에 이유 문장을 더한 뒤 `GatedButton`·`GateHint`로 막는다(AGENTS.md).
 - 개발 중에 Tauri 없이 화면을 보려면 `window.__TAURI_INTERNALS__.invoke`를 가짜로 채운 임시 HTML을 Vite로 띄워 Chrome 헤드리스로 찍는다(커밋하지 않는다). 받기는 가짜 `job` 이벤트를 `listen` 콜백에 흘려 확인한다.
 - Rust 테스트: `cargo test models`(인수 검증·느슨한 읽기·받기 한 번에 하나·SIGTERM 멈추기·실제 코어 출력 모양). 실제 코어를 띄우는 것은 `cargo test -- --ignored real_core`(임시 폴더만 쓴다), 작은 VAD(1.3 MB) 하나를 실제로 받는 것은 `cargo test -- --ignored real_core_download`(네트워크).
 

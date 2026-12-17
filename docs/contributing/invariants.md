@@ -1,36 +1,12 @@
-# Tractus — 에이전트 작업 지침
+# 세부 규칙과 불변식
 
-Local-first 노트·녹음 앱이다(메모·노트가 본체이고, 녹음은 텍스트 변환·요약·AI 질문·검색으로 확장하는 기능이다). **macOS(Apple Silicon · MLX)**와 **Windows(x64 · ONNX Runtime)** 로컬 기기에서 녹음·텍스트 변환·저장·스마트 검색을 순수 Rust로 직접 처리하고, AI 요약·노트 완성·택트만 OpenAI 호환 API로 호출한다. 설계 결정 원본은 [ARCHITECTURE.md](ARCHITECTURE.md)와 [docs/design/rust-core.md](docs/design/rust-core.md)다.
-
-## 커밋·PR 규약
-
-- **커밋 메시지·PR 제목·PR 본문은 영어로 쓴다**(전역 규칙보다 이 저장소 규칙을 우선한다).
-- 형식은 [CONTRIBUTING.md](CONTRIBUTING.md#commit-and-pr-titles)의 `[Type] scope: Summary`(예: `[Fix] recorder: Align track end with duration on stop`, 릴리스는 `[Release] vX.Y.Z`만)이고 `.github/workflows/pr-title.yml` → `scripts/check_pr_title.sh`가 검사한다.
-- 브랜치는 `<type>/<짧은-이름>` 형식을 따른다. 릴리스 PR에 기능·수정을 섞지 않는다.
-
-## 워크스페이스 구조 (`Pure Rust`)
-
-Python 코어(`src/tractus/`)·`uv`·`pytest`는 `v0.7.0`~`v0.7.1`에서 제거했다. 모든 핵심 로직과 CLI·MCP·앱 백엔드는 저장소 루트 Cargo 워크스페이스(`Cargo.toml`)에서 빌드한다.
-
-| 경로 | 역할 |
-| --- | --- |
-| `crates/tractus-core` | 노트 저장·파일 잠금(`store`, `notes`, `organize`, `attach`, `deferred`), 음성 앞단(`audio`, `vad`, `diarize`, `asr`, `itn`, `mel`, `fbank`, `align`, `live`, `voices`), AI 스키마·프롬프트(`prompts`, `summary_templates`, `summary_io`, `minutes`, `polish`, `ask`, `assets/`), 내보내기(`export`, `docx`, `obsidian`), 임베딩 규약(`embed`), 모델 레지스트리·점검(`models_registry`, `models_ops`, `doctor`) |
-| `crates/tractus-index` | SQLite FTS5 음절 bigram + `sqlite-vec` 하이브리드 검색·증분 색인·질의 근거 수집(`ask_search`) |
-| `crates/tractus-llm` | OpenAI 호환 HTTP/SSE LLM 클라이언트(`client`, `provider`), AI 워크플로(`workflows`), 이어받기 모델 다운로더(`models_download`) |
-| `crates/tractus-mlx` | macOS Apple Silicon MLX 추론(`dlopen` `libmlxc.dylib`): Silero VAD, Qwen3-ASR/ForcedAligner/Embedding, KURE-v3, Whisper, Nemotron-3-Diarization, CAM++ ONNX-on-MLX |
-| `crates/tractus-onnx` | Windows 및 크로스플랫폼 ONNX Runtime(`ort` `load-dynamic`) 추론: Silero VAD, Qwen3-ASR, KURE-v3 INT8, CAM++ |
-| `crates/tractus-cli` | CLI 및 stdio JSON-RPC MCP 서버를 담은 단일 네이티브 `tractus` 바이너리 |
-| `app/src-tauri` | Tauri 2 데스크톱 백엔드(`tractus-core`·`tractus-index`·`tractus-llm`·`tractus-mlx` 프로세스 내 직결 + CLI 작업 관리) |
-| `app/src` | React 19 + TypeScript + Tailwind CSS v4 프런트엔드 |
-| `recorder/` | macOS Swift 녹음기(`tractus-rec`)·9명 이상 화자 헬퍼(`tractus-diar`, FluidAudio) 및 `recorder/win/` Windows Rust WASAPI 녹음기(`tractus-rec.exe`) |
-
-환경변수는 `.env.example`을 참고한다. 개발·CLI 실행 시 셸 > `.env.local` > `.env` 순으로 읽는다.
+[AGENTS.md](../../AGENTS.md)의 규칙을 영역별로 자세히 적은 문서다. 고치려는 영역의 절만 읽는다. 여기 적힌 내용도 AGENTS.md와 똑같이 지킨다.
 
 ## 앱 화면·문구·다국어 규칙
 
-- **디자인:** 화면을 만들거나 고치기 전에 [app/DESIGN.md](app/DESIGN.md)를 읽는다. 새 CSS 파일·색 상수를 만들지 않고 `app/src/theme.css` 토큰과 `app/src/components/ui/` 부품을 쓴다. 화면 확인은 `pnpm --dir app dev` 중 `/preview.html`(가짜 데이터)에서 라이트·다크, 폭 900·1280·1600으로 한다.
+- **디자인:** 화면을 만들거나 고치기 전에 [app/DESIGN.md](../../app/DESIGN.md)를 읽는다. 새 CSS 파일·색 상수를 만들지 않고 `app/src/theme.css` 토큰과 `app/src/components/ui/` 부품을 쓴다. 화면 확인은 `pnpm --dir app dev` 중 `/preview.html`(가짜 데이터)에서 라이트·다크, 폭 900·1280·1600으로 한다.
 - HTML 문자열 테스트가 `aria-disabled`·`disabled`를 찾으므로 클래스 이름에 쓰지 않고 `gated:`·`off:`를 쓴다.
-- **UI 용어·금지어:** 사용자에게 보이는 문구(앱 UI·`aria-label`·토스트·내보내기·오류)를 고치기 전에 [WORDS.md](WORDS.md)를 읽고 커밋 전 `scripts/check_words.sh`를 돌린다. 출력이 없어야 통과다.
+- **UI 용어·금지어:** 사용자에게 보이는 문구(앱 UI·`aria-label`·토스트·내보내기·오류)를 고치기 전에 [WORDS.md](../../WORDS.md)를 읽고 커밋 전 `scripts/check_words.sh`를 돌린다. 출력이 없어야 통과다.
   - 화면의 대상은 `노트`다(`회의`는 `대면 회의` 등 현실 상황에만 쓰며 필요 시 줄 끝 `words-ok`). 코드·CLI·JSON의 `meeting`은 유지한다.
   - 화면에는 `대화 내용`·`텍스트로 변환`·`참석자`·`단어 싱크`·`사전`·`스마트 검색`을 쓰고 `전사`·`세그먼트`·`화자`·`색인`·`s0012`·`S1`은 노출하지 않는다.
 - **다국어(`i18n`):**
@@ -75,7 +51,12 @@ Python 코어(`src/tractus/`)·`uv`·`pytest`는 `v0.7.0`~`v0.7.1`에서 제거�
 
 ## LLM · 프라이버시 · 플러그인 규칙
 
-- **LLM 공급자 (`crates/tractus-llm`):** `upstage`, `openai`, `claude`, `gemini`, `custom`, `gemma-local`. OpenAI 호환 API 키 방식만 사용하며 `claude -p`·`codex exec`·`agy` 같은 구독형 CLI 연동과 Python/LiteLLM 추가는 금지한다.
+- **LLM 공급자 (`crates/tractus-llm`):** `upstage`, `openai`, `claude`, `gemini`, `custom`, `gemma-local`. 연결 방식은 **공급자마다 공식 문서가 허용하는 것만** 쓴다(2026-12-17 소유자 결정, 이전의 "구독형 연동 전부 금지"를 바꿈). Python/LiteLLM은 추가하지 않는다.
+  - **API 키:** 모든 공급자의 기본 방식이다. OpenRouter는 공식 OAuth(PKCE)로 사용자 키를 받는 방식도 허용한다.
+  - **Claude 구독:** 앱이 Claude.ai 로그인을 제공하거나 구독 계정으로 요청을 보내지 않는다([공식 문서](https://code.claude.com/docs/en/legal-and-compliance)). Claude는 API 키와 MCP로 연결한다.
+  - **ChatGPT 요금제:** OpenAI의 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 공식 흐름으로만 검토하며, 이 프로젝트가 쓸 수 있는지 확인하기 전에는 넣지 않는다.
+  - **다른 도구의 로그인:** `~/.codex/auth.json`, Claude Code 자격 증명 같은 파일을 읽거나 복사하지 않는다. `agy`는 약관 때문에 공급자로 호출하지 않는다.
+  - **MCP:** Claude Code·Codex 설정은 사용자가 화면에서 연결을 누르고 바뀔 내용을 확인한 뒤에만 고친다.
 - **프로토콜·보안 규칙:**
   - `reqwest` + `rustls`를 쓰며 HTTP `3xx` 리다이렉트는 따라가지 않는다. 회사망 프록시/인증서 환경 때문에 시스템 루트 인증서 신뢰를 유지한다.
   - `Claude` 및 `OpenAI` 일부 계열 제약으로 `Provider::temperature`가 `None`인 공급자는 temperature를 보내지 않고, 나머지는 `0.2`를 보낸다.
@@ -96,36 +77,3 @@ Python 코어(`src/tractus/`)·`uv`·`pytest`는 `v0.7.0`~`v0.7.1`에서 제거�
   - 번들 변경 시 저장소 밖 `/tmp` 등에서 `env -i`로 실행 검증하고 CI `.github/workflows/{bundle-smoke,windows-bundle}.yml`을 확인한다.
 - **인앱 업데이트 및 릴리스:** macOS 번들에서만 `Tauri updater`를 켠다(자동 설치 금지, `scripts/release.sh` + `~/.tauri/tractus.key` 서명, 또는 손으로 돌리는 `.github/workflows/release.yml` + Secrets `TAURI_SIGNING_PRIVATE_KEY`). 릴리스마다 `docs/releases/v<버전>.md`를 함께 올린다(`tests/test_releases_page.py` 검증).
 - **Windows 지원 (`docs/windows/README.md`, `recorder/win/`):** `tractus-rec.exe`는 Swift `tractus-rec`과 `docs/desktop.md` §1 계약을 공유한다(`recorder/win/tests/contract.rs`). Windows ONNX는 `vad`, `asr-std`, `KURE-v3` 스마트 검색을 지원하며 macOS 동작에 회귀가 없어야 한다.
-
-## 자주 쓰는 검증·빌드·CLI 명령
-
-```bash
-# 1. 저장소 필수 검증 (CI 동일 기준)
-cargo test --locked --workspace --manifest-path app/src-tauri/Cargo.toml
-cargo clippy --locked --workspace --all-targets --manifest-path app/src-tauri/Cargo.toml -- -D warnings
-pnpm --dir app test
-pnpm --dir app build
-(cd recorder && swift build -c release && swift test)
-python3 -m unittest discover -s tests -v
-python3 scripts/check_licenses.py --only npm && python3 scripts/check_licenses.py --only cargo
-scripts/check_words.sh
-scripts/check_pr_title.sh "[Type] scope: Summary"
-
-# 2. Windows 크로스 컴파일 / E2E / 사이트·문서 도구
-cargo check --locked -p tractus-core -p tractus-onnx --tests --manifest-path app/src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
-scripts/e2e/smoke.sh
-scripts/bootstrap.sh --check && scripts/install.sh --check
-
-# 3. tractus CLI (번들 또는 app/src-tauri/target/release/tractus)
-tractus doctor --json
-tractus models list [--json]
-tractus models download --preset standard
-TRACTUS_EMBED=kure tractus index            # kure (기본) | qwen (macOS 선택)
-tractus search "<질의>"
-tractus transcribe <파일> [--no-align] [--diarizer auto|nemotron|fluid]
-tractus summarize <meeting_id> [--template brief]
-echo "질문" | tractus ask [--meeting <id>] [--from/--to YYYY-MM-DD] [--save]
-tractus llm test [--provider P] [--model M]
-tractus export <meeting_id> --format docx --out 회의.docx
-tractus obsidian <meeting_id> --vault <볼트>
-```

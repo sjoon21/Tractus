@@ -19,7 +19,7 @@
 1. **등록 목록 + 직접 추가.** 앱이 측정한 엔진 목록과 함께, 사용자가 HF 저장소 ID로 지원 계열(Qwen3-ASR·Whisper·SenseVoice)의 모델을 추가한다. 받은 뒤 `config.json`의 `model_type`으로 계열을 확인한다.
 2. **라이선스 표기가 없는 모델도 측정 결과가 좋으면 목록에 넣는다. 경고 문구를 붙이지 않는다.** 사용자가 자기 Mac에 받아 자기가 쓰는 모델이고 앱은 돈을 받지 않는다(소유자). 모델 정보의 `라이선스` 칸은 다른 모델과 같은 자리에 사실대로 적는다(`표기 없음`).
 3. **엔진을 바꾸지 않는 것:** 실시간 텍스트 변환은 Qwen3-ASR 0.6B 그대로다(지연 측정 기준이 그 모델이다). 단어 싱크(Qwen3-ForcedAligner)는 띄어쓰기가 있는 출력이면 엔진과 상관없이 돈다.
-4. **새 엔진은 `bench/`로 잰 뒤에 목록에 넣는다**(CLAUDE.md 규칙). 직접 추가는 사용자의 선택이라 측정을 요구하지 않는다.
+4. **새 엔진은 `bench/`로 잰 뒤에 목록에 넣는다**(AGENTS.md 규칙). 직접 추가는 사용자의 선택이라 측정을 요구하지 않는다.
 
 ## 구조
 
@@ -77,7 +77,7 @@
 
 - **왜:** HF에 BuzzASR의 MLX 판이 없어 직접 추가로는 쓸 수 없었다(`BuzzASR/korean`은 transformers 형식). 측정(위 표)에서 한·영 혼용과 영어 용어가 가장 좋았다.
 - **어떻게:** `BuzzASR/korean` @ `411b6854`를 mlx-audio 0.5.7 `mlx_audio.convert --quantize --q-bits 8`로 바꿔 소유자 계정 [`voyagar/BuzzASR-korean-mlx-8bit`](https://huggingface.co/voyagar/BuzzASR-korean-mlx-8bit)에 공개로 올렸다(커밋 `b73fdad4`, `model.safetensors` sha256 `51e3f340…5d78`, MIT 원작자 표기와 측정표를 모델 카드에 적음). 다시 바꾼 것이 지난 측정본과 같은지는 FLEURS 50문장으로 봤다: 47개가 글자까지 같고, 나머지 3개는 같은 모델로도 돌릴 때마다 달랐다(Whisper 온도 재시도).
-- **목록(v0.5.2):** `asr-ko-univa` = `변환 엔진 (한국어 파인튜닝)`, `voyagar/Qwen3-ASR-1.7B-ko-mlx-8bit`(원본 `TeamUNIVA/qwen3_asr_1.7b_ko` 3e66f586을 `mlx_audio.convert -q --q-bits 8 --q-group-size 64`로 변환, 2.5GB; 표준 엔진과 같은 설정, 가중치 파일 크기도 같다), 계열 `qwen3`(자주 쓰는 단어 사용), 소유자가 측정 없이 올렸다(CLAUDE.md 면제 기록). 위 간이 점검만 했다.
+- **목록(v0.5.2):** `asr-ko-univa` = `변환 엔진 (한국어 파인튜닝)`, `voyagar/Qwen3-ASR-1.7B-ko-mlx-8bit`(원본 `TeamUNIVA/qwen3_asr_1.7b_ko` 3e66f586을 `mlx_audio.convert -q --q-bits 8 --q-group-size 64`로 변환, 2.5GB; 표준 엔진과 같은 설정, 가중치 파일 크기도 같다), 계열 `qwen3`(자주 쓰는 단어 사용), 소유자가 측정 없이 올렸다(AGENTS.md 면제 기록). 위 간이 점검만 했다.
   - 8bit 변환(2026-10-30, 같은 5분 구간·청크): 원본 bf16과 출력 차이 CER 2.5(한국어 고정)·4.5(자동 감지+재시도), 스마트 교정본 대비 25.4 → 26.9(참조본이 AI 교정본이라 신뢰도 낮음), 처리 시간 60초 → 41~44초, 가중치 4.7GB → 2.5GB. 반복 루프·빈 청크 없음. 그래서 목록에는 8bit 변환본을 올렸다.
 - **목록:** `asr-ko-mix` = `변환 엔진 (영어 섞인 한국어)`, `required` + `one_of`(직접 추가한 엔진과 같다), 계열 `whisper`(자주 쓰는 단어 없음). 기본 엔진 순서(`pick_asr`)는 그대로라 사용자가 모델 화면의 `변환 엔진` 목록에서 고를 때만 쓴다. 구성: 앱의 표준·저사양·필수에는 넣지 않고, 명령줄 `--preset all`(약 7.3GB)에만 들어간다.
 - **확인:** 빈 모델 폴더에서 `tractus models download asr-ko-mix` → `transcribe --engine asr-ko-mix`(가상 `say` 음성): `asr.model`이 이 저장소, 영어 용어·숫자(`30만원`)를 그대로 적었다.

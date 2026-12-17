@@ -1,4 +1,4 @@
-"""copyleft 의존성 검사 (CLAUDE.md: GPL·LGPL·AGPL 금지). CI와 손으로 같은 명령을 쓴다.
+"""copyleft 의존성 검사 (AGENTS.md: GPL·LGPL·AGPL 금지). CI와 손으로 같은 명령을 쓴다.
 
     python3 scripts/check_licenses.py              # npm(app/) + Rust(app/src-tauri, recorder/win)
     python3 scripts/check_licenses.py --only cargo # 하나만: npm | cargo

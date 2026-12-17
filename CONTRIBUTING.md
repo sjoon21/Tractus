@@ -2,19 +2,20 @@
 
 Issues and pull requests are welcome. For a large change, open an issue first so we can agree on the approach.
 
-All commit messages, PR titles and PR descriptions are written in **English**. In-repo docs and UI text follow their own rules (`CLAUDE.md`, `WORDS.md`).
+All commit messages, PR titles and PR descriptions are written in **English**. In-repo docs and UI text follow their own rules (`AGENTS.md`, `WORDS.md`).
 
 ## Repository layout
 
 ```text
 ARCHITECTURE.md   Design backbone (decisions, change log, roadmap, Phase 0 results)
-CLAUDE.md         Working rules for agents and contributors (model and pipeline defaults, data rules)
+AGENTS.md         Binding rules for agents and contributors
 WORDS.md          Glossary for user-facing text and the banned-word check
 crates/           Pure Rust core: tractus-core, -index, -llm, -onnx, -mlx, -cli (docs/design/rust-core.md)
 app/              Tauri 2 desktop app (Rust + React + TypeScript + Tailwind v4). UI rules: app/DESIGN.md
 recorder/         Swift recorder tractus-rec (diar/: helper tractus-diar); recorder/win/: Windows recorder (Rust)
 scripts/          bootstrap.sh, install.sh, update.sh, clean.sh, build_app_bundle.sh, make_dmg.sh, release.sh
 docs/             setup, usage, cli, mcp, how-it-works, models, ai-services, desktop contract, roadmap, releases/
+                  contributing/invariants.md: detailed rules per area
 tests/            Repo script/plugin unittest suite and shared synthetic fixtures (tests/fixtures/)
 plugins/tractus/  Claude Code plugin (MCP)
 ```
@@ -120,7 +121,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 - Reference issues with `Fixes #N` / `Refs #N` in the body, not the title.
-- **AI-assisted changes are disclosed**: say so in the PR description and add a `Co-Authored-By:` trailer naming the tool.
+- **AI-assisted changes are welcome and disclosed**: say so in the PR description and add a `Co-Authored-By:` trailer naming the tool.
+  You own the result: read every line, run the checks yourself, and be able to explain the change. Unreviewed model output, or a large
+  generated PR without an issue, may be closed without review.
 - Never commit secrets, API keys, `models/`, or `data/`.
 
 ## Pull request description
@@ -134,8 +137,10 @@ The template (`.github/pull_request_template.md`) has four sections and a checkl
 
 ## Project rules
 
-The full rules are in [CLAUDE.md](CLAUDE.md). The ones contributors hit most:
+The full rules are in [AGENTS.md](AGENTS.md), with details per area in [docs/contributing/invariants.md](docs/contributing/invariants.md). The ones contributors hit most:
 
+- No code comments, and never dates or change history in one. Exceptions: tool directives, `// SAFETY:`, source notices on ported code, and one line for a platform quirk the code cannot show. Explain the reason in the pull request.
+- Tests assert values a machine consumes, never the wording of documentation or prompts.
 - To change a design decision, update [ARCHITECTURE.md](ARCHITECTURE.md) first. Do not change or add a registered ASR model without benchmarking.
 - User-facing text follows [WORDS.md](WORDS.md) and goes through `t()` with an English entry in `app/src/en/*.ts`.
 - Display text is read with `tractus_core::store::seg_text` (`corrected_text` first). The original `text` is never changed.

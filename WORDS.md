@@ -32,7 +32,7 @@ Tractus 화면과 내보낸 문서에는 제품의 말만 쓴다. `전사`·`세
 | 내보낸 문서: PDF 인쇄, transcript.md·vtt, txt·srt·csv·docx·bundle 내용, summary.md 제목, glossary.md 머리말 | 파일 이름(`transcript.json`, `glossary.md`, `voices.json`) |
 | LLM 프롬프트가 만드는 사용자용 산출물(요약 문장, 택트 답변) | MCP 도구 출력과 `ToolError` (에이전트가 읽는다) |
 | | 터미널에서 실행한 CLI의 콘솔 문구 |
-| | 개발 문서(`ARCHITECTURE.md`, `docs/desktop.md`, `CLAUDE.md`) |
+| | 개발 문서(`ARCHITECTURE.md`, `docs/desktop.md`, `AGENTS.md`) |
 
 **코어 경고·오류는 코드로 옮긴다.** 앱은 `code`를 이 문서의 문장으로 바꿔 보여 주고, 코어의 원래 문구는 접힌 `자세히` 안에만 둔다. 그래서 `code`가 붙은 코어 문구는 CLI 사용자를 위해 기술적으로 남아도 된다. 코드가 없는 오류는 작업 종류별 기본 문장을 보여 주고, 원래 문구를 `자세히`에 둔다(§4.7).
 

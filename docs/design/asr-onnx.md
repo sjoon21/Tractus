@@ -3,7 +3,7 @@
 > **아카이브 문서 (Pure Rust 전환 이전 설계 기록):** v0.7.0~v0.7.1에서 Python 코어(`src/tractus/`)를 제거했으며 현행 ONNX 구현은 `crates/tractus-onnx`와 [ARCHITECTURE.md](../../ARCHITECTURE.md), [rust-core.md](rust-core.md)를 기준으로 합니다.
 
 > 상태: 설계 (2026-11-19). 9절 1번 PR(어댑터, `windows/asr-onnx-adapter`, ARCHITECTURE v3.141)을 구현했다. 2번 PR(`windows/asr-onnx-bench`, v3.142)로 Mac 품질을 쟀다: 결과와 기준 판정은 8.5절이다. 구현하며 실제 모델로 확인한 것은 3.3절 끝("구현에서 실제로 확인한 것")에 적었다. 나머지 PR은 구현 전이다. 근거: docs/windows/plan.md 6.1·7.4절, docs/windows/README.md W4·W5, docs/design/asr-engines.md.
-> 이 문서는 설계만 정한다. **`bench/` 측정 전에는 어떤 ONNX 모델도 등록 목록(`models_registry.MODELS`)에 올리지 않는다**(CLAUDE.md).
+> 이 문서는 설계만 정한다. **`bench/` 측정 전에는 어떤 ONNX 모델도 등록 목록(`models_registry.MODELS`)에 올리지 않는다**(AGENTS.md).
 
 ## 결론
 
@@ -117,7 +117,7 @@ macOS 번들·동작은 바뀌지 않는다. onnxruntime은 `sys_platform == 'wi
 - 소유자 계정 `voyagar/Qwen3-ASR-1.7B-ko-onnx-int4`(가칭)에 올린다. 모델 카드에는 원작자, Apache-2.0, 변환 명령, 측정표를 적는다. 커밋을 고정한다.
 - 확인:
   - 같은 5분 구간에서 MLX 8bit판과 출력 차이 CER을 본다(BuzzASR·UNIVA 때와 같은 방법).
-  - 그다음 `bench/`로 FLEURS·HiKE·AI Hub를 잰다. CLAUDE.md 면제 기록이 "다음에 이 엔진을 … 바꿀 때 셋 다 잰다"고 정했으므로 이번에는 면제하지 않는다.
+  - 그다음 `bench/`로 FLEURS·HiKE·AI Hub를 잰다. AGENTS.md 면제 기록이 "다음에 이 엔진을 … 바꿀 때 셋 다 잰다"고 정했으므로 이번에는 면제하지 않는다.
 
 ## 3. 어댑터 구조
 
@@ -456,7 +456,7 @@ dependencies = [
   1. 저장소 복사본에서 번들을 만든다.
   2. `find Tractus.app -iname '*onnxruntime*'`가 비어야 한다.
   3. DMG 크기를 0.5.9와 비교한다.
-- **CLAUDE.md·ARCHITECTURE.md:**
+- **AGENTS.md·ARCHITECTURE.md:**
   - 목소리 프로필 절의 "`onnxruntime`·`sherpa-onnx`를 다시 넣지 않는다"에 "(macOS. Windows 변환·VAD는 win32 표지로 onnxruntime을 쓴다, docs/design/asr-onnx.md)"를 붙인다.
   - "mlx-audio를 올리면 `pytest -m slow tests/test_asr_onnx.py`를 돌린다"를 ASR 절에 더한다(7절).
   - ARCHITECTURE.md에 새 행을 남긴다(v3.99 결정의 Windows 예외, Mac 번들 크기 전후).
@@ -481,7 +481,7 @@ dependencies = [
 | `tests/test_asr.py` (그대로) | `mlx.core` import가 갈래 안으로 옮겨져 Windows에서 통과한다. windows-core 필수 단계에 넣는다 | 모두 |
 | `tests/test_asr.py` (더함) | `Transcriber.load` 판별: 표지 파일이 있는 폴더 → `OnnxQwen3ASR.load`(가짜로 바꿔 끼움). 없으면 mlx 갈래. ONNX 폴더 + 다른 계열 → `ValueError` | 모두 |
 | `tests/test_asr_onnx.py` (새로) | `decode`에 가짜 `run`(정해 둔 logits)·가짜 토크나이저를 넘겨 본다. ① `max_tokens`에서 멈추고 `generation_tokens`가 맞다 ② EOS에서 멈추고 EOS는 세지 않는다 ③ 온도 0은 argmax, 0.3은 시드 고정 rng로 표본 추출 ④ `parse_language`(`language Korean<asr_text>…`, 표지 없으면 `English`, 빈 본문) ⑤ `build_prompt`에 자주 쓰는 단어가 `", "`로 들어가고 빈 목록이면 시스템 칸이 빈다 ⑥ 1초 미만 오디오 채우기 ⑦ `audio_offset`이 첫 `audio_pad` 위치다 | 모두 |
-| 같은 파일 (mlx-audio 고정 문자열) | `build_prompt`가 내는 **문자열**과 `parse_language` 사례를 mlx-audio 0.5.7(`qwen3_asr.py` 903–933행)에서 옮긴 리터럴과 대조한다. Dependabot이 mlx-audio를 올려 프롬프트가 바뀌면 slow 시험을 돌리라는 신호다(6.2절 CLAUDE.md 줄) | 모두 |
+| 같은 파일 (mlx-audio 고정 문자열) | `build_prompt`가 내는 **문자열**과 `parse_language` 사례를 mlx-audio 0.5.7(`qwen3_asr.py` 903–933행)에서 옮긴 리터럴과 대조한다. Dependabot이 mlx-audio를 올려 프롬프트가 바뀌면 slow 시험을 돌리라는 신호다(6.2절 AGENTS.md 줄) | 모두 |
 | 같은 파일 (Mac 대조) | `pytest.importorskip("transformers")`: `log_mel`과 `WhisperFeatureExtractor`(128 bins, `padding=True, truncation=False`)가 임의 음성 5초·31초에서 같다(`atol 1e-4`, 모양 `(1,128,500)`·`(1,128,3100)`) | Mac (Windows는 transformers가 없으면 건너뜀) |
 | 같은 파일 (`slow`) | 모델 폴더가 있을 때 mlx-audio `_build_prompt`와 `build_prompt` + `tokenizers`의 **토큰 ID가 같다**(자주 쓰는 단어 + 한국어 고정, 자동 감지). 실제 0.6B ONNX로 가상 `say` 음성을 받아 적는다 | Mac `uv run --with onnxruntime==1.32.0 pytest -m slow tests/test_asr_onnx.py` |
 | `tests/test_vad_onnx.py` (새로) | ① 순수 함수: 가짜 확률열 → 구간(임계값·최소 발화·최소 무음·패딩·끝 자르기) ② 가짜 세션(`run`이 받은 `input` 모양을 기록하고 `stateN = state + 1`을 돌려줌)으로 창 나누기·문맥 64·상태 이어받기·**길이가 512의 배수가 아닌 입력**의 꼬리 채우기 ③ `vad.find_chunks` 폴더 판별 ④ (`slow`) 실제 ONNX 그래프와 MLX판 확률 대조 | ①②③ 모두, ④ Mac `--with onnxruntime` |
@@ -726,10 +726,10 @@ uv run --with onnxruntime==1.32.0 pytest -m slow tests/test_asr_onnx.py
 
 | # | PR (브랜치 `windows/…`) | 내용 | 합친 뒤 상태 |
 | --- | --- | --- | --- |
-| 1 | `windows/asr-onnx-adapter` | `asr_onnx.py`(`decode` 분리), `vad_onnx.py`, 폴더 판별(`Transcriber.load`·`vad.find_chunks`), `_generate` numpy 기본, `_free_mlx` 가드, `runtime_missing`, 시험(7절, 가짜 세션), `windows-core.yml` 필수 시험 단계, CLAUDE.md의 mlx-audio 업그레이드 줄. **의존성·레지스트리는 고치지 않는다** | 코드는 있지만 등록되지 않아 사용자에게 보이지 않는다. Mac 동작은 그대로다 |
+| 1 | `windows/asr-onnx-adapter` | `asr_onnx.py`(`decode` 분리), `vad_onnx.py`, 폴더 판별(`Transcriber.load`·`vad.find_chunks`), `_generate` numpy 기본, `_free_mlx` 가드, `runtime_missing`, 시험(7절, 가짜 세션), `windows-core.yml` 필수 시험 단계, AGENTS.md의 mlx-audio 업그레이드 줄. **의존성·레지스트리는 고치지 않는다** | 코드는 있지만 등록되지 않아 사용자에게 보이지 않는다. Mac 동작은 그대로다 |
 | 2 | `windows/asr-onnx-bench` | `bench/asr.py`·`run.py` 늦은 import + ONNX 갈래, **두 갈래 같은 토큰 상한**, `--app`·`--vad` 모드, 메모리 키 정리, `silero-vad` darwin 표지, `vad_compare.py`, **MLX 기준선 재측정**과 Mac ONNX 측정 결과(지표만), 이 문서 결과 절 | 같은 조건의 Mac 품질 숫자가 나온다 |
 | 3 | ~~(소유자, W4)~~ → x64 러너(`windows-asr-bench.yml`) | 2026-11-27 소유자 결정으로 기준 기기 대신 러너 측정이 관문이다. 결과 8.7절(통과) | 런타임을 채택했다 |
-| 4 | `windows/onnxruntime-dep` | `pyproject`: `onnxruntime` win32 표지 + `huggingface-hub`·`numpy`·`tokenizers` 직접 의존성, `uv lock`(새 uv), `windows-core.yml` 라이선스 필수 단계, ARCHITECTURE.md 행, CLAUDE.md 문장, Mac 번들 복사본 확인(onnxruntime 없음, DMG 크기) | Windows 설치에 onnxruntime이 들어간다 |
+| 4 | `windows/onnxruntime-dep` | `pyproject`: `onnxruntime` win32 표지 + `huggingface-hub`·`numpy`·`tokenizers` 직접 의존성, `uv lock`(새 uv), `windows-core.yml` 라이선스 필수 단계, ARCHITECTURE.md 행, AGENTS.md 문장, Mac 번들 복사본 확인(onnxruntime 없음, DMG 크기) | Windows 설치에 onnxruntime이 들어간다 |
 | 5 | `windows/registry-onnx` | `_mac_models`/`_windows_models`·`CAPABILITIES`·`_BY_ID`·`ONNX_REPOS`, `build_transcript`의 `runtime`, 기능 잠금 `"platform"`·`fix_command`, 파이프라인 단계 건너뛰기(4.3절), 권하는 엔진·구성과 앱 구성 단추·엔진 고르기·메모리 경고(4.4절), `engines.py` 트랙, `usable` 조건, prune 합집합, Windows `physical_memory`, `models add` 거절, 문구·번역(4.1절 마지막 항목), `test_models`·파이프라인 시험 | **3번 측정이 기준을 통과했을 때만** 합친다(2026-11-27 러너 측정 통과, 8.7절). Windows에서 변환이 돈다 |
 | 6 | 나중 | UNIVA ONNX 변환·업로드·측정(2.3절), 병합 디코더 측정, 0.6B 실시간 자막(`live_sim` Windows판), DirectML | — |
 
@@ -744,7 +744,7 @@ uv run --with onnxruntime==1.32.0 pytest -m slow tests/test_asr_onnx.py
 | `model_type`이 Mac과 같다(`qwen3_asr`) | 판별을 빠뜨리면 ONNX 폴더를 mlx-audio가 읽다 죽는다 | 표지 파일 판별을 `load` 맨 앞에 두고 시험으로 고정한다 |
 | Windows 목록에 없는 모델을 파이프라인이 찾음 | 화자 분리 안내의 `KeyError`로 변환이 죽는다 | 단계를 건너뛰고 `platform` 경고 하나(4.3절), CLI 시험 |
 | 상류 코드의 프롬프트 ID 버그(9125·882) | 시스템 턴·자주 쓰는 단어가 조용히 깨진다 | 프롬프트 문자열을 통째로 토큰화한다. mlx-audio와 ID 대조 시험(`slow`) |
-| mlx-audio를 올리며 프롬프트·언어 파싱이 바뀜 | Mac과 Windows 출력이 갈린다 | 고정 리터럴 시험(CI)이 신호를 주고, CLAUDE.md 줄에 따라 slow 대조를 돌린다 |
+| mlx-audio를 올리며 프롬프트·언어 파싱이 바뀜 | Mac과 Windows 출력이 갈린다 | 고정 리터럴 시험(CI)이 신호를 주고, AGENTS.md 줄에 따라 slow 대조를 돌린다 |
 | `decoder_init`이 모든 위치의 logits `[1,S,151936]` f32를 낸다(토큰당 약 0.6MB) | 30초 청크 + 사전이면 순간 메모리가 는다. 언어 고정 루프 재시도는 사전 전체를 넣어(asr.py:198) GB 단위가 될 수 있다 | 최악 경우를 잰다(8.2절). 198행은 소유자 결정(11절 7번). 병합 디코더(마지막 위치만)를 측정 후보로 둔다 |
 | 측정 조건이 런타임마다 다름 | ONNX가 엉뚱한 이유로 좋아 보인다 | 두 갈래 같은 상한, MLX 재측정, 반복 정의 통일(8.1절) |
 | 보통 Windows CPU 속도 미측정, KV 복사 비용 | M3 RTF 0.26이 기준 기기에서 0.5를 넘을 수 있다 | 8.3절 대안 순서(io_binding 먼저) |
@@ -758,7 +758,7 @@ uv run --with onnxruntime==1.32.0 pytest -m slow tests/test_asr_onnx.py
 | Windows `physical_memory`가 설치 용량보다 작다 | 16GB 기기에서 메모리 경고가 잘못 뜬다(엔진 고르기에는 더 쓰지 않는다, 4.4절) | `GetPhysicallyInstalledSystemMemory`(4.1절) |
 | W5에서 mlx-audio에 darwin 표지 | 전이 의존성(`huggingface_hub`·`numpy`·`tokenizers`)이 빠져 받기·변환이 깨진다 | 4번 PR에서 직접 의존성으로 올린다 |
 | 4.1GB 받기, Defender 첫 검사 | 첫 실행이 느리다 | 측정해 설치 안내에 적는다 |
-| onnxruntime 재도입 규칙 위반으로 보일 수 있음 | CLAUDE.md·v3.99와 충돌 | win32 표지, Mac 번들 확인, 문서 세 곳 갱신 |
+| onnxruntime 재도입 규칙 위반으로 보일 수 있음 | AGENTS.md·v3.99와 충돌 | win32 표지, Mac 번들 확인, 문서 세 곳 갱신 |
 | 벤치 의존성이 `.venv`에 남아 `bundle_trace` 목록이 오염됨 | 목록에 잡음이 생긴다 | 측정은 `uv run --with`만 쓴다 |
 
 ## 11. 소유자가 정할 것
@@ -769,7 +769,7 @@ uv run --with onnxruntime==1.32.0 pytest -m slow tests/test_asr_onnx.py
 4. **기준 기기:** RTF를 잴 Windows 기기(CPU 모델·코어·RAM·전원 조건). AI Hub 데이터와 `bench/cache`를 그 기기로 복사해도 되는지(재배포가 아니라 소유자 기기 안 이동).
 5. **`asr-ko-univa` ONNX 변환·`voyagar` 업로드 시점,** 그리고 이번에는 면제 없이 `bench/` 세 세트를 잴지(권하는 답: 잰다).
 6. **병합 디코더(rhasspy 0.6B·craigandrews 1.7B)를 첫 측정에 함께 넣을지,** 미리보기 뒤로 미룰지.
-7. **언어 고정 루프 재시도가 사전 전체를 넘기는 것(asr.py:198)을 `hw`로 바꿀지.** Mac hotwords 규칙 변경이라 CLAUDE.md에 따라 가상 음성 A/B를 재거나 면제 기록을 남겨야 한다.
+7. **언어 고정 루프 재시도가 사전 전체를 넘기는 것(asr.py:198)을 `hw`로 바꿀지.** Mac hotwords 규칙 변경이라 AGENTS.md에 따라 가상 음성 A/B를 재거나 면제 기록을 남겨야 한다.
 8. **미리보기에서 Windows `models add`(직접 추가)를 막을지**(권하는 답: 막는다).
 9. **스레드 수 정책:** ORT 기본(물리 코어)으로 둘지, 녹음·앱 반응성을 위해 상한을 둘지.
 10. **어떤 ONNX 판으로 W4를 이어갈지(8.5절, 2026-11-19 Mac 측정 뒤).** 지금 int4 판은 1.7B가 AI Hub CER은 통과하지만 용어 재현율(−9.7%p)·HiKE 언어 고정에서 떨어진다. 고를 수 있는 것: (가) 그대로 두고 기준을 다시 정한다, (나) 같은 원본에서 더 정밀한 판(int8, 또는 accuracy_level을 낮춘 int4)을 직접 변환해 같은 표본으로 다시 잰다(권하는 답), (다) 병합 디코더 판(6번)을 함께 잰다. (나)·(다)는 받는 크기·메모리가 커진다. → **2026-11-25 (나)로 진행(소유자 "제안 순서대로"):** int8 판 `voyagar/Qwen3-ASR-1.7B-onnx-int8`이 품질 기준을 모두 넘었다(8.6절). 남은 것은 최대 메모리 6GB 기준과 Windows 기기에서의 속도다.
