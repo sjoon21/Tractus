@@ -52,7 +52,7 @@
 
 0. **벤치 스파이크 (가부 판단).** Windows PC에서 Qwen3-ASR 1.7B/0.6B를 onnxruntime(INT8)과 OpenVINO로 AI Hub(로컬, 지표만) CER·RTF·메모리, 자주 쓰는 단어 재현율. 기준 MLX 8bit CER 9.49, 용어 재현율 84%. 여기서 안 되면 계획을 다시 짠다.
 1. **이식성 정리 (Mac에도 안전, main에 바로).** 코어: 파일 잠금(`fcntl` → 플랫폼별), `fchmod`·0600, `os.kill(pid, 0)`, `sysconf`, 신호 → stdin 정지, `paths`(앱 데이터 위치·`.exe`), doctor. Rust: `cfg(unix)`, `HOME`, PATH, `CREATE_NO_WINDOW`, `/bin/kill`, 언어 감지. 화면: ⌘/Ctrl 단축키 갈래. CI에 `windows-latest`로 pytest·cargo test 추가(모델 없이 도는 것만).
-2. **런타임 갈래.** 기능마다 백엔드를 두고(`asr`·`vad`·`diarize`·`embed`) `models_registry`에 플랫폼별 모델 항목. 기능 잠금(`CAPABILITIES`)은 그대로 쓴다. ONNX 백엔드 구현 + `bench/` 재측정(CLAUDE.md 규칙: ASR·화자 분리·검색).
+2. **런타임 갈래.** 기능마다 백엔드를 두고(`asr`·`vad`·`diarize`·`embed`) `models_registry`에 플랫폼별 모델 항목. 기능 잠금(`CAPABILITIES`)은 그대로 쓴다. ONNX 백엔드 구현 + `bench/` 재측정(AGENTS.md 규칙: ASR·화자 분리·검색).
 3. **녹음 프로그램 (Rust `wasapi`).** 지금 계약(JSON Lines, stdin `stop`·`pause`·`memo`, `mic.wav`·`system.wav` 48k mono, `recording.json`, `--fake`·`check`) 그대로. 실시간 자막이 읽을 수 있게 파일 공유 모드.
 4. **번들·설치·업데이트·서명.** Windows용 python-build-standalone + wheel만, NSIS perUser, `latest.json`에 `windows-x86_64`, release 스크립트·CI.
 5. **화면·문구·문서.** 창 제목줄(기본 제목줄 또는 직접 만든 단추), 트레이 경과 시간(툴팁), 권한 안내(`ms-settings:privacy-microphone`), "이 Mac" → 플랫폼 문구(WORDS.md 규칙부터), README·setup·site.
@@ -142,7 +142,7 @@
 
 ### 7.4 Windows 변환 런타임 후보 (고르기 전에 `bench/` 측정 필수)
 
-CLAUDE.md 규칙대로 **`bench/` 측정 없이 ASR 런타임·모델을 바꾸지 않는다.** 후보마다 AI Hub(로컬, 지표만) CER·반복/빈 출력 비율·자주 쓰는 단어 재현율, FLEURS·HiKE, Windows 보통 CPU(i5·Ryzen 5, 16GB)와 Vulkan/CUDA GPU의 RTF·최대 메모리를 잰다. 기준: MLX 8bit Qwen3-ASR-1.7B CER 9.49, 용어 재현율 84%.
+AGENTS.md 규칙대로 **`bench/` 측정 없이 ASR 런타임·모델을 바꾸지 않는다.** 후보마다 AI Hub(로컬, 지표만) CER·반복/빈 출력 비율·자주 쓰는 단어 재현율, FLEURS·HiKE, Windows 보통 CPU(i5·Ryzen 5, 16GB)와 Vulkan/CUDA GPU의 RTF·최대 메모리를 잰다. 기준: MLX 8bit Qwen3-ASR-1.7B CER 9.49, 용어 재현율 84%.
 
 | 후보 | 런타임 | 장점 | 위험 |
 | --- | --- | --- | --- |
