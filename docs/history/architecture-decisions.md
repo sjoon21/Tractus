@@ -1,0 +1,686 @@
+# 초기 설계와 결정 기록
+
+> 지난 설계의 기록이다. Python 코어 시절의 내용이 섞여 있다. 현재 구조와 규칙은 [ARCHITECTURE.md](../../ARCHITECTURE.md)와 [AGENTS.md](../../AGENTS.md)를 따른다. 절 번호(§0~§9)는 다른 문서의 참조를 위해 그대로 두었다.
+
+## 0. 결정 사항 요약 (2026-10 초기 결정 + v0.7+ 현행 보완)
+
+> **v0.7+ 현행 요약:** 아래 D1~D7 중 **D1·D2·D6**은 순수 Rust 전환(v0.7.0~v0.7.1)과 `PR #163`에서 다음과 같이 발전했다.
+> - **D1·D2 (런타임·플랫폼):** ASR·임베딩·코어 전체가 Python `mlx-audio`/`openai` SDK 대신 순수 Rust(`tractus-core` + `tractus-mlx` + `tractus-onnx` + `tractus-llm`) 프로세스 내 추론으로 통합됐고, macOS(MLX)와 Windows x64(ONNX Runtime)를 모두 지원한다.
+> - **D6 (임베딩):** macOS/Windows 기본값은 **로컬 `KURE-v3` (Matryoshka 1024차원)**이며 macOS에서는 경량 `Qwen3-Embedding-0.6B-8bit` 선택을 지원한다. **상용 API 임베딩(Upstage `solar-embedding-2`)은 PR #163에서 제거해 검색은 100% 로컬만 수행한다.**
+
+| # | 결정 | 근거 |
+| --- | --- | --- |
+| D1 | LLM·임베딩 접근은 **OpenAI 호환 API**(`chat/completions`, `embeddings`)로 통일. **ASR은 mlx-audio를 프로세스 안에서 호출**한다(2026-10-02 변경) | 로컬·상용 교체가 설정 변경만으로 가능. ASR은 `mlx_audio.server`의 `/v1/audio/transcriptions`가 `hotwords`를 모델까지 전달하지 않아 용어집을 못 쓰므로 직접 호출한다. 클라우드 ASR이 필요해지면 같은 `Transcriber` 인터페이스 뒤에 HTTP 구현을 추가한다 |
+| D2 | **ASR은 로컬 필수 실행, macOS(Apple Silicon) 우선.** 투트랙: **기본 = Qwen3-ASR-1.7B MLX 8bit**, **저사양 = Qwen3-ASR-0.6B MLX 8bit**. Windows/Linux는 후순위(GGUF 경로 예약) | Apache-2.0, Fleurs-ko CER 2.57% / 3.72%, 두 트랙이 같은 모델 계열이라 파이프라인·프롬프트가 동일 (§2) |
+| D3 | **화자 분리: 로컬 Nemotron 3 Diarization**, ASR 전에 회의 전체로 1회 (2026-10-04 변경, 이전: 제외) | 주 사용 사례인 대면 회의(마이크 1개)에서 "누가 말했나"는 음성 기반 화자 분리로만 얻는다. 새 의존성·torch 없이 ASR과 같은 mlx-audio에서 돈다. AI Hub 실측 confusion 2.9% (§2.4). 9명 이상은 FluidAudio community-1로 다시 돌린다 (v3.15, §2.4.1) |
+| D4 | LLM 공급자: **로컬 Gemma 4 31B, OpenAI(Codex 포함), Claude, Gemini, Upstage Solar** | 전부 OpenAI 호환 엔드포인트 보유 (차이점은 §3.3) |
+| D5 | **데이터는 로컬 파일이 원본**, SQLite는 재생성 가능한 인덱스 | 메모·전사가 기기를 떠나지 않음. 사용자가 다른 도구(Obsidian, 에이전트 CLI)로 직접 열람 가능 |
+| D6 | 임베딩 기본값 **로컬 Qwen3-Embedding-0.6B** (공식 가중치 bf16, mlx-lm으로 실행; 2026-10-15부터 mlx-community 8bit 변환본, 평가 면제 v3.29), 상용 API는 선택 | 메모를 로컬에 두려는 원칙과 일치. M3에서 약 11문단/초, 질의 1건 약 50ms (§4.2) |
+| D7 | Claude Code · Codex CLI · **Antigravity CLI(agy)** 연동은 **MCP 서버**로 제공 | 세 CLI 모두 MCP 지원. 에이전트가 자기 구독/키로 Tractus 데이터를 도구로 조회. Gemini CLI는 2026-06 개인 계정 지원이 끝나 agy로 대체 (§5) |
+
+> **"Claude, Codex, Gemini에서 쓸 수 있게"의 해석:** 두 가지로 모두 대응한다. ① Tractus가 이 3사 모델을 **LLM 공급자로 호출**(§3), ② 3사 에이전트 CLI가 Tractus를 **도구로 호출**(§5, MCP). 사용자의 구독 계정(OAuth)을 앱이 대신 사용하는 방식은 채택하지 않는다.
+>
+> **구독형 CLI 조사 (2026-10-02):**
+>
+> | CLI | 비대화형 실행 | 약관 | 판단 |
+> | --- | --- | --- | --- |
+> | Claude Code `claude -p` | ✓ (`--json-schema`) | 본인 스크립트는 구독 사용량에서 차감되는 공식 용도. 단 서드파티 제품이 claude.ai 로그인을 제공하는 것은 사전 승인 없이 금지. `--bare`는 API 키만 받음 | 제품 기능으로 넣지 않음 |
+> | Codex `codex exec` | ✓ (`--output-schema`) | OpenAI 문서는 프로그래밍 방식 워크플로에 API 키 사용을 권장 | 제품 기능으로 넣지 않음 |
+> | Antigravity `agy -p` | ✓ | "서드파티 소프트웨어로 Antigravity에 접근하면 약관 위반" — 계정 정지 사례 있음. Google은 AI Studio API 키를 대안으로 안내 | **사용 금지** |
+>
+> 따라서 LLM 공급자는 API 키 방식만 둔다. 키가 없는 공급자는 ②(MCP)로 각 CLI에서 Tractus를 호출해 품질을 본다.
+
+---
+
+## 1. 로컬 vs 상용 경계
+
+```
+┌──────────────────────────── 사용자 기기 (항상 로컬) ────────────────────────────┐
+│                                                                                │
+│  녹음/가져오기 ─▶ FFmpeg(16kHz mono) ─▶ Silero VAD ─▶ Qwen3-ASR (MLX/ONNX Rust) │
+│                                                          프로세스 내 추론·로컬 │
+│                                                                │               │
+│                                                                ▼               │
+│  ~/Tractus/ (원본 데이터)  ◀──── transcript.json / transcript.md / notes.md      │
+│        │                                                                       │
+│        ▼                                                                       │
+│  index.sqlite (FTS5 + sqlite-vec) ◀─ 로컬 임베딩: KURE-v3 (기본) / Qwen3 (Mac) │
+│        │                                                                       │
+│        ├──▶ 내장 MCP 서버 (stdio) ──▶ Claude Code / Codex CLI / MCP 클라이언트  │
+│        │                                                                       │
+└────────┼───────────────────────────────────────────────────────────────────────┘
+         │  (요약·노트 완성·택트 등 사용자가 선택한 LLM 작업에 한해 텍스트만 전송)
+         ▼
+   [LLM 엔드포인트]  ── 로컬/사내 Ollama·vLLM·Gemma │ OpenAI │ Claude │ Gemini │ Upstage
+```
+
+| 구성요소 | 위치 | 상용 대체 가능? | 비고 |
+| --- | --- | --- | --- |
+| 오디오 원본 | **로컬 고정** | ✗ | 외부 전송 없음 |
+| ASR | **로컬 고정** | 현재 ✗ | 순수 Rust 프로세스 내 실행 (`tractus-mlx` / `tractus-onnx`) |
+| 전사·메모·요약 저장 | **로컬 고정** | ✗ | Markdown + JSON 파일 |
+| 검색 인덱스·임베딩 | **로컬 고정** | ✗ (PR #163에서 원격 임베딩 제거) | SQLite (`FTS5` + `sqlite-vec`), `KURE-v3`(기본) / `Qwen3-Embedding`(Mac 선택) |
+| LLM (요약·추출·Q&A) | **OpenAI 호환 API** | ○ (5개 공급자 + 로컬 직접 입력) | 로컬 Ollama/vLLM도 동일 HTTP/SSE 클라이언트(`tractus-llm`)로 접근 |
+
+**외부로 나가는 데이터는 "LLM 호출 시 프롬프트에 담긴 텍스트"뿐**이다. 설정에 `local_only = true`를 두면 LLM·임베딩 모두 로컬 엔드포인트만 허용한다(완전 오프라인 모드).
+
+---
+
+## 2. ASR — 0차 과제: 로컬 모델 선정
+
+### 2.1 요구사항
+
+- 한국어 / 영어 / **한·영 혼용(코드스위칭)** — 회의에서 영어 기술 용어가 섞이는 경우가 기본
+- **1순위 플랫폼: macOS + Apple Silicon** (M1 이상, 통합 메모리 8–16GB도 고려). Windows/Linux(CUDA)는 후순위
+- 라이선스: Apache-2.0과 충돌 없음 (모델은 번들하지 않고 사용자가 다운로드하지만, 기본값은 허용형 라이선스로)
+- 1시간 녹음을 실시간보다 충분히 빠르게(RTF ≪ 1) 처리
+
+### 2.2 후보 검토 (2026-10-01)
+
+| 모델 | 크기 / 라이선스 | 한국어 | Mac 실행 | 판단 |
+| --- | --- | --- | --- | --- |
+| **Qwen3-ASR-1.7B** | 1.7B / Apache-2.0 | Fleurs-ko CER **2.57%** (오프라인) | MLX 8bit ≈ 2.3GB (mlx-audio, speech-swift) · GGUF Q8_0 2.17GB (llama.cpp) | ✅ **기본 트랙** |
+| **Qwen3-ASR-0.6B** | 0.6B / Apache-2.0 | Fleurs-ko CER **3.72%** (오프라인) | MLX 8bit (mlx-audio, speech-swift) · GGUF | ✅ **저사양 트랙** |
+| Nemotron 3.5 ASR Streaming 0.6B (2026-06) | 0.6B / OpenMDW-1.1 (허용형, 상업 이용 가능, 고지 유지) | Fleurs-ko CER **7.12%** (스트리밍, 1.12s 청크) | NeMo-Speech.cpp(Metal, GGUF Q8_0), speech-swift | 🔶 **실시간 트랙 예비 후보** (아래 설명) |
+| Whisper-large-v3-turbo | 0.8B / MIT | 지원 | whisper.cpp, mlx-audio, speech-swift(CoreML) | ❌ Phase 0 대조군. 실제 회의 CER 14.9%로 Qwen3-ASR 두 모델보다 낮음 |
+| ~~Fun-ASR-Nano-2512 (LiteRT)~~ | 0.8B / Apache-2.0 | **공식 지원 언어 아님** (zh/en/ja) | LiteRT-LM (오디오 인코더는 CPU 전용) | ❌ 한국어 미지원, 발화당 30초 제한, 타임스탬프 없음 |
+| ~~Confucius4-R2T2 (NetEase)~~ | 2B / 코드 Apache-2.0, **가중치 NetEase 자체 라이선스** | 부가 지원 수준, 한국어 수치 없음 | vLLM/CUDA만 지원 | ❌ 가중치 라이선스 문제, zh/en 최적화, Mac 런타임 없음 |
+| ~~SenseVoice-Small~~ | FunASR 모델 라이선스 | 지원 | — | ❌ 자체 라이선스 |
+| ~~Parakeet / Canary~~ | — | 미지원 | — | ❌ 한국어 없음 |
+| ~~VibeVoice-ASR / Cohere Transcribe~~ | 9B / 2B | — | — | ❌ 저사양 Mac에는 큼 (기본 트랙 대비 이점 불명확) |
+
+#### 최종 의견
+
+**1) 투트랙 모두 Qwen3-ASR로 간다. 기본은 1.7B, 저사양은 0.6B이며 둘 다 MLX 8bit.**
+- 같은 모델 계열이라 VAD 청킹, 언어 설정, 프롬프트, 후처리 코드가 완전히 같다. 트랙 전환은 모델 ID 하나만 바꾸면 된다.
+- 0.6B의 한국어 CER 3.72%는 Nemotron(7.12%)의 절반 수준이다. 단 Nemotron 수치는 스트리밍 조건이라 직접 비교에는 한계가 있다.
+- 4bit는 쓰지 않는다. llama.cpp 실측에서 1.7B는 Q4_K_M일 때 영어 WER이 2.84% → 3.28%로 나빠졌고, 0.6B는 거의 변화가 없었다. 저사양 트랙의 메모리를 더 줄여야 할 때만 0.6B 4bit를 Phase 0에서 검토한다.
+
+**2) Nemotron 3.5는 저사양 트랙이 아니라 "실시간 트랙" 후보로 보류한다.**
+- 강점은 정확도가 아니라 구조에 있다. Cache-aware RNNT 구조라 80ms–1.12s 청크로 진짜 스트리밍이 되고, 메모리 사용이 일정하며, LLM형 디코더처럼 같은 문장을 반복하는 환각이 구조적으로 적다. 문장부호도 기본으로 붙는다.
+- 회의 후 배치 전사가 1순위인 현재 범위에서는 한국어 정확도가 더 높은 Qwen3-ASR이 낫다. 라이브 자막이 로드맵에 올라오면 Phase 0 결과를 바탕으로 다시 평가한다.
+
+**3) Mac 런타임은 MLX가 1순위, GGUF(llama.cpp)는 Windows 대비용으로 예약한다.**
+
+| 런타임 | 언어 | OpenAI 호환 `/v1/audio/transcriptions` | 장점 | 주의 |
+| --- | --- | --- | --- | --- |
+| **mlx-audio** (`mlx-community/Qwen3-ASR-*-8bit`) | Python | ✓ (`mlx_audio.server`, 단 `hotwords` 미전달) | 코어(Python)와 같은 언어, ForcedAligner·스트리밍 API 포함 | **채택.** 서버가 아니라 라이브러리로 직접 호출 (D1) |
+| speech-swift (`aufklarer/Qwen3-ASR-1.7B-MLX-8bit`) | Swift | 실시간 WebSocket(`/v1/realtime`) 중심 | MLX+CoreML 하이브리드, Silero VAD·화자분리(pyannote/Sortformer)·Nemotron까지 한 패키지, `brew install speech` | macOS 15+ 필요. **네이티브 Mac 앱(Phase 4) 단계의 유력 후보** |
+| llama.cpp (`unslothai/Qwen3-ASR-1.7B-GGUF:Q8_0`) | C++ | ✓ (`llama-server`) | 크로스플랫폼 → **Windows 지원 시 그대로 재사용** | **b9173 이상 필수**(이전 빌드는 반복 출력 버그), `asr_text` 출력 형식 이슈(#26749)를 어댑터에서 처리 |
+
+> 주의: 같은 "MLX 8bit"라도 **런타임마다 가중치 리포가 다르다.** aufklarer 변환본은 speech-swift 전용이고, mlx-audio는 `mlx-community` 변환본을 쓴다.
+>
+> 세 런타임 모두 OpenAI 호환 엔드포인트를 갖고 있지만, Tractus는 용어집(`hotwords`)을 쓰려고 mlx-audio를 라이브러리로 직접 호출한다(D1). 다른 런타임은 Windows 지원이나 네이티브 앱 단계에서 `Transcriber` 구현을 추가하고 속도·메모리를 다시 잰다.
+
+**트랙 정의 (2026-10-02 Phase 0 실측으로 확정, §8 "Phase 0 결과"):**
+
+| 트랙 | 모델 | 대상 Mac | 예상 메모리 |
+| --- | --- | --- | --- |
+| **기본 (Standard)** | `mlx-community/Qwen3-ASR-1.7B-8bit` | M1 Pro 이상 또는 통합 메모리 16GB 이상 | 모델 ≈ 2.3GB + 런타임 |
+| **저사양 (Lite)** | `mlx-community/Qwen3-ASR-0.6B-8bit` | 8GB Mac, 다른 작업과 병행 시 | 모델 ≈ 1GB 내외 + 런타임 |
+
+첫 실행 시 통합 메모리 용량으로 트랙을 자동 추천하고, 사용자가 언제든 바꿀 수 있게 한다.
+
+> **메모리 경합 주의:** Mac은 통합 메모리라서 Gemma 4 31B를 같은 기기에서 돌리면(4bit 기준 약 18–20GB) ASR과 메모리를 나눠 쓴다. 32GB 이상이면 동시 적재가 가능하지만, 그보다 작으면 **ASR 완료 → 모델 언로드 → LLM 호출** 순서로 실행한다. Gemma를 별도 서버에 두면 이 문제는 없다.
+
+### 2.3 ASR 파이프라인 (1차 과제)
+
+```
+입력(m4a/mp3/wav/webm)
+  → FFmpeg: 16kHz mono PCM (+ 보관용 audio.ogg: Ogg Opus 32kbps. 녹음 폴더면 마이크·시스템 트랙을 amix로 섞음)
+  → Silero VAD (MLX 포팅): 무음 기준 분할, 청크 ≤ 30초 (경계는 무음 지점)
+  → 화자 분리 (Nemotron 3 Diarization, 회의 전체 1회): 프레임별 화자 확률 → 단일 화자 평활 → turn [(시작, 끝, "S1"), …]
+  → 청크를 화자가 바뀌는 지점에서 분할 (1초 미만 조각은 이웃 조각에 병합, 청크마다 화자 하나)
+  → 화자 분리 모델 해제 (del + mx.clear_cache) 후 ASR 모델 로드
+  → 청크별 Qwen3-ASR generate (language: 자동, hotwords: 용어집, max_tokens: 청크 길이 비례)
+  → 세그먼트 = 청크 텍스트 + 청크 시작/끝 시각 + 청크 화자
+  → 청크마다 .chunks.jsonl에 기록 (중단 후 같은 명령으로 이어하기. 청크 경계·화자는 .job.json에 있어 VAD·화자 분리를 다시 돌리지 않음)
+  → 끝나면 transcript.json + transcript.md + transcript.vtt 저장
+  → ASR 모델 해제 후 단어 정렬 (Qwen3-ForcedAligner-0.6B, 세그먼트마다 1회) → segment.words 채워 다시 저장
+  → 정렬 모델 해제 후 검색 색인
+```
+
+- **타임스탬프 (v3.12):** 세그먼트 시각은 VAD 청크 경계다. 단어 시각은 **Qwen3-ForcedAligner-0.6B-8bit**(Apache-2.0)가 후처리로 채운다(`align.py`).
+  - 단어 = 표시 텍스트(`seg_text`)의 공백 토큰이다. `words`가 null이 아니면 `len(words) == len(seg_text(s).split())`이고 `words[k].text`는 k번째 토큰과 같다.
+  - mlx-audio의 `tokenize_korean`은 soynlp(LGPL-3)를 불러온다. 이를 공백 토크나이저로 바꿔 끼우고 `language="Korean"`으로 부른다. `tokenize_space_lang`은 한자를 글자마다 나눠 단어 수가 어긋나므로 쓰지 않는다.
+  - 문장부호만 있는 토큰은 모델에 보내지 않고 앞 단어 끝에 길이 0으로 둔다. 시각은 세그먼트 안으로 자르고 줄지 않게 맞춘다.
+  - 60초 넘는 세그먼트, 모델 단어 수 불일치, 모든 단어 길이 0이면 그 세그먼트의 `words`는 null이다(세그먼트 단위로만 이동). 8bit 모델은 110~140초를 넘으면 시간이 틀어지는데, 세그먼트는 30초 이하다.
+  - 정렬 실패는 전사를 막지 않는다. 모델이 없거나 예외가 나면 경고만 내고 `words`는 null로 둔다. 나중에 `tractus align`으로 채운다.
+- **용어집 주입:** 참석자 이름·제품명·약어를 프롬프트로 전달해 ASR 단계에서 고유명사 오류를 줄인다. 모델별 지원 방식이 달라 어댑터에서 처리한다. Qwen3-ASR은 `hotwords`로 넣는다(Phase 0: 용어 재현율 72% → 84%).
+- **언어:** 청크별 자동 감지가 기본이다. `ko`로 고정하면 영어 위주 발화를 번역하거나 반복 루프에 빠진다(Phase 0). 고정은 사용자 설정으로만 연다.
+- **청크 크기:** 최대 30초. Phase 0에서 15·30·60초의 CER 차이는 0.3%p 안이었다.
+- **라우드니스 정규화는 하지 않는다.** Phase 0 측정이 정규화 없이 이뤄졌고, 효과를 측정하지 않은 처리를 넣지 않는다.
+- **VAD:** `mlx-community/silero-vad-v6`(MLX 포팅, 1.3MB). Phase 0의 torch 버전과 발화 구간이 100% 같아 torch 의존성 없이 쓴다.
+- **반복 루프 방지:** `max_tokens = 16 × 청크 초 + 32`(정상 발화 p99 6.4토큰/초의 약 2.5배). 4글자 이상이 연속 3회 반복되거나 상한에 닿으면 루프로 보고, 언어 고정이면 자동 감지로 한 번 재시도, 그래도 반복이면 반복 구간을 한 번만 남긴다. Phase 0 출력 기준 오탐은 HiKE 1/1121, AI Hub 5시간 0건.
+
+### 2.4 화자 분리 — Nemotron 3 Diarization (2026-10-04 결정)
+
+**결정: `mlx-community/Nemotron-3-Diarization`(revision `59ed2dbf…` 고정, 가중치 OpenMDW-1.1, 코드 mlx-audio MIT)을 프로세스 안에서 실행한다.** 이미 설치된 mlx-audio 0.5.7이 지원하므로 새 의존성·torch가 없다. 출력 채널이 8개라 **Nemotron은 화자가 최대 8명**이다(9번째부터는 기존 라벨에 합쳐짐). 9명 이상은 §2.4.1의 fluid로 다시 돌린다.
+
+| 측정 (M3·16GB) | 결과 |
+| --- | --- |
+| AI Hub 한국어 회의 84분·화자 7명 (세션 1개, 로컬 전용) | **7/7명 검출, confusion 2.9%, DER 7.6%, 14초** |
+| 같은 세션, 화자 경계로 나눈 청크의 화자 순도 | **99.6%** (기존 30초 VAD 청크 85.7%) |
+| AI Hub 화자 7–9명 세션 3개 confusion | 2.9 / 10.9 / 4.7% (10.9%는 끝부분 라벨이 한 번 바뀐 탓). 17명 세션은 8명 상한 때문에 26.5% |
+| AMI 원거리 마이크 17.5분·영어 4명 | confusion 1.0% (비교 후보 중 최저). DER 26.1%는 대부분 놓친 발화이고, 발화 구간은 VAD·ASR이 정하므로 confusion이 중요하다 |
+| 속도·메모리 | RTF 0.003–0.0045, 90분 18.6초, 피크 1.2–2.2GB. 긴 녹음에서도 라벨이 유지됨 |
+| 가상 2화자 (macOS `say` Yuna + Grandpa) | 2/2명, 청크 화자 전부 일치 (`pytest -m slow`) |
+
+- **평활 (`diarize.smooth`):** 프레임(10ms)마다 확률이 가장 높은 화자 하나(최대 확률 > 0.5) → 화자별 11프레임 다수결(이진 median) → 같은 화자 사이 1초 이하 무음 메움 → 1초 미만 turn 제거 → 다시 메움. 라벨은 처음 말한 순서대로 S1, S2, …
+- **청크 분할 (`diarize.split_chunks`):** 화자가 바뀌면 앞 turn 끝과 다음 turn 시작의 중간에서 자른다. 1초 미만 조각은 같은 청크의 이웃 조각에 붙인다. 청크 안에서만 자르므로 30초를 넘지 않는다. 어느 turn과도 겹치지 않는 청크는 화자 `null`.
+- **`--max-speakers N`:** 말한 시간이 많은 N명만 남기고, 나머지 프레임은 남은 화자 중 확률이 가장 높은 쪽에 붙인다.
+- **모델이 없거나 실패하면** 화자 없이 전사하고 알린다(`warning` 이벤트 + stderr). 임베딩 모델이 없을 때와 같은 방식이다.
+- **엔진 교체 비용:** `Diarizer.diarize(pcm) → [(시작 초, 끝 초, "S1"), …]` 하나만 맞추면 된다. 두 번째 엔진 FluidAudio community-1은 v3.15에서 9명 이상 회의용으로 붙였다(§2.4.1).
+- **탈락:** Sortformer v1(CC-BY-NC), v2.1(4명 상한), pyannote 원본(게이트, torch), sherpa-onnx CAM++(AI Hub confusion 7.4%, 17명 세션에서 화자 수 폭주).
+- **미검증:** ① 실제 대면 회의(마이크 1개) 녹음. ② (v3.52에서 확인: 화자 경계 분할로 청크가 짧아져도 CER +0.10%p) ③ 같은 TTS 엔진 음성끼리는 한 화자로 합쳐진다(macOS Grandpa·Grandma). 가상 음성은 순위 근거로 쓰지 않는다.
+- 엔진·파라미터를 바꾸면 AI Hub(로컬, 지표만)와 가상 음성 **둘 다**에서 DER·confusion을 다시 잰다.
+
+#### 2.4.1 9명 이상 — FluidAudio community-1 (2026-10-07, v3.15)
+
+**결정: 기본은 Nemotron 그대로 두고, Nemotron이 8채널을 모두 썼을 때만 Swift 헬퍼 `tractus-diar`로 다시 돌린다(`--diarizer auto`).** 8채널을 다 쓰면 9명 이상이거나 한 사람이 둘로 갈렸을 수 있는데, 두 경우 모두 fluid가 더 낫다(아래 표 190·196). 7명 이하 회의는 Nemotron만 돈다.
+
+- **헬퍼:** `recorder/diar/`의 별도 Swift 패키지(녹음 프로그램 패키지는 Swift 5.10으로 빌드되게, FluidAudio의 `traits: []`가 요구하는 tools 6.2를 이쪽에만 둔다). FluidAudio v0.17.5(커밋 `0b1f46289fe2`, Apache-2.0, `Package.resolved` 고정)의 `OfflineDiarizerManager`: pyannote 분할 → WeSpeaker 임베딩 → PLDA·VBx 군집, 화자 수 상한 없음. 설정은 FluidAudio 기본(community-1, 임계값 0.6, Fa 0.07, Fb 0.8)이다. NeMo 텍스트 정규화(Rust 바이너리)는 패키지 `traits: []`로 링크하지 않는다. 의존 그래프에 GPL·LGPL·AGPL 없음(fastcluster BSD-2, vbx Apache-2.0).
+- **모델:** `FluidInference/speaker-diarization-coreml` revision `df2625ac79a7ac6b65ad868fee6d80f320da4232`(FluidAudio가 고정), 21MB, `models/speaker-diarization`(FluidAudio가 정한 폴더 이름). 저장소의 CC-BY-4.0 범위 파일만 받는다(레거시 `wespeaker*` 등 제외). 출처 표기는 `NOTICE` 8번. 받기는 `tractus-diar download --models models/speaker-diarization` 한 번, 실행은 `ModelHub.offlineMode = true`로 네트워크를 쓰지 않는다.
+- **연결:** `diarize.FluidDiarizer`가 회의 전체를 임시 16kHz WAV로 써서 `tractus-diar run --audio … --models … [--max-speakers N]`을 인수 배열로 부른다. 헬퍼는 WAV를 메모리로 읽는다(90분 ≈ 345 MB). FluidAudio 디스크 소스는 임시 폴더에 float32 사본을 쓰고 정상 종료 때만 지워서, 시간 초과(SIGKILL)면 회의 오디오가 남기 때문이다. 시간 제한 120초 + 0.2 × 길이. 결과 turn에는 `smooth`의 turn 단위 정리(`_tidy`: 1초 이하 무음 메움 → 1초 미만 turn 제거 → 다시 메움 → S1… 다시 붙임)만 한다. 헬퍼 위치: `$TRACTUS_DIAR_BIN`, 없으면 `<저장소>/recorder/diar/.build/release/tractus-diar`.
+- **실패 처리:** auto에서 헬퍼·모델이 없으면 `diarizer_cap`, 실패하면 `diarizer_failed` 경고 후 Nemotron 결과(8명)를 쓴다. `--diarizer fluid`인데 없으면 `fluid_missing`, 실패하면 `diarizer_failed` 경고 후 Nemotron으로 돌린다. 쓴 엔진은 `diarization.engine`과 `.job.json`에 남고, 이어하기는 다시 돌리지 않는다.
+- **8채널 판정:** 평활한 뒤 남은 라벨 수로 센다. 아주 잠깐 쓰인 채널은 평활에서 지워지므로 그 회의는 다시 돌리지 않는다. `--max-speakers`가 8 이하면 다시 돌리지 않는다.
+
+AI Hub 4세션 실측(2026-10-07, M3 16GB, 로컬 전용·지표만, `bench/diar_eval.py der`). 화자 분리기 출력 turn을 그대로 채점했다: 10ms 프레임, collar ±0.25초, 겹침 포함, 헝가리안 1:1. AI Hub 라벨은 회의를 빈틈없이 덮어 오경보는 0이고, 혼동(confusion)을 본다. RTF는 모델 로드 포함.
+
+| 세션 (길이, 참조 화자) | Nemotron DER / 놓침 / 혼동 | 화자 수 | fluid DER / 놓침 / 혼동 | 화자 수 | auto가 쓰는 엔진 |
+| --- | --- | --- | --- | --- | --- |
+| 190 (89.8분, 17명) | 37.0 / 8.5 / **28.5%** | 8 | 11.9 / 5.0 / **6.9%** | 12 | fluid (8채널) |
+| 195 (83.6분, 7명) | 4.1 / 0.9 / **3.2%** | 7 | 5.9 / 2.1 / **3.8%** | 7 | Nemotron |
+| 196 (65.9분, 7명) | 17.2 / 5.9 / 11.3% | 8 | 4.5 / 2.3 / 2.2% | 7 | fluid (8채널) |
+| 201 (72.2분, 9명) | 6.3 / 1.0 / 5.3% | 8 | 6.5 / 1.2 / 5.4% | 8 | fluid (8채널) |
+| 4세션 합 (311.5분) | 16.8 / 4.1 / 12.6% | 오차 평균 2.75명 | 7.5 / 2.7 / 4.7% | 오차 평균 1.5명 | |
+| 속도 (RTF) | 0.0030 (90분 17.7초) | | 0.0039 (90분 22.0초) | | |
+
+- **완료 기준 충족:** 17명 세션 confusion 6.9% < 26.5%. 26.5%는 v3.9 때 전사 세그먼트 화자로 잰 Nemotron 값이고, 같은 회의를 turn으로 직접 재면 28.5%다. 17명 중 12명을 찾는다(남은 5명은 다른 화자에 합쳐짐).
+- **세션 195(7명)** 는 fluid가 혼동 +0.7%p, DER +1.8%p로 조금 나쁘다. auto는 이 회의에서 Nemotron이 7채널만 써서 다시 돌리지 않으므로 결과가 그대로다. 그래서 기본을 fluid로 바꾸지 않았다.
+- 파라미터는 조정하지 않았다(FluidAudio 기본값). 위 세션으로 맞추면 평가가 아니게 된다.
+- **헬퍼 단독:** 90분 세션 피크 footprint 0.90GB(RSS 0.71GB). Nemotron을 내린 뒤 별도 프로세스로 돈다. 첫 실행은 Core ML 컴파일로 약 4초 더 걸린다.
+
+가상 음성(`say`, `bench/diar_synth.py`로 만들어 `bench/diar_eval.py der --set`으로 채점, 지표만):
+
+| 세트 | Nemotron 혼동 (화자 수) | fluid 혼동 (화자 수) |
+| --- | --- | --- |
+| Yuna + Grandpa, 2명·8발화 29초 | 0.0% (2) | 12.0% (3) |
+| Yuna + Grandpa + Flo, 3명·12발화 46초 | 0.0%, 놓침 34.8% (2) | 26.3% (2) |
+| Yuna + Eloquence 8개, 9명·36발화 143초 | 34.6% (3) | 66.7% (3) |
+| `pytest -m slow` Yuna + Grandpa 4발화 | 2/2명, 청크 화자 일치 | 2/2명, 청크 화자 일치 |
+
+- 가상 음성은 짧고, Grandpa·Grandma·Eddy·Flo 같은 Eloquence 음성은 같은 엔진이라 서로 잘 합쳐진다. 두 엔진 모두 9명 가상 회의를 3명으로 본다. **순위 근거로 쓰지 않는다.** 2명 30초 가상 대화에서 fluid가 한 사람을 둘로 가른 것은 auto가 7채널 이하에서 fluid를 쓰지 않는 근거 중 하나다.
+- 실제 E2E(`tractus transcribe`): `--diarizer fluid`로 가상 3명 → `diarization.engine: fluid`(2명으로 봄, 위 표와 같음). AI Hub 196 auto → `diarize(nemotron)` 다음 `diarize(fluid)` 단계가 나오고 7명. 헬퍼가 없을 때 `fluid_missing` 경고 후 Nemotron. fluid로 시작해 중간에 죽인 작업을 `--diarizer nemotron`으로 이어도 화자 분리를 다시 하지 않고 engine은 fluid.
+- **미검증:** 실제 대면 회의(마이크 1개)에서 9명 이상.
+
+### 2.5 목소리 프로필 — 화자 이름 제안 (2026-10-07, v3.13)
+
+**결정: 등록한 사람의 화자 임베딩과 새 회의의 화자를 맞춰 이름을 _제안_만 한다.** 제안은 앱에 "홍길동 님인가요? (일치율 82%)" 배지로만 보이고, 사용자가 '맞음'(= 그 이름으로 rename)으로 확정하거나 '다름'(dismiss)으로 지운다. 오인식이 요약의 담당자 이름으로 번지지 않게 확정 전에는 어디에도 이름으로 쓰지 않는다.
+
+| 항목 | 값 |
+| --- | --- |
+| 런타임 | onnxruntime 1.30.0 (MIT, CPU 2스레드) + kaldi-native-fbank 1.22.3 (Apache-2.0). MLX 메모리와 겹치지 않는다. 입력은 80차원 Kaldi fbank(25ms/10ms, povey, dither 0, snip_edges=False)에서 프레임 평균을 뺀 값이다(모델 메타데이터 `feature_normalize_type=global-mean`). sherpa-onnx는 쓰지 않는다: macOS 휠이 TTS용 espeak-ng(GPL-3.0)를 정적 링크하고, 라이선스 고지에도 빠져 있다. onnxruntime은 1.29 이상이어야 한다. 1.28까지(sherpa-onnx 1.13.8 내장 포함)는 `AveragePool(ceil_mode)`의 마지막 짧은 창을 창 크기 전체로 나눠 PyTorch 원본과 임베딩이 달라진다(긴 구간에서 cosine 약 0.975). 벤치의 매칭 지표는 두 런타임에서 같았다 |
+| 모델 | 3D-Speaker CAM++ zh_en advanced `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (192차원, 28MB, Apache-2.0 — ModelScope `iic/speech_campplus_sv_zh_en_16k-common_advanced`). k2-fsa 릴리스 `speaker-recongition-models`, sha256 `aa3cfc16…ceba2`를 불러올 때 확인한다 |
+| 화자 임베딩 | 그 화자 구간 중 1.5초 이상을 긴 것부터 3개(10초 넘으면 앞 10초) → 구간 임베딩의 정규화 평균. 전사 중에는 화자 분리 turn, 기존 회의는 세그먼트를 쓴다 |
+| 사람 중심 벡터 | 등록 표본(최대 5개, 넘으면 가장 오래된 것을 버림)의 정규화 평균 |
+| 매칭 (`voices.match`) | 코사인 행렬 → `scipy.optimize.linear_sum_assignment` 1:1 배정 → 점수 ≥ `THRESHOLD` **그리고** 그 화자의 2위 사람보다 0.08 이상 높을 때만 제안. `THRESHOLD` = 0.70 (아래 '벤치 근거') |
+| 가상 음성 (`pytest -m slow`) | macOS `say` Yuna 문장 2개 사이 0.94, Grandpa 0.95, 서로 다른 음성 0.23–0.27 |
+
+**벤치 근거 (`bench/voice_eval.py`, AI Hub 한국어 회의 4세션·40명·발화 1,427개, 로컬 전용, 지표만 `bench/results/voice_summary.json`).** 화자 앞 절반의 긴 3구간으로 등록하고, 뒤 절반을 3개씩 묶어 매칭한다(probe 229개). CAM++, T=0.70:
+
+| 정답 기준 | 사람 | 맞음 | 틀림 | 제안 없음 | 미등록자 오제안 |
+| --- | --- | --- | --- | --- | --- |
+| AI Hub 라벨 그대로 (기본) | 32 | 88.2% | 1.3% | 10.5% | 11.4% |
+| 두 세션 사회자 1쌍을 같은 사람으로 (민감도, 미검증) | 31 | 95.6% | 1.3% | 3.1% | 2.2% |
+
+- AI Hub 화자 ID는 세션마다 새로 붙어 세션 간 동일인을 알 수 없다. 두 행의 차이는 거의 전부 서로 0.9로 맞는 두 세션 사회자 1쌍(probe 20개)이다. 같은 사람으로 묶은 근거는 모델 점수와 역할뿐이고, AI Hub 화자 메타데이터는 연령대·직업이 달라 오히려 다른 사람 쪽이다. 다른 사람이라면 이 정도로 닮은 목소리는 임계값으로 막을 수 없다(2위와 차이 규칙이 둘 다 등록됐을 때만 막는다). 그래서 이름은 제안으로만 남기고 사용자가 확정한다.
+- **위 수치는 등록과 probe가 같은 녹음(같은 방·마이크·날)이다.** 실제 사용(회의 A에서 등록, 회의 B에서 매칭)의 재현율은 재지 못했다. 근거는 그 1쌍뿐이다: 같은 세션 probe 평균 0.891 → 다른 세션 평균 0.827, 최소 0.736(0.75 이상 95%, 0.70 이상 100%). 회의가 바뀌면 점수가 약 0.06 내려가므로 0.75 대신 0.70을 쓴다. 대가는 같은 세션 오제안 +0.4%p다. 실제 회의 간 데이터가 생기면 다시 잰다.
+- 모델 3종(CAM++, ERes2NetV2, ERes2Net base)의 3구간 등록 EER은 모두 2.62%였다. 가장 작고(28MB) 빠른(RTF 0.0085) CAM++를 골랐다. NeMo TitaNet small(CC-BY-4.0)은 특징 추출이 달라 sherpa-onnx를 뺀 뒤 비교에서 제외했다.
+
+- **흐름:** `transcribe`는 화자 분리 → `_free_mlx()` → 청크 분할 뒤, 등록된 사람이 있을 때만 `voices` 단계를 돌린다. 제안은 `.job.json`의 `suggestions`에 두므로 이어하기 때 다시 계산하지 않는다. 등록된 사람이 없으면 아무것도 하지 않는다(경고 없음). 사람은 있는데 모델이 없으면 `voices_model_missing`, 실패하면 `voices_failed` 경고를 내고 전사는 계속한다.
+- **등록 (`tractus voices enroll <회의> S1 --name 홍길동 --consent`):** 그 화자의 이름을 확정하고(= `speakers rename`) 목소리 표본을 더한다. 이름이 정확히 같은 사람이 있으면 그 사람에, 없으면 새 사람으로. `--consent`가 없으면 종료 코드 2.
+- **모델 교체:** `voices.json`의 `model`이 지금 `MODEL_ID`와 다르면 매칭에 쓰지 않고 `voices list`가 다시 등록하라고 알린다. 다음 등록 때 옛 모델의 표본은 지운다(지금 모델과 비교할 수 없는 생체정보라).
+- 모델·`THRESHOLD`·구간 선택을 바꾸면 `bench/voice_eval.py`를 다시 돌린다.
+
+#### 개인정보 — 목소리는 생체정보다
+
+목소리 임베딩은 특정 개인을 알아볼 목적으로 처리하는 생체인식정보이므로 개인정보보호법 제23조의 **민감정보**로 다룬다.
+
+| 규칙 | 구현 |
+| --- | --- |
+| 별도 동의 | 등록은 `--consent`(앱: "본인이거나 녹음·등록에 동의를 받은 사람입니다" 확인)가 있어야 한다. 프로필에 `consent: true`를 남긴다 |
+| 이 Mac에만 저장 | `$TRACTUS_HOME/voices.json` 하나. 권한 0600으로 임시 파일을 만들어 원자적으로 바꿔 끼운다(기존 권한과 상관없이 결과는 0600). 깨진 파일은 덮어쓰지 않는다 |
+| 밖으로 보내지 않음 | 벡터는 회의 폴더·`transcript.json`·MCP 도구·LLM 프롬프트·검색 색인·내보내기·로그에 쓰지 않는다. `voices list`도 이름·표본 수·등록일만 출력한다 |
+| 제안은 표시 이름이 아님 | `speaker_name`·`speaker_display`는 확정한 `name`만 쓴다. 이름이 없으면 md·vtt·요약·AI 질문 프롬프트·내보내기에는 `참석자 N`(`speaker_display`, WORDS.md §2)이, MCP·색인·CLI에는 라벨(`S1`, `speaker_name`)이 나가고, `bundle` 내보내기의 transcript.json에서는 `suggested`를 뺀다. 요약 owner가 확정되지 않은 제안 이름이면 `clean_owners`가 null로 바꾼다 |
+| 삭제 | `tractus voices forget <이름\|id>`가 사람을 지우고, 회의에 남은 그 사람의 제안도 지운다(확정한 이름은 사용자가 붙인 것이라 남긴다) |
+
+---
+
+### 2.6 실시간 자막 — 녹음 중 미리보기 (2026-10-07, v3.14)
+
+**결정: 녹음하는 동안 작은 모델로 자막을 미리 보여 주기만 한다.** 실시간 자막은 저장하지 않는다. 녹음을 멈추면 `tractus live` 워커가 먼저 끝나고, 지금까지와 같은 배치 전사(1.7B + 화자 분리 + 단어 정렬)가 정식 전사를 만든다. 설정에서 켜야 동작한다(기본 꺼짐).
+
+```
+tractus-rec가 쓰는 mic.wav · system.wav (48 kHz int16, 헤더 크기 필드는 0.25초마다 갱신)
+  → WavTail: 헤더의 크기 필드 대신 파일 크기로 표본 수를 센다. 반만 쓰인 표본은 다음에 읽는다
+  → Mixer: 같은 표본 위치끼리 더하고 [-1, 1]로 자름 (배치의 amix normalize=0과 같음). 1초 넘게 멈춘 트랙은 0으로 채움
+  → Resampler: 48k → 16k (97탭 Hamming windowed-sinc, 차단 7 kHz, 이전 블록 꼬리를 이어 붙이는 상태 있는 FIR)
+  → Segmenter: Silero feed() 512표본(32ms)마다 → 발화 자르기
+  → Live: Qwen3-ASR 0.6B 8bit (language 자동, hotwords = glossary.md) → live 이벤트
+```
+
+| 규칙 | 값 |
+| --- | --- |
+| 확정 (`final`) | 발화 중 무음 0.51초, 또는 8초 상한. 상한은 마지막 약 1초 중 가장 조용한 창에서 자르고 나머지는 다음 발화로 잇는다. 상한이 끝 쉼(0.19초 이상) 안에서 걸리면 쉼에서 끝난 것으로 본다 |
+| 미리보기 (`partial`) | 말이 이어지는 동안 약 3초마다 지금까지의 발화 전체. 무음을 세는 중이면 말이 다시 나올 때까지 미룬다 |
+| 쉼 미리 전사 | 쉼이 0.19초 이어지면 그 순간의 버퍼가 곧 확정될 오디오와 같다(끝 무음은 0.19초만 남기므로). 이때 전사해 `partial`로 내고, 0.51초에서 확정할 때 같은 문장을 다시 쓴다. 확정 지연에서 ASR 시간(0.2–0.4초)이 빠진다 |
+| 버리는 소리 | 0.26초보다 짧은 발화, 텍스트가 빈 발화(보여 준 미리보기가 없을 때) |
+| 뒤처짐 | 라이브 끝에서 1초 넘게 뒤인 미리보기는 건너뛴다. 10초 넘게 밀리면 `live_lagging` 경고를 한 번 내고 밀린 오디오를 버린 뒤 라이브 끝으로 간다. 버린 발화에 미리보기가 있었으면 그 문장으로 확정한다 |
+| 정지 | stdin `stop` 줄, stdin EOF, SIGTERM·SIGINT. 디스크에 남은 오디오를 읽고, 측정한 RTF로 1초 안에 끝날 전사만 한다. 못 하면 보이던 미리보기 문장으로 확정한다 |
+| 메모리 | 1.7B를 올리지 않는다. 물리 메모리가 16GB 미만이면 `--force` 없이는 거부한다 |
+
+**실측 (`bench/live_sim.py`, 2026-10-07, M3 16GB).** macOS `say` 두 음성으로 만든 대화 68초(발화 9개)를 tractus-rec와 같은 형식으로 실시간 속도로 쓰면서 측정했다. 결과는 `bench/results/live_summary.json`에 있다.
+
+| 지표 | 화자 끔 (기본) | `--speakers` |
+| --- | --- | --- |
+| 확정 지연 p50 / p95 (발화 끝 표본을 쓴 순간 → `final`) | 0.60초 / 0.76초 (다른 실행 0.72·0.74초) | 0.61초 / 0.79초 |
+| 처리 지연 p50 / p95 (0.51초 무음이 다 쓰인 순간 → `final`) | 0.02초 / 0.15초 | 0.04초 / 0.21초 |
+| ASR 시간 / 오디오 길이 | 0.118 | 0.131 |
+| 최대 footprint (`footprint -p`, Metal 버퍼 포함) | 1.82GB (RSS 1.19GB) | 2.97GB (다른 실행 3.24GB) |
+| GPU 사용률 평균 − 시작 전 기준값 (시스템 전체, `ioreg`) | 29.4% − 17.5% = 약 12%p (다른 실행 46% − 29% = 17%p) | 56.5% − 14.2% = 약 42%p |
+| CER (final을 이은 문장 vs 대본) | 15% | 15% |
+| 모델 로드 · 정지 → 종료 | 2.2초 · 0.13초 | 비슷함 |
+
+- 확정 지연의 대부분은 설계상 무음 대기(0.51초)다. 쉼 미리 전사를 넣기 전에는 p95가 1.08초였다.
+- CER은 0.6B 미리보기 기준이다. `say`가 숫자를 읽은 소리("오 퍼센트")를 모델이 "5%"로 쓰는 차이가 포함돼 있다. 정식 전사 품질과 비교하는 숫자가 아니다.
+- **표준 엔진(1.7B)으로도 되는지 (2026-10-14, `tractus live --engine std`, M3 16GB, 부하 평균 3–6이라 가벼운 엔진도 같은 조건으로 다시 쟀다):** 안 된다. 확정 지연 p95는 가벼운 엔진 0.80–1.01초(조용할 때 0.76초)에 비해 표준 엔진 **1.59 · 1.73 · 1.95초**(68초 두 번·334초, p50 0.99–1.22초)로 기준 1.0초를 59–95% 넘는다(+25% 단서 한도 1.25초도 넘는다). RTF 0.29–0.33(기준 0.5), 최대 footprint 3.42–3.43GB(4.5GB), 334초 메모리 증가 0%(10%), 뒤처짐·버려진 `final` 0은 통과. 켠 직후 점유 2.54GB(가벼운 것 1.14GB, +1.40GB). CER은 0.186(68초)·0.178(334초)로 가벼운 엔진 0.150·0.164보다 낫지 않다(가상 음성, 표본 작음). 원인은 ASR 호출마다 시간이 약 두 배이고 확정 지연이 무음 대기 0.51초에 ASR 한 번을 더하기 때문이다. 다시 따져 볼 길: 무음 대기를 늘리거나 미리보기 주기를 줄이는 것, 조용한 Mac에서 다시 재는 것. 그 전에는 레지스트리의 `live` 기능이 `asr-lite`를 요구한다.
+- GPU 사용률은 `powermetrics`(sudo 필요) 대신 `ioreg`의 `Device Utilization %`를 0.5초마다 읽었다. 이 값은 시스템 전체라 이 Mac의 다른 작업이 함께 잡힌다. 그래서 시작 전 1초의 기준값을 빼서 적었다. 실행 중에 다른 작업이 바뀌면 틀리는 근사이고, `live` 프로세스만의 몫은 재지 못했다. 로드맵의 GPU 점유율 목표(0.29) 달성 여부도 그래서 확인하지 못했다. 화자 끔과 `--speakers`는 각각 다른 실행이라 기준값이 다르다.
+
+**실시간 화자 라벨은 `--speakers`로만 켠다(기본 끔, `speaker: null`).** mlx-audio 0.5.7의 Nemotron 3 Diarization `feed()` 스트리밍('low' 프리셋, 입력 지연 1.04초)이 동작은 한다. 가상 대화에서 S1·S2 두 화자가 나왔다. 하지만 인코더가 0.72초마다 화자 캐시(최대 528프레임) 전체를 다시 돌린다. 그래서 GPU 사용률 증가분(기준값을 뺀 값)이 약 세 배(12–17%p → 42%p), footprint가 약 1.2–1.4GB 늘었다. 팬 없는 MacBook Air에서 녹음과 함께 오래 돌리기에는 부담이 커서 앱은 켜지 않는다. 라벨은 미리보기 안에서 처음 나온 순서이고 최종 전사의 라벨과 다를 수 있다. 정확도(DER)는 재지 않았다. 배치 화자 분리 엔진·파라미터는 바꾸지 않았으므로 §2.4의 DER 재측정 규칙에는 해당하지 않는다.
+
+- **미검증:** 팬 없는 M3 Air에서 1시간 연속 사용할 때의 발열·스로틀링(사람이 직접 확인), 실제 대면 회의(원거리 마이크·겹침 발화)에서의 지연과 품질, 시스템 오디오를 섞은 화상 회의.
+
+## 3. LLM 레이어 — OpenAI 호환 API
+
+### 3.1 공급자 설정
+
+> **Phase 2 구현 (2026-10-02):** 공급자 5개(base_url, 키 환경변수, 기본 모델, `json_schema` 지원 여부)는 `src/tractus/llm.py`의 `PROVIDERS`에 내장했다. 선택과 키는 환경변수로 준다: `TRACTUS_LLM_PROVIDER`, `TRACTUS_LLM_MODEL`, `TRACTUS_LOCAL_ONLY`, `<공급자>_API_KEY`. 개발 중에는 저장소 루트의 `.env`(기본값)와 `.env.local`(키)에서 읽는다(우선순위: 셸 > `.env.local` > `.env`). 아래 `config.toml`은 사용자가 공급자를 추가·수정해야 할 때 도입한다.
+
+앱 코드는 `openai` SDK 하나만 쓰고, 공급자는 설정 파일로만 정의한다. API 키는 환경변수나 OS 키체인에서 읽고, 설정 파일에는 저장하지 않는다.
+
+```toml
+# ~/.config/tractus/config.toml   (model 값은 예시 — 실제 ID는 각 콘솔에서 확인)
+local_only = false
+
+[llm.default]
+provider = "gemma-local"
+
+[providers.gemma-local]            # Ollama / llama.cpp server / vLLM / LM Studio
+base_url = "http://localhost:11434/v1"
+model    = "gemma4:31b"
+json_schema = true                  # 로컬 서버는 대부분 JSON 스키마 강제 지원
+
+[providers.openai]                 # GPT·Codex 계열
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+model = "<gpt-model>"
+json_schema = true
+
+[providers.claude]
+base_url = "https://api.anthropic.com/v1/"
+api_key_env = "ANTHROPIC_API_KEY"
+model = "claude-sonnet-5-5"
+json_schema = false                 # 호환 레이어는 response_format / strict 를 무시함
+
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+api_key_env = "GEMINI_API_KEY"
+model = "<gemini-model>"
+json_schema = true
+
+[providers.upstage]
+base_url = "https://api.upstage.ai/v1"
+api_key_env = "UPSTAGE_API_KEY"
+model = "<solar-pro-3 계열 ID>"
+json_schema = true                  # Phase 2에서 실측 확인
+
+[tasks]                             # 작업별로 공급자를 다르게 지정 가능 (생략 시 llm.default)
+summary = "claude"
+qa      = "gemma-local"
+```
+
+### 3.2 공급자별 호환성 차이 (설계에 반영할 점)
+
+| 항목 | OpenAI | Claude (호환 레이어) | Gemini (호환, beta) | Upstage | 로컬 (vLLM/Ollama/llama.cpp) |
+| --- | --- | --- | --- | --- | --- |
+| Chat Completions | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `response_format` JSON Schema | ✓ | **무시됨** | ✓ | ✓ **strict 필수** (2026-10-02 실측) | ✓ (guided decoding) |
+| tool `strict` | ✓ | **무시됨** | 부분 | 확인 필요 | 서버별 상이 |
+| Embeddings | ✓ | **없음** | ✓ (`gemini-embedding-001` 등) | ✓ (query/passage **모델 분리**) | 서버별 상이 |
+| 오디오 입력 | ✓ | **제거됨** | ✓ | ✗ | 모델별 상이 |
+| 프롬프트 캐싱 | 자동 | **미지원** (네이티브 API만 지원) | — | — | — |
+| system 메시지 | 다중 허용 | 맨 앞 하나로 합쳐짐 | ✓ | ✓ | ✓ |
+| 미지원 파라미터 | — | 조용히 무시 | 조용히 무시 | — | — |
+
+Anthropic은 OpenAI 호환 레이어를 "테스트·비교용이며 장기 운영용은 아님"으로 명시하고 있다. 따라서 **최소 공통분모로 설계**한다.
+
+1. **구조화 출력은 `response_format`에 의존하지 않는다.** 프롬프트에 JSON 스키마를 넣고 → 응답을 Pydantic으로 검증하고 → 실패하면 오류 메시지를 붙여 1회 재요청한다. 이 경로는 5개 공급자 모두에서 동작한다. `json_schema = true`인 공급자에는 `response_format`을 추가로 붙여 실패율만 낮춘다.
+2. **system 메시지는 하나만** 사용한다(Claude의 합치기 동작과 결과가 같아짐).
+3. `temperature`는 0–1 범위만 사용한다(Claude는 1을 넘으면 1로 잘라냄).
+4. **네이티브 Claude 어댑터는 만들지 않는다.** Claude의 JSON 검증 실패율이나 캐싱 비용이 실측으로 문제가 되면 그때 추가한다. 여러 공급자를 엔드포인트 하나로 묶고 싶은 사용자는 LiteLLM 프록시를 앞단에 둘 수 있게 문서로만 안내한다. LiteLLM은 2026-03 PyPI 공급망 침해(1.82.7/1.82.8)가 있었으므로 코어 의존성에는 넣지 않는다.
+
+### 3.3 LLM 작업 정의
+
+| 작업 | 입력 | 출력 (Pydantic 스키마) |
+| --- | --- | --- |
+| 전사 교정 (선택) | 세그먼트 배열 `[{id, text}]` + 용어집 | `[{id, corrected_text}]` — 원문은 보존하고 diff로 표시 |
+| 요약 | 전사 전체 (1시간 ≈ 2–3만 토큰, 한 번에 입력) | `{title, summary, topics[{title, segment_ids[]}], decisions[{text, segment_ids[]}], action_items[{task, owner\|null, due\|null, segment_ids[]}]}`. 주제 시간 범위는 segment_ids에서 계산한다 |
+| Q&A (`tractus ask`, v3.11) | 질문 + 최근 대화(6개 메시지·12k자) + 근거: 회의 범위는 전사 전체(10만 자 초과 시 회의 안 검색), 전체 범위는 하이브리드 검색 상위 8개 청크 + 앞뒤 세그먼트 1개(§4.3, 날짜 필터). 결정·할 일·기간 정리를 모아 묻는 질문은 노트마다 저장된 요약 줄 + 그 근거 세그먼트(v3.124) | 구조화 출력 대신 **평문 스트리밍**(`stream=True`) + 인라인 인용 `[s0012]` / `[meeting_id#s0012]`. 코어가 근거와 대조해 `{answer, citations[{meeting_id, segment_id, start}]}`를 만든다(없는 ID는 답에서 삭제). 근거가 없으면 "노트 내용에서 답을 찾지 못했습니다." |
+
+- 모든 추출 항목에 **근거 `segment_ids`를 필수**로 둔다. UI에서 클릭하면 해당 오디오 위치로 이동하고, 환각 여부를 검증하는 데도 쓴다. 전사에 없는 ID나 빈 근거는 검증 실패로 보고 1회 재요청한다.
+- 전사 줄에는 화자 표시 이름이 붙는다(`[s0012 00:05:31 김민수] …`, 이름이 없으면 `S1`). 화자는 자동 추정이라 owner는 사용자가 이름을 붙인 화자만 쓸 수 있고, `S1` 같은 라벨은 쓰지 않는다. 그 밖에 "제가 하겠습니다"처럼 말한 사람만 가리키면 owner는 null로 둔다.
+- 프롬프트만으로는 라벨이 새어 나온다(2026-10-04 solar-pro4: 라벨이 붙은 가상 회의 3회 중 3회 owner `S2`). 그래서 `S1`·`Speaker 1`·"화자 1"·"발언자"·세그먼트 ID 형태의 owner는 저장 전에 null로 바꾼다(`summarize.clean_owners`, 대소문자 무시). `summarize`와 MCP `save_summary` 모두 `write_summary`를 거치므로 에이전트가 저장한 요약도 같다.
+- AI Hub처럼 외부 반출이 제한된 데이터의 전사는 원격 공급자로 보내지 않는다. 스모크 테스트는 가상 회의 전사(`tests/fixtures/sample_meeting.json`)만 쓴다.
+- Q&A는 답을 글자 단위로 보여 줘야 해서 JSON 스키마를 쓰지 않는다. 인용 검증은 재요청 없이 후처리로 한다(`ask.finalize`). 가상 회의 5건 × 질문 28개(`bench/ask_eval.py`, solar-pro4, 2026-10-06, 하이브리드·키워드 검색 각각): 인용 정밀도 0.97–1.00, 재현율 0.85–0.96, 정답 인용 질문 0.95–1.00, 답 없는 질문 5–6/6 '근거 없음', 첫 토큰 p50 0.4초. **검색 재현율은 아직 재지 않았다**: 말뭉치가 세그먼트 62개뿐이라 전체 범위 질문도 말뭉치의 35–58%(p50, 최대 71%)를 근거로 보내 정답이 빠질 수 없다. 검색 수치는 가상 방해 회의(50건 이상)를 섞은 뒤에 적는다. 모델이 예시의 `<meeting_id>` 꺾쇠를 그대로 베끼는 경우가 있어 파서가 받아 준다(v3.17: 전체 범위 프롬프트의 예시를 자리표시자 대신 실제 근거 줄의 ID로 바꿨고, 베낀 `[<meeting_id>#s0012]`는 답에서 정리한다).
+- Gemma 4 31B 컨텍스트 안에 1시간 회의가 충분히 들어가므로 map-reduce 요약은 기본 경로에서 제외한다(입력 길이가 컨텍스트를 넘을 때만 사용).
+
+---
+
+## 4. 저장소 · 임베딩 · 검색 (전부 로컬)
+
+### 4.1 파일 레이아웃 — 파일이 원본
+
+```
+~/Tractus/
+├── meetings/
+│   └── 2026-10-01_주간회의_01J9X.../
+│       ├── audio.ogg             # 원본 (Ogg Opus 재인코딩 보관. Phase 1 회의는 audio.opus, Obsidian은 .opus를 열지 못함)
+│       ├── transcript.vtt        # WebVTT 자막 (큐 ID = 세그먼트 ID). 브라우저 <track>, Obsidian Media Extended용
+│       ├── memos.json            # 녹음 중 메모·북마크 [{t, kind, text}] (있을 때만)
+│       ├── tracks/               # --keep-tracks일 때 녹음 원본 트랙 (화자 분리 대비)
+│       ├── transcript.json       # 기계용 원본 (§6 스키마)
+│       ├── transcript.md         # 사람/에이전트용 (타임스탬프 포함)
+│       ├── summary.md            # LLM 산출물 (frontmatter에 provider/model 기록)
+│       ├── summary.json          # 같은 내용의 기계용 원본 (MCP list_action_items 등에서 사용)
+│       └── notes.md              # 사용자 메모
+├── glossary.md                   # 용어집 (ASR 프롬프트 + LLM 교정에 공용)
+├── voices.json                   # 목소리 프로필 (권한 0600, 생체정보 — §2.5). 회의 폴더·색인·MCP로 내보내지 않음
+└── .tractus/
+    └── index.sqlite              # FTS5 + sqlite-vec — 삭제해도 파일로부터 재생성 가능
+```
+
+- Markdown을 원본으로 두면 Obsidian 같은 도구나 에이전트 CLI가 별도 연동 없이 그대로 읽을 수 있다.
+- 동기화·백업은 사용자가 원하는 도구(iCloud, Syncthing, git)에 맡기고, 앱은 관여하지 않는다.
+
+### 4.2 임베딩
+
+> **현행 기본값 (PR #163, 2026-12-07):** 기본 임베딩은 **로컬 `KURE-v3` (Matryoshka 1024차원)**다. macOS는 `voyagar/KURE-v3-mlx-8bit`(1.16GB 가중치, `tractus-mlx`), Windows는 `voyagar/KURE-v3-onnx-int8`(1.40GB 단일 ONNX INT8, `tractus-onnx`)을 직접 돌린다. macOS에서는 경량·다국어용 `mlx-community/Qwen3-Embedding-0.6B-8bit`(633MB 가중치)로 전환할 수 있고(`TRACTUS_EMBED=kure|qwen`), **Upstage 원격 임베딩은 PR #163에서 제거해 스마트 검색은 100% 로컬에서만 실행한다.** 아래는 2026-10 초기 Qwen3-Embedding 선정 시의 실험 기록이다.
+
+**초기 결정 (2026-10-02 실측):** 공식 `Qwen/Qwen3-Embedding-0.6B` 가중치(Apache-2.0, revision `97b0c614` 고정)를 bf16으로 mlx-lm(MIT)에 올려 직접 실행한다. *(2026-10-15 변경: `mlx-community/Qwen3-Embedding-0.6B-8bit`(revision `407ad232`, 0.6GB)로 바꿨다. 아래 표의 실측은 bf16 기준이고 8bit는 검색 평가를 돌리지 않았다(소유자 면제), v3.29.)* 1024차원, 오른쪽 패딩 + 마지막(EOS) 토큰 풀링 + L2 정규화, 질의에만 `Instruct: …\nQuery:` 지시문(모델 카드 기본값, 영어)을 붙인다.
+
+| 확인 항목 | 결과 |
+| --- | --- |
+| 정확도 | torch fp32 참조 구현 대비 코사인 최소 0.9998, 모델 카드 예시 점수 오차 0.003 이내 |
+| 속도·메모리 (M3) | 400자 한국어 약 11문단/초, 질의 1건 약 50ms, 피크 1.4–1.8GiB, 첫 로드 약 3초 |
+| 제외: `mlx-embeddings` | **GPL-3**이라 Apache-2.0 배포물의 의존성으로 쓸 수 없다 |
+| 제외: mxfp8 · 4bit-DWQ 변환본 | fp32 대비 최저 코사인 0.88 / 0.90으로 품질 손실이 크다. 이 기기에서는 양자화가 오히려 느리다 |
+| 제외: 왼쪽 패딩 | 패딩 마스크 없이 쓰면 결과가 틀린다(코사인 0.63) |
+
+- 인덱스 메타에 `embedding_model`(저장소·revision·dtype·차원·지시문)을 저장한다. 값이 달라지면 벡터 테이블을 새로 만들고 전부 다시 임베딩한다.
+- 임베딩 모델이 없거나 올리지 못하면 **키워드 검색만** 한다. 벡터가 빠진 청크는 다음 `tractus index`에서 채운다.
+- 청크는 연속 세그먼트를 300–500자로 묶고, 각 세그먼트의 ID·시각·텍스트를 함께 저장한다(세그먼트 단위 인용용).
+
+| 다른 옵션 | 위치 | 라이선스 | 비고 |
+| --- | --- | --- | --- |
+| BGE-M3 | 로컬 | MIT | mlx-lm에 XLM-RoBERTa 구현이 없어 미검증 |
+| OpenAI embeddings | API | — | |
+| Gemini `gemini-embedding-001` | API (OpenAI 호환) | — | |
+| Upstage `solar-embedding-2-*` | API (OpenAI 호환) | — | query/passage 모델이 분리됨. 1세대 Embed는 2026-12-31 서비스 종료 |
+| ~~Claude~~ | — | — | 임베딩 API 없음 |
+| ~~EmbeddingGemma~~ | — | Gemma 이용약관 | Apache-2.0이 아니라 기본값에서 제외 |
+
+### 4.3 검색
+
+**SQLite 하나에 FTS5(키워드) + sqlite-vec 0.1.9(벡터, 버전 고정)를 둔다.** 위치는 `$TRACTUS_HOME/.tractus/index.sqlite`이고, 파일에서 언제든 다시 만들 수 있는 캐시다.
+
+- **한국어 키워드:** FTS5 `trigram`은 2음절 질의("예산", "회의")를 못 찾는다. 앱에서 **음절 bigram**으로 바꾼 텍스트를 FTS5(unicode61)에 넣는다. bigram은 공백을 넘지 않고, 영문은 소문자 단어, 숫자는 쉼표를 뗀다(`v2.4` → `v` + `2.4`). 질의는 단어마다 phrase로 묶어 AND로 찾고, 모자라면 조사를 뗀 어간의 OR 질의로 보충한다(`partial`). 리서치 합성 코퍼스에서 bigram AND 재현율 0.96, trigram 0.33, unicode61 원문 0.30.
+- **형태소 분석기는 쓰지 않는다.** Kiwi는 LGPL-3이라 기본 의존성에서 제외했다.
+- **결합: strict 우선 + 가중 RRF.** 질의 단어가 모두 들어 있는 키워드 결과를 bm25 순으로 먼저 놓고, 나머지(일부만 맞은 키워드 + 벡터)는 RRF(k=60, 벡터 가중 0.3)로 뒤에 붙인다. 리랭커는 쓰지 않는다.
+- **요약 항목(결정·할 일)은 검색 색인에 넣지 않는다.** 넣으면 가상 평가셋 hit@1이 0.97 → 0.87로 떨어졌다. 에이전트는 `get_summary`, `list_action_items`로 따로 본다.
+- **동기화:** transcript.json의 stat(mtime·크기)이 같으면 건너뛰고, 다르면 sha256을 비교해 바뀐 회의만 다시 색인한다. 잘못된 회의 파일은 오류로 기록하고 나머지는 계속 색인한다. 벡터 쓰기는 끝에서 한 번에 하며, 빠진 벡터도 이때 채운다.
+- **날짜 필터**는 준 경우에만 건다. 키워드 쪽은 meetings 조인, 벡터 쪽은 vec0 메타데이터 열(`meeting_date`)로 KNN 안에서 거른다.
+
+**검색 평가 (2026-10-02, `bench/search_eval.py` · `bench/aihub_search_eval.py`)**
+
+| 결합 방식 | 가상 회의 5건·30질의 hit@1 / MRR | AI Hub 실제 ASR 4세션·139질의 hit@1 / hit@5 / MRR |
+| --- | --- | --- |
+| 키워드만 | 0.90 / 0.94 | 0.85 / 0.88 / 0.86 |
+| 벡터만 | 0.83 / 0.91 | 0.23 / 0.38 / 0.30 |
+| RRF 동일 가중 | 0.97 / 0.98 | 0.50 / 0.70 / 0.60 |
+| **strict 우선 + 벡터 0.3 (채택)** | **0.97 / 0.98** | **0.80 / 0.91 / 0.85** |
+
+- 가상 평가셋은 손으로 만든 의미 질의(예: "돈 문제 논의한 회의")가 들어 있다. 하지만 청크가 15개뿐이라 hit@5는 모든 방식에서 1.0으로 포화된다. 그래서 hit@1과 MRR로 비교한다.
+- AI Hub 평가셋은 사람이 쓴 정답 전사에서 LLM 없이 뽑은 어휘 질의(영문 용어, 드문 단어, 문장 조각)다. 이 질의로 Tractus의 실제 ASR 전사를 검색한다. 질의가 어휘 위주라 키워드에 유리하고, 의미 질의는 들어 있지 않다.
+- 동일 가중 RRF는 회의가 길어지면 벡터 쪽 잡음이 정확한 키워드 결과를 밀어낸다. 벡터가 확실히 도움이 되는 경우는 영문 용어 질의다. ASR이 "MRI"를 한글로 적어도 벡터는 찾는다(term 질의 hit@5: 키워드 0.45, 채택안 0.80).
+- AI Hub 평가는 지표만 출력한다. 질의·전사 텍스트는 출력하지 않고 저장소 밖에 둔다.
+
+---
+
+## 5. 에이전트 연동 — MCP 서버
+
+Claude Code, Codex CLI, Antigravity CLI(agy)가 Tractus를 도구로 쓰도록 **로컬 stdio MCP 서버**(`tractus mcp`, 공식 SDK `mcp` 2.2)를 제공한다. 에이전트는 각자의 구독이나 키로 동작하고, Tractus는 로컬 데이터 조회와 요약 저장만 담당한다. **MCP 서버는 LLM을 호출하지 않는다.**
+
+| 도구 | 기능 | 주석 |
+| --- | --- | --- |
+| `status()` | 데이터 위치, 회의·청크·벡터 수, 색인 오류, 안내 | 읽기 전용 |
+| `search_meetings(query, limit, date_from?, date_to?, meeting_id?)` | 하이브리드 검색. 결과마다 세그먼트 2–3개와 **세그먼트별 `cite`·`speaker`** | 읽기 전용 |
+| `list_meetings(date_from?, date_to?)` | 회의 목록 (날짜순, 요약 유무) | 읽기 전용 |
+| `get_transcript(meeting_id, offset, max_segments)` | `[s0012 00:05:31 김민수] 텍스트` 줄 형식(화자 이름, 없으면 라벨, 모르면 생략), `next_offset`로 페이지 이동 | 읽기 전용 |
+| `get_summary(meeting_id)` | summary.md | 읽기 전용 |
+| `list_action_items(meeting_id?, date_from?, date_to?)` | 요약이 있는 회의들의 할 일 + 요약이 없는 회의 목록 | 읽기 전용 |
+| `save_summary(meeting_id, summary, author)` | 에이전트가 쓴 요약을 스키마·segment_ids 검증 후 저장 (`provider: mcp`, `model: author`) | **쓰기** |
+
+- **인용 형식:** `[노트 제목 00:05:31]`(v3.40, 메모는 `n번째 줄`). 사람이 읽는 인용이고 정확한 자리는 결과의 `meeting_id`·세그먼트 `id` 칸에 있다(v3.39까지는 `[meeting_id#s0012 00:05:31]`: Claude Code 플러그인 답에 내부 ID가 그대로 보여 바꿨다, 사용자 결정 2026-10-18). 검색 결과는 세그먼트 여러 개를 묶은 청크라, 청크 단위로 인용하면 엉뚱한 세그먼트를 가리킨다(초기 구현에서 Codex·agy가 그렇게 인용함). 그래서 세그먼트마다 `cite`를 준다.
+- **도구는 모두 async다.** SDK는 sync 도구를 워커 스레드에서 돌리는데, sqlite 연결과 MLX 스트림은 스레드에 묶여 있다.
+- **MCP 서버는 임베딩하지 않는다.** 회의가 많으면 첫 동기화가 몇 분 걸려 stdio 응답이 멈추기 때문이다. 새 회의는 키워드로 바로 검색되고, 벡터는 transcribe·summarize 뒤의 자동 색인이나 `tractus index`가 채운다(`status`가 남은 수를 알려 줌).
+- **예상된 실패는 `ToolError`로 돌려준다**(없는 회의, 잘못된 segment_ids). 그 외 예외는 SDK가 메시지를 가린다.
+- **stdout은 JSON-RPC 전용이다.** 로그와 모델 로딩 출력은 stderr로 보낸다(실제 하위 프로세스 테스트로 확인).
+- 등록 방법은 README "MCP 연동"에 있다. 주의할 점이 셋 있다.
+  - Codex는 셸 환경변수를 MCP 서버에 넘기지 않는다. `env`를 직접 지정해야 한다.
+  - agy 헤드리스 모드는 전역 `~/.gemini/antigravity-cli/settings.json`의 `permissions.allow`에 `mcp(tractus/*)`가 있어야 도구를 허용한다. 워크스페이스 설정은 무시된다.
+  - Gemini CLI는 개인 계정에서 `IneligibleTierError`로 인증이 막혀 지원 대상에서 뺐다.
+
+**인수 테스트 (2026-10-02, 가상 회의 코퍼스, 각 CLI 헤드리스 실행)**
+
+| CLI | 과거 회의 질의 ("regression test 담당자·기한, 근거 인용") | 요약 작성 → `save_summary` |
+| --- | --- | --- |
+| Claude Code 2.1 | ✅ 정답 세그먼트 s0007 인용, 20초 | ✅ 결정 3·할 일 3, 검증 통과 (데이터의 요일 오류까지 지적) |
+| Codex CLI 0.158 | ✅ s0007 인용 | ✅ 결정 4·할 일 2, 검증 통과 |
+| Antigravity CLI 1.2 | ✅ s0007 인용, 41초 | ✅ 결정 3·할 일 2, 검증 통과 |
+
+세 CLI 모두 할 일(담당자 박지영 9월 8일, 윤서아 금요일)을 사람이 쓴 기준 요약과 같게 뽑았다. API 키가 없는 공급자의 요약 품질은 이 경로(§0, Phase 2 대안)로 비교한다.
+
+---
+
+## 6. 전사 스키마
+
+현재 형식은 [노트 파일 형식](../design/transcript-schema.md)으로 옮겼다.
+
+## 7. 기술 스택
+
+> **v0.7.1 + PR #163 현행 요약:** 아래 표는 초기 Python 스택에서 순수 Rust 6크레이트로 이전한 뒤의 현행 구성(위쪽 6행)과, 이전 전 Python 단계에서 참고·사용했던 구성(취소선)을 함께 적는다. 현행 바이너리·번들은 Python을 포함하지 않는다.
+
+| 영역 | 선택 | 라이선스 | 비고 |
+| --- | --- | --- | --- |
+| 공용 코어 (`tractus-core`) | Rust `crates/tractus-core` (`store`·`notes`·`organize`·`embed`·`itn`·`vad`·`asr`·`align`·`live`·`diarize`·`voices`·`prompts`·`summary_*`·`minutes`·`polish`·`ask`·`export`·`docx`·`obsidian`·`models_registry`) | Apache-2.0 | `docs/design/rust-core.md` |
+| CLI · MCP 서버 (`tractus-cli`) | Rust `crates/tractus-cli` (단일 `tractus` 바이너리: 전체 CLI + stdio JSON-RPC `mcp`) | Apache-2.0 | macOS `tractus-mlx`, Windows `tractus-onnx` |
+| LLM · 모델 다운로더 (`tractus-llm`) | Rust `crates/tractus-llm` (`reqwest 0.13` + `rustls` `ring` + `tokio 1`, `CancelToken`·`workflows`·`models_download`) | Apache-2.0 | OpenAI 호환 HTTP/SSE (원격 임베딩 제거) |
+| 검색 색인 (`tractus-index`) | Rust `crates/tractus-index` (`rusqlite` `bundled` + `sqlite-vec 0.1.9`, FTS5 bigram + 1024d 코사인) | Apache-2.0 / MIT | 하이브리드 검색 + `ask_search` |
+| macOS MLX 추론 (`tractus-mlx`) | Rust `crates/tractus-mlx` (`dlopen` `mlx-c 0.8.0`: Silero VAD, Qwen3-ASR/Aligner/Embedding, `KURE-v3`, Whisper, Nemotron, 26-op CAM++) | Apache-2.0 | Apple Silicon Metal GPU, 번들 `libmlxc.dylib`·`libmlx.dylib`·`mlx.metallib` |
+| Windows/CPU ONNX (`tractus-onnx`) | Rust `crates/tractus-onnx` (`ort 2.0.0-rc.15` `load-dynamic`: Silero VAD, Qwen3-ASR, `KURE-v3` INT8, CAM++) | Apache-2.0 | 고정 `onnxruntime.dll` |
+| UI (`app/`) | Tauri 2 + React 19 + TypeScript + Tailwind CSS v4 | MIT / Apache-2.0 | Rust 백엔드 프로세스 내 직결, `docs/desktop.md` |
+| 녹음 (`recorder/`) | macOS Swift `tractus-rec` + `tractus-diar`(FluidAudio), Windows Rust `tractus-rec.exe` (WASAPI) | Apache-2.0 | 공통 JSON Lines 계약 (`docs/desktop.md` §1) |
+| 오디오 변환 | FFmpeg (**외부 바이너리 프로세스 실행**) | LGPL-2.1+ | macOS Homebrew, Windows 최소 LGPL `ffmpeg.exe` 동봉 (`scripts/build_ffmpeg_windows.sh`) |
+| ~~구 Python 스택 (v0.7.0~0.7.1에서 제거)~~ | ~~Python 3.12 · FastAPI · Typer · `openai` SDK · Pydantic · `mlx-audio` · `mlx-lm` · `mcp` SDK~~ | — | 저장소·번들에서 모두 삭제됨 (`PR #163` 포함 기준 0개) |
+
+모델 가중치는 저장소에 포함하지 않고 사용자가 `tractus models download`(또는 앱 시작 점검/모델 화면)로 받는다. 주요 라이선스: Qwen3-ASR · Qwen3-ForcedAligner · Qwen3-Embedding · 3D-Speaker CAM++는 Apache-2.0, Silero VAD는 MIT, Nemotron 3 Diarization은 OpenMDW-1.1, KURE-v3 양자화본(`voyagar/KURE-v3-*`)은 Apache-2.0 / OpenMDW-1.1(원본 Qwen3-Embedding + OpenMDW/Notice 승계), FluidAudio(`tractus-diar` 모델)은 CC-BY-4.0이다. 전체 목록은 루트 [NOTICE](../../NOTICE)와 [docs/models.md](../models.md)에 정리했다.
+
+---
+
+## 8. 로드맵
+
+| Phase | 범위 | 완료 기준 |
+| --- | --- | --- |
+| **0. ASR 선정 (Mac)** ✅ 2026-10-02 | 개발 기기 1대(M3·16GB)에서 4개 모델(Qwen3-ASR 1.7B·0.6B, 대조군 Whisper-turbo, 참고 Nemotron 3.5)을 mlx-audio로 측정. 지표: CER(ko), WER(en), 코드스위칭 MER·PIER, RTF, 최대 메모리, 1시간 파일 완주 여부. 상세는 아래 "Phase 0 실행 계획" | 기본·저사양 트랙의 모델 확정 |
+| **1. 전사 CLI** ✅ 2026-10-02 | `tractus transcribe <file>` → §4.1 레이아웃 생성. VAD 청킹, 이어하기, 용어집 | 1시간 한국어 회의를 두 트랙 모두에서 완주 → AI Hub 66분 회의: lite 4.1분(CER 9.22%), standard 10.1분(CER 7.23%). Ctrl+C·`kill -9` 후 재실행으로 173/173 청크 복구 |
+| **2. LLM 연동** 🔶 2026-10-02 | 공급자 설정, 요약·Action Item, 검증·재시도, 5개 공급자 스모크 테스트 | 같은 전사로 5개 공급자 모두 스키마 통과 → **Upstage(solar-pro4) 통과**(재요청 없이 3/3, 1회 7초). OpenAI·Claude·Gemini는 API 키를 받는 대로 `pytest -m llm`으로 확인. 키가 끝내 없으면 Phase 3 MCP로 각 CLI에서 품질을 본다 |
+| **3. 검색 + MCP** ✅ 2026-10-02 | 임베딩, FTS5 bigram, RRF, MCP 서버, 3개 CLI 등록 가이드 | Claude Code·Codex·Gemini CLI에서 과거 회의 질의 성공 → Gemini CLI 대신 agy. **세 CLI 모두 질의(정답 세그먼트 인용)와 요약 저장 성공** (§5) |
+| **4. UI + 녹음** 🔶 진행 중 | B안(Tauri 앱) 우선, D안(메뉴바 녹음기 + Obsidian 플러그인) 백업. 공용: 녹음 헬퍼 `tractus-rec`, 코어 변경(audio.ogg, transcript.vtt, memos.json, `--recording`, `--progress-json`). 계약: `docs/desktop.md` | `docs/desktop.md` §4 판정 기준으로 B안을 평가해 확정 |
+| **5. 품질 격차 해소** 🔶 진행 중 | 클로바노트 대비 실제 격차: 재생 컨트롤(배속·점프·무음 건너뛰기), 전사 텍스트 편집·찾아 바꾸기, 파일 가져오기(동영상 포함), 내보내기(txt·md·srt·csv·docx·묶음). 상세: `docs/roadmap.md` | 각 항목의 완료 기준 (`docs/roadmap.md` §2) |
+| **6. 차별화** 🔶 진행 중 | 단어 타임스탬프(Qwen3-ForcedAligner) + 가라오케·단어 탐색, 회의 질의(Ask, 인용 포함), 음성 강조 필터, PDF | `docs/roadmap.md` §3 |
+| 7. 사람과 실시간 | 목소리 프로필(로컬 화자 임베딩), 실시간 전사(옵트인), 9명 이상 화자 엔진 | `docs/roadmap.md` §4 |
+| 이후 | **Windows 지원(llama.cpp GGUF 경로)** | 필요가 확인될 때 |
+
+### Phase 0 실행 계획
+
+#### 환경 (2026-10-01 확정)
+
+| 항목 | 결정 |
+| --- | --- |
+| 테스트 기기 | **현재 개발 기기 1대만 쓴다.** Apple M3(8코어), 통합 메모리 16GB, macOS 26.6. 다른 기기와 비교하지 않는다 |
+| 저사양(8GB) 판정 | 8GB Mac은 직접 측정할 수 없다. 0.6B의 **최대 메모리 예산**으로 대신 판정한다(아래 판정 기준) |
+| 런타임 | **mlx-audio 하나.** Qwen3-ASR·Whisper·Nemotron 3.5를 모두 지원해 네 모델을 같은 런타임에서 비교할 수 있다. llama.cpp Q8_0 측정은 Windows 지원 단계로 미룬다 |
+| 모델 저장 위치 | 저장소 안 `models/` (`.gitignore` 처리됨). 예: `hf download mlx-community/Qwen3-ASR-1.7B-8bit --local-dir models/qwen3-asr-1.7b-8bit` |
+| 데이터셋 저장 위치 | 저장소 안 `data/` (`.gitignore` 처리됨). AI Hub 데이터는 재배포가 금지되므로 커밋하지 않는다 |
+
+#### 모델과 역할
+
+| 모델 | 가중치 (`models/` 아래) | 역할 | 이 비교로 답할 질문 |
+| --- | --- | --- | --- |
+| Qwen3-ASR-1.7B 8bit | `mlx-community/Qwen3-ASR-1.7B-8bit` | 기본 트랙 후보 | — |
+| Qwen3-ASR-0.6B 8bit | `mlx-community/Qwen3-ASR-0.6B-8bit` | 저사양 트랙 후보 | — |
+| Whisper-large-v3-turbo | `mlx-community/whisper-large-v3-turbo` | **대조군** | Qwen3-ASR이 가장 널리 쓰이는 기본값보다 실제로 나은가 |
+| Nemotron 3.5 ASR Streaming 0.6B | `mlx-community/nemotron-3.5-asr-streaming-0.6b` | **참고** (실시간 트랙 예비 후보) | 같은 0.6B급에서 정확도를 얼마나 잃고, 속도·메모리를 얼마나 얻는가 |
+
+#### 공정 비교 규칙
+
+- 네 모델 모두 같은 파이프라인(§2.3: FFmpeg 16kHz mono → Silero VAD 청킹 → mlx-audio)을 거친다. 모델마다 바뀌는 것은 모델 경로뿐이다.
+- 같은 오디오, 같은 청크 경계, 같은 텍스트 정규화, 같은 채점 스크립트를 쓴다.
+- 언어 설정은 두 조건으로 잰다: 자동 감지, 고정(`ko`, Nemotron은 `ko-KR`).
+- Nemotron은 파일 전사에 가장 유리한 1.12초 청크로 돌린다. 지연 시간별 측정(80ms–560ms)은 실시간 트랙이 로드맵에 올라올 때 한다.
+- 용어집 프롬프트 비교는 Qwen3-ASR(context)과 Whisper(`initial_prompt`)만 한다. Nemotron(RNN-T)은 프롬프트 입력이 없다.
+- 모델 로드 시간은 RTF에서 뺀다. 워밍업 1회 뒤에 잰다.
+
+#### 데이터셋
+
+| # | 데이터셋 | 측정 대상 | 사용 분량 | 라이선스·입수 |
+| --- | --- | --- | --- | --- |
+| D-1 | FLEURS `ko_kr` test ([google/fleurs](https://huggingface.co/datasets/google/fleurs)) | **파이프라인 검증.** 공개 수치(1.7B 2.57%, 0.6B 3.72%, Nemotron 7.12%)를 재현하는지 확인 | test 전체 (낭독체 짧은 발화) | CC-BY-4.0, 바로 다운로드 |
+| D-2 | HiKE ([thetaone-ai/HiKE](https://huggingface.co/datasets/thetaone-ai/HiKE)) | **한·영 코드스위칭.** MER, PIER, 단어·구·문장 수준별 오류 | 1,121개 발화 전체 (2–25초, 자연 발화, 개발·비즈니스·의료 등 주제) | Apache-2.0, 비게이트 |
+| D-3 | AI Hub 주요 영역별 회의 음성인식 데이터 ([dataSetSn=464](https://www.aihub.or.kr/aihubdata/data/view.do?dataSetSn=464)) | **한국어 실제 회의.** CER, 겹침 발화·잡음 구간 | Validation에서 30–60분 회의 3건 | 내국인만 신청 가능, 승인 필요, 재배포 금지 |
+| D-4 | AMI Meeting Corpus ([edinburghcstr/ami](https://huggingface.co/datasets/edinburghcstr/ami) `ihm` test) | **영어 회의.** WER | test 16개 회의(약 9시간) 중 3건 | CC-BY-4.0 |
+| D-5 | 1시간 장시간 파일 | **완주 여부, 반복 출력, 최대 메모리, RTF** | 1건. D-3 또는 AMI Mix-Headset 원본 중 가장 긴 회의를 쓰고, 60분이 안 되면 이어 붙인다 | D-3·D-4와 같음 |
+
+- D-1에서 우리 CER이 공개 수치와 1%p 넘게 다르면 파이프라인이나 정규화가 잘못된 것이다. 이를 먼저 고치고 D-2 이후로 넘어간다.
+- D-3은 데이터를 받은 뒤 원본이 회의 세션 단위인지 발화 단위인지 확인한다. 발화 단위면 같은 세션의 발화를 시간순으로 이어 붙여 정답 전사를 만든다.
+- 직접 녹음한 한·영 혼용 회의는 선택 사항이다. D-2와 D-3이 공개 데이터로 코드스위칭과 장시간 회의를 각각 덮는다. 다만 "장시간 + 코드스위칭"을 함께 덮는 공개 데이터는 없다. 판정이 애매하면 1건을 녹음하고 수작업으로 교정한 전사를 만들어 추가한다.
+
+#### 지표와 채점
+
+| 지표 | 계산 방법 |
+| --- | --- |
+| CER (ko) | `jiwer`. 문장부호와 공백을 지운 뒤 문자 단위로 계산하고, 영어는 소문자로 바꾼다. 숫자 표기 차이("3개" vs "세 개")는 정규화하지 않고 오류로 둔 뒤, 표본 검토에서 비중을 확인한다 |
+| WER (en) | Whisper `EnglishTextNormalizer`를 적용한 뒤 `jiwer`로 계산한다 |
+| MER · PIER | **HiKE 공식 평가 스크립트를 그대로 쓴다**(`BaseASR` 인터페이스 구현). 논문 수치와 바로 비교할 수 있다 |
+| RTF | 처리 시간 ÷ 오디오 길이 |
+| 최대 메모리 | MLX 피크(`mx.get_peak_memory()`)와 프로세스 RSS(`/usr/bin/time -l`)를 함께 기록한다 |
+| 반복 출력 | D-5에서 같은 문장이 연속 3회 이상 나온 구간의 수 |
+| 완주 | D-5를 크래시나 중단 없이 끝내는지 |
+
+#### 실험 매트릭스
+
+| 실험 | 모델 | 데이터셋 | 조건 |
+| --- | --- | --- | --- |
+| E1 기본 비교 | 4개 전부 | D-1 ~ D-4 | 언어 고정. 자동 감지는 D-2·D-3만 (D-1·D-4는 단일 언어) |
+| E2 장시간 | 4개 전부 | D-5 | 언어 고정 |
+| E3 용어집 | 1.7B, Whisper | D-3 | 용어집 없음 / 있음. D-2는 정답을 보지 않고 만들 용어집이 없어 제외 |
+| E4 청크 길이 | 1.7B | D-3 | 15초 / 30초 / 60초 |
+| E5 4bit (조건부) | 0.6B 4bit | D-2, D-3, D-5 | 0.6B 8bit가 메모리 예산을 넘을 때만 → **실행 안 함**(피크 2.0GB) |
+
+#### 판정 기준
+
+- **기본 트랙:** 1.7B가 D-2 MER과 D-3 CER에서 모두 Whisper보다 낮고, D-5를 완주하며, RTF ≤ 0.2(1시간 회의를 12분 안에)이면 확정한다. Whisper가 어느 한쪽에서라도 이기면 §2.2를 다시 검토한다.
+- **저사양 트랙:** 0.6B의 D-5 최대 메모리가 3GB 이하이고(8GB Mac에서 OS·브라우저와 함께 돌린다고 가정), D-2·D-3에서 Whisper보다 나쁘지 않으면 확정한다. 메모리 예산을 넘으면 E5를 돌린다.
+- **Nemotron:** 트랙 결정에는 쓰지 않는다. 0.6B 대비 정확도 차이와 RTF·메모리를 기록해 실시간 트랙 재평가 자료로 남긴다. 단 D-3 CER이 0.6B보다 낮으면 저사양 후보로 올린다.
+- **파이프라인 기본값:** E1의 언어 조건, E3의 용어집, E4의 청크 길이 결과로 Phase 1 기본값을 정한다.
+
+#### Phase 0 결과 (2026-10-02)
+
+28회 실행, 오류 0건. 재현 방법과 전체 표는 `bench/`(`setup.sh --phase0` → `run_all.sh` → `run_extra.sh` → `rescore.py` → `report.py`)와 `bench/results/REPORT.md`에 있다. 판정 후 비교 모델(Whisper·Nemotron)은 로컬에서 지웠고, `setup.sh`는 기본으로 확정 모델 2개만 받는다.
+
+**결론: 기본 트랙 1.7B, 저사양 트랙 0.6B로 확정한다. Phase 1 기본값은 언어 자동 감지, Qwen3-ASR `hotwords` 용어집 사용, 최대 30초 청크다.**
+
+| 모델 | FLEURS-ko CER | HiKE MER (고정 / 자동) | AI Hub 회의 CER | AMI WER | RTF (AI Hub) | 피크 메모리 (AI Hub) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qwen3-ASR-1.7B | **2.62** | 28.3 / **24.1** | **9.49** | **9.50** | 0.136 (1시간 → 8.2분) | 3.63 GB |
+| Qwen3-ASR-0.6B | 3.92 | 87.6 / 26.1 | 11.47 | 10.14 | **0.055** (1시간 → 3.3분) | 2.00 GB |
+| Whisper-turbo (대조군) | 3.08 | 27.7 / 26.6 | 14.92 | 14.28 | 0.100 | 2.15 GB |
+| Nemotron 3.5 (참고) | 7.02 | 59.4 / 45.1 | 10.93 | 14.13 | 0.127 | 2.02 GB |
+
+- 모든 수치는 낮을수록 좋다. FLEURS는 네 모델 모두 공개 수치와 0.5%p 안에서 재현됐다(파이프라인 검증 통과).
+- AI Hub는 승인받은 **샘플 4개 세션(66–90분, 공중파 토론, 의료 분야, 총 5.2시간)**만 썼다. 분야가 하나뿐이라 절대값보다 모델 간 순위를 봐야 한다.
+
+**판정**
+
+| 항목 | 기준 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| 기본 트랙 1.7B | D-2 MER·D-3 CER 모두 Whisper보다 낮음, D-5 완주, RTF ≤ 0.2 | MER 24.1 vs 26.6(자동 감지 기준), CER 9.49 vs 14.92, 4세션 완주, RTF 0.136 | ✅ 확정 |
+| 저사양 트랙 0.6B | D-5 피크 ≤ 3GB, D-2·D-3에서 Whisper보다 나쁘지 않음 | 피크 2.0GB, MER 26.1 vs 26.6, CER 11.47 vs 14.92 | ✅ 확정 (언어 자동 감지 조건) |
+| Nemotron | D-3 CER이 0.6B보다 낮으면 저사양 후보 | 10.93 < 11.47로 **조건 충족** | ❌ 후보에서 제외 (아래) |
+
+- **1.7B와 Whisper의 HiKE 비교:** 언어 고정 조건 평균은 Whisper가 0.6포인트 앞선다(27.7 vs 28.3). 하지만 1.7B 중앙값이 15.4로 Whisper(18.2)보다 낮고, 평균 차이는 영어 위주 문장 몇 건의 번역 오류 때문이다. 실제 기본값인 자동 감지에서는 1.7B가 앞선다.
+- **Nemotron을 저사양 후보에서 뺀 이유:** 회의 CER 조건은 충족했다. 그러나 1순위 요구사항인 한·영 코드스위칭(§2.1)에서 MER 45.1로 다른 모델의 두 배에 가깝다. 영문 약어를 한글 발음으로 적어 용어 재현율도 1.1%다(1.7B 72%). 속도도 0.6B보다 2.3배 느리다. 실시간 트랙 예비 후보 지위는 유지한다.
+
+**Phase 1에 반영할 발견**
+
+| 발견 | 근거 | Phase 1 반영 |
+| --- | --- | --- |
+| 언어를 `ko`로 고정하면 영어 위주 발화를 한국어로 **번역**하고, 0.6B는 반복 루프에 빠진다 | 0.6B HiKE MER 87.6(고정) → 26.1(자동), MER 100% 초과 58건. Nemotron은 영어 발화를 아예 출력하지 않음(빈 출력 150/1121) | **언어 기본값 = 자동 감지.** 한국어 회의에서는 차이 없음(1.7B 9.49 → 9.48) |
+| LLM형 디코더의 반복 루프 | 한 발화에서 같은 구절이 11,000자 넘게 반복 | 청크 길이에 비례한 `max_tokens` 상한, 반복 감지 시 언어 자동 감지로 재시도 |
+| Qwen3-ASR `hotwords` 용어집은 효과가 있다 | 용어 재현율 71.6% → 84.2%, CER 9.49 → 9.36, 부작용 없음 | 용어집 기본 사용 |
+| Whisper `initial_prompt`에 영문 용어만 나열하면 출력이 영어로 끌려간다 | 한 세션의 영문 비율 1.2% → 26.8%, CER 16.7 → 58.3 | 어댑터가 모델별로 용어집 주입 방식을 다르게 처리 |
+| 청크 길이 영향은 작다 | 15초 9.69 / 30초 9.49 / 60초 9.39, RTF는 같은 수준 | **30초 유지.** 60초와의 차이(0.1%p)는 세션 4개 기준 잡음 수준이고, 청크가 길면 피크 메모리가 늘고 반복 루프 한 번의 손실이 커진다 |
+| 짧은 발화가 많으면 Whisper가 느려진다 | AMI RTF 0.43 (30초 고정 입력 창) | 해당 없음 (Whisper 미채택) |
+
+---
+
+## 9. 열린 질문
+
+1. ~~기본 실행 형태~~ → **2026-10-02: 데스크톱 앱.** B안(Tauri)을 먼저 만들어 보고, 부족하면 D안(메뉴바 녹음기 + Obsidian 플러그인)으로 간다. 근거: 시스템 오디오(상대방 목소리) 녹음은 어느 쪽이든 네이티브 코드(Core Audio process tap)가 필요하고, Obsidian(Electron)은 시스템 오디오 권한이 없다
+2. Gemma 4 31B 배치: 사용자 기기 vs 팀 공용 서버. VRAM 경합(§2.2) 정책이 여기에 달려 있음
+3. 클라우드 ASR 옵션을 UI에 노출할지, 설정 파일에만 둘지
+4. ~~제품명~~ → **해결 (2026-10-01): `Tractus`로 변경** (§변경 이력 참고). 공개 전 상표(KIPRIS·USPTO)·도메인·GitHub org·PyPI 패키지명 선점 확인은 여전히 필요
+
+---
+
+## 참고 자료
+
+- Qwen3-ASR: [GitHub](https://github.com/QwenLM/Qwen3-ASR) · [Technical Report](https://arxiv.org/html/2601.21337v2) · [mlx-audio Qwen3-ASR](https://github.com/Blaizzy/mlx-audio/blob/main/mlx_audio/stt/models/qwen3_asr/README.md) · [mlx-audio](https://github.com/Blaizzy/mlx-audio) · [MLX 8bit (speech-swift용)](https://huggingface.co/aufklarer/Qwen3-ASR-1.7B-MLX-8bit) · [GGUF (unsloth)](https://huggingface.co/unslothai/Qwen3-ASR-1.7B-GGUF) · [llama.cpp 양자화 벤치](https://github.com/shershah1024/qwen3-asr-llamacpp) · [llama.cpp 반복 출력 버그 #22357](https://github.com/ggml-org/llama.cpp/issues/22357) · [asr_text 출력 이슈 #26749](https://github.com/ggml-org/llama.cpp/issues/26749) · [vllm-metal STT](https://docs.vllm.ai/projects/vllm-metal/en/latest/stt/)
+- speech-swift: [GitHub](https://github.com/soniqo/speech-swift)
+- Nemotron 3.5 ASR Streaming: [Hugging Face](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) · [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) · [OpenMDW-1.1](https://openmdw.ai/license/1-1/)
+- 제외 모델: [Fun-ASR-Nano-2512 LiteRT](https://huggingface.co/litert-community/Fun-ASR-Nano-2512) · [Confucius4-R2T2](https://huggingface.co/netease-youdao/Confucius4-R2T2)
+- transcribe.cpp (GGUF 다중 ASR 런타임): [GitHub](https://github.com/handy-computer/transcribe.cpp)
+- Whisper-large-v3-turbo: [Hugging Face](https://huggingface.co/openai/whisper-large-v3-turbo)
+- Fun-ASR: [MLT-Nano-2512](https://huggingface.co/FunAudioLLM/Fun-ASR-MLT-Nano-2512) · [GitHub](https://github.com/QwenAudio/Fun-ASR) · SenseVoice 라이선스 이슈: [Sipher #16](https://github.com/Eiriksb/Sipher/issues/16)
+- Cohere Transcribe: [Hugging Face](https://huggingface.co/OpenASR/cohere-transcribe-03-2026)
+- Gemma 4: [Model card](https://ai.google.dev/gemma/docs/core/model_card_4) · [31B-it](https://huggingface.co/google/gemma-4-31B-it) · [Apache-2.0 전환](https://the-decoder.com/googles-gemma-4-is-now-available-with-apache-2-0-licensing-for-the-first-time/)
+- Claude OpenAI SDK 호환: [Docs](https://platform.claude.com/docs/en/api/openai-sdk)
+- Gemini OpenAI 호환: [Docs](https://ai.google.dev/gemini-api/docs/openai)
+- Upstage: [Solar Pro 3](https://www.upstage.ai/blog/en/solar-pro-3-0127) · [Chat API](https://console.upstage.ai/api/chat) · [Embeddings API](https://console.upstage.ai/api/embeddings)
+- LiteLLM 공급망 침해: [Datadog Security Labs](https://securitylabs.datadoghq.com/articles/litellm-compromised-pypi-teampcp-supply-chain-campaign/)
+- 임베딩: [Qwen3 Embedding](https://arxiv.org/pdf/2506.05176) · [EmbeddingGemma](https://ai.google.dev/gemma/docs/embeddinggemma)
+- 검색: [sqlite-vec 하이브리드 검색](https://alexgarcia.xyz/blog/2024/sqlite-vec-hybrid-search/index.html) · [sqlite-vec releases](https://github.com/asg017/sqlite-vec/releases) · [한국어 trigram 이슈](https://github.com/chroma-core/chroma/issues/1073)
+- pyannote community-1: [블로그](https://www.pyannote.ai/blog/community-1)
+- 화자 분리: [Nemotron-3-Diarization (MLX)](https://huggingface.co/mlx-community/Nemotron-3-Diarization) · [OpenMDW-1.1](https://openmdw.ai/license/1-1/) · [FluidAudio](https://github.com/FluidInference/FluidAudio)
+- 데이터: [AI Hub 회의 음성](https://aihub.or.kr/aidata/30709) · [주요 영역별 회의 음성인식 데이터](https://aihub.or.kr/aihubdata/data/view.do?dataSetSn=464)

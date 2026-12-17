@@ -19,7 +19,7 @@
 - **ASR 백엔드·모델 (`crates/tractus-core/src/models_registry.rs`):**
   - macOS(MLX): `asr-std`(`Qwen3-ASR-1.7B-8bit`), `asr-lite`(`Qwen3-ASR-0.6B-8bit`), `asr-ko-mix`(`BuzzASR-korean-mlx-8bit`, Whisper 계열), `asr-ko-univa`(`Qwen3-ASR-1.7B-ko-mlx-8bit`), `vad`(`silero-vad-v6`). `tractus models add`로 추가한 사용자 모델만 예외로 허용한다.
   - Windows(ONNX): `asr-std`(`voyagar/Qwen3-ASR-1.7B-onnx-int8`), `vad`(`istupakov/silero-vad-onnx`).
-  - 새 엔진 계열이나 모델 목록 변경 시에는 한국어/영어 회의 지표(`ARCHITECTURE.md` §8 기준)를 확인해 회귀 여부를 검증한 뒤 레지스트리에 반영한다.
+  - 새 엔진 계열이나 모델 목록 변경 시에는 한국어/영어 회의 지표([docs/benchmark.md](../benchmark.md) 기준)를 확인해 회귀 여부를 검증한 뒤 레지스트리에 반영한다.
 - **ASR 파이프라인 불변식(`tractus-core/src/{asr,vad,itn}.rs`):**
   - 언어는 자동 감지(`language=None`)가 기본이다. `hotwords`는 최대 50개(`HOTWORDS_MAX`, Qwen 계열에만 적용)를 `일정 참석자 → --term → 사전(최근 추가 순) → 노트 낱말` 순으로 채우며, 1초 미만 청크는 제외하고 출력이 목록을 그대로 받아 적으면(`echoes_hotwords`) 그 청크만 hotwords 없이 재시도한다.
   - Silero VAD로 무음 지점에서 최대 30초 단위로 나누며, 반복 루프 감지 시 자동 재시도·접기로 붕괴를 막는다. 한국어 한자어 숫자 정규화는 `itn.rs`가 담당한다.

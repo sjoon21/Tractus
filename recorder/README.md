@@ -214,7 +214,7 @@ swift test                 # 인수 해석·결과 이벤트 단위 테스트 + 
 | 가상 대화 43초 (`say` Yuna·Grandpa 번갈아 6발화) | 2명, 경계 오차 0.4초 이내 | 첫 실행 4.3초(Core ML 컴파일), 이후 0.57초 |
 | AI Hub 90분 세션(화자 17명, 로컬 전용) | 11명 | 32.3초 (RTF 0.006), 최대 RSS 0.71GB, peak footprint 0.90GB |
 
-정확도(DER·confusion)는 `bench/diar_eval.py der`가 잰다. AI Hub 17명 세션 confusion 6.9%(Nemotron 28.5%), 4세션 합 4.7%(Nemotron 12.6%). 표는 ARCHITECTURE.md §2.4.1. 실행 시 네트워크 차단(`sandbox-exec … (deny network*)`)에서도 위와 같이 끝났다.
+정확도(DER·confusion)는 `bench/diar_eval.py der`가 잰다. AI Hub 17명 세션 confusion 6.9%(Nemotron 28.5%), 4세션 합 4.7%(Nemotron 12.6%). 표는 [초기 설계 기록 §2.4.1](../docs/history/architecture-decisions.md). 실행 시 네트워크 차단(`sandbox-exec … (deny network*)`)에서도 위와 같이 끝났다.
 
 ## 참고
 

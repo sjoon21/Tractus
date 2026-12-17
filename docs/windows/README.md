@@ -294,4 +294,4 @@ pnpm tauri dev
 - 플랫폼 갈래는 한 곳에 모은다. 코어 레지스트리·시스템 호출은 `crates/tractus-core/src/{models_registry,fs_compat}.rs` (`Platform::current()`), 앱은 `cfg(windows)`/`cfg(target_os = "macos")`, 녹음 프로그램은 `recorder/win`과 `recorder/`(Swift)로 나눈다.
 - 녹음 프로그램의 계약을 바꾸면 Swift판·Rust판·docs/desktop.md §1·계약 시험(`recorder/win/tests/contract.rs`)을 함께 고친다.
 - Yogurt에서 코드를 더 옮기면 파일 머리 주석과 NOTICE 12번에 파일을 적는다.
-- 결정과 측정 결과는 ARCHITECTURE.md 변경 기록과 이 문서의 1절 표에 남긴다.
+- 결정과 측정 결과는 커밋·PR과 이 문서의 1절 표에 남긴다.

@@ -2,7 +2,7 @@
 
 [한국어](../how-it-works.md) · **English**
 
-Your notes live as plain files on your device, and recording, transcription, semantic smart search, and (on macOS) speaker detection run locally in pure Rust. Only when you request a summary, enhance a note, or ask Tact a question does the required text go to the AI provider you selected. The source of truth for design decisions and change history is [ARCHITECTURE.md](../../ARCHITECTURE.md) (Korean) and [docs/design/rust-core.md](../design/rust-core.md) (Korean).
+Your notes live as plain files on your device, and recording, transcription, semantic smart search, and (on macOS) speaker detection run locally in pure Rust. Only when you request a summary, enhance a note, or ask Tact a question does the required text go to the AI provider you selected. The current structure and design decisions are in [ARCHITECTURE.md](../../ARCHITECTURE.md) (Korean) and [docs/design/rust-core.md](../design/rust-core.md) (Korean).
 
 ## Components
 

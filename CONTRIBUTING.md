@@ -7,7 +7,7 @@ All commit messages, PR titles and PR descriptions are written in **English**. I
 ## Repository layout
 
 ```text
-ARCHITECTURE.md   Design backbone (decisions, change log, roadmap, Phase 0 results)
+ARCHITECTURE.md   Current structure and the decisions behind it
 AGENTS.md         Binding rules for agents and contributors
 WORDS.md          Glossary for user-facing text and the banned-word check
 crates/           Pure Rust core: tractus-core, -index, -llm, -onnx, -mlx, -cli (docs/design/rust-core.md)

@@ -2,7 +2,7 @@
 
 **한국어** · [English](en/how-it-works.md)
 
-노트는 로컬 기기의 폴더에 일반 파일로 남고, 녹음·텍스트 변환·스마트 검색·(macOS) 참석자 구분은 모두 기기 안에서 순수 Rust로 실행됩니다. 요약을 만들거나 택트에게 질문할 때만 필요한 대화가 사용자가 고른 AI 공급자로 전달됩니다. 설계 결정과 변경 이력의 원본은 [ARCHITECTURE.md](../ARCHITECTURE.md)와 [docs/design/rust-core.md](design/rust-core.md)입니다.
+노트는 로컬 기기의 폴더에 일반 파일로 남고, 녹음·텍스트 변환·스마트 검색·(macOS) 참석자 구분은 모두 기기 안에서 순수 Rust로 실행됩니다. 요약을 만들거나 택트에게 질문할 때만 필요한 대화가 사용자가 고른 AI 공급자로 전달됩니다. 구조와 설계 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)와 [docs/design/rust-core.md](design/rust-core.md)에 있습니다.
 
 ## 구성
 

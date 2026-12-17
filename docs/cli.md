@@ -54,6 +54,6 @@ tractus live --recording ~/Tractus/recordings/01K… --progress-json   # 녹음 
 - **목소리 등록:** `--consent`가 필수이며, 등록된 목소리 벡터는 `$TRACTUS_HOME/voices.json`(POSIX `0600`)에만 저장하고 외부로 보내지 않습니다.
 - **스마트 검색 임베딩:** `TRACTUS_EMBED`는 `kure`(기본, macOS·Windows)와 `qwen`(macOS 경량 `Qwen3-Embedding 0.6B`)만 지원합니다. 모델을 바꾸면 `tractus index`가 새 모델 기준으로 벡터를 다시 만듭니다.
 - **라벨 표기:** `S1`·`S2` 같은 내부 라벨은 CLI·JSON·MCP에서 그대로 쓰고, 앱 화면과 내보낸 문서에서는 `참석자 1`로 표시합니다.
-- **구조 문서:** 노트 폴더 레이아웃은 [ARCHITECTURE.md](../ARCHITECTURE.md) §4.1, JSON 스키마는 §6, 앱 계약은 [docs/desktop.md](desktop.md)에 있습니다.
+- **구조 문서:** 노트 파일 형식은 [docs/design/transcript-schema.md](design/transcript-schema.md), 앱 계약은 [docs/desktop.md](desktop.md)에 있습니다.
 
 </details>
