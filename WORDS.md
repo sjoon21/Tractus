@@ -75,7 +75,7 @@ Tractus 화면과 내보낸 문서에는 제품의 말만 쓴다. `전사`·`세
 | 질의 기록 | `chat.json`, `history` | 질문 기록 / 질문과 답변 | `질문 기록을 저장하지 못했습니다` | 대화 기록, 대화 (세그먼트와 겹친다) |
 | 인용 | `citations`, `segment_id` | 시각 칩 `[05:31]`, `참고한 대화` | `참고한 대화 3` | 출처, 근거 ID, `s0012` |
 | 근거 없음 | `NO_EVIDENCE` | 근거 대화 없음 | 배지 `근거 대화 없음` | 출처 없음 |
-| LLM 공급자 | `provider` | AI 공급자 (고르는 칸 이름도 `AI 공급자`. 목록: `Upstage` `OpenAI` `Claude` `Gemini` `직접 입력 (OpenAI 호환)`) | `AI 공급자에 연결하지 못했습니다` | AI 서비스, LLM, 프로바이더, 엔드포인트 |
+| LLM 공급자 | `provider` | AI 공급자 (고르는 칸 이름도 `AI 공급자`. 목록: `Upstage` `OpenAI` `Claude` `Gemini` `OpenRouter` `Ollama` `LM Studio` `직접 입력`) | `AI 공급자에 연결하지 못했습니다` | AI 서비스, LLM, 프로바이더, 엔드포인트 |
 | LLM 공급자 주소 | `base_url`, `TRACTUS_LLM_BASE_URL` | 공급자 주소 | `공급자 주소를 입력하세요.` | 서비스 주소, URL, 엔드포인트, 베이스 URL |
 | 연결 확인 | `llm test`, `llm_test` | 연결 테스트 | 단추 `연결 테스트`, `연결되었습니다 (api.anthropic.com, 412ms)` | 연결 확인, 핑, 헬스 체크 |
 | AI 공급자 API 키 | `llm_key`, `UPSTAGE_API_KEY` | API 키 / AI 키 (오류 문장에서) | `API 키를 저장했습니다.`, `AI 키가 없어 요약할 수 없습니다.` | 비밀번호, 토큰, 인증 키 |

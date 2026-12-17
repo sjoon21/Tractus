@@ -153,6 +153,12 @@ describe("전송 안내", () => {
     expect(sendNotice({ provider: "gemma-local", model: "g", local_only: true, host: "api.example.com" }).warn).toBe(true);
     expect(sendNotice({ provider: "gemma-local", model: "g", local_only: true }).warn).toBe(false);
   });
+  test("Ollama의 클라우드 모델은 이 Mac 주소로 불러도 밖으로 나간다", () => {
+    const host = "localhost:11434";
+    expect(sendNotice({ provider: "ollama", model: "gpt-oss:120b-cloud", local_only: false, host }).text).toBe("질문과 관련 대화 일부가 Ollama(gpt-oss:120b-cloud)로 전송됩니다");
+    expect(sendNotice({ provider: "ollama", model: "kimi:cloud", local_only: true, host }).warn).toBe(true);
+    expect(sendNotice({ provider: "ollama", model: "gemma4:31b", local_only: true, host }).warn).toBe(false);
+  });
   test("공급자 없음·로컬 전용 모드는 경고", () => {
     expect(sendNotice({ provider: null, model: null, local_only: false })).toEqual({ text: "AI 공급자가 설정되지 않았습니다. 설정에서 API 키를 등록하세요", warn: true });
     expect(sendNotice({ provider: "upstage", model: null, local_only: true })).toEqual({ text: "로컬 전용 모드라 외부 AI 공급자(Upstage)로 보내지 않습니다", warn: true });

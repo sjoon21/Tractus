@@ -1,3 +1,4 @@
+import table from "../../crates/tractus-llm/assets/providers.json";
 import { t } from "./i18n";
 import { exitMessage, exitSentence, fmtTime, isMemoLineId, JOB_ERROR, warningText } from "./lib";
 
@@ -165,23 +166,28 @@ export interface LlmConfig {
   model: string | null;
   local_only: boolean;
   host?: string | null;
+  name?: string | null;
 }
+
+export type ProviderGroup = "key" | "local" | "server" | "cli";
 
 export interface ProviderInfo {
   label: string;
+  group: ProviderGroup;
+  key: "required" | "optional" | "unless_local";
   model: string | null;
   url: string | null;
-  local?: boolean;
 }
 
-export const PROVIDERS: Record<string, ProviderInfo> = {
-  upstage: { label: "Upstage", model: "solar-pro4", url: "https://api.upstage.ai/v1" },
-  openai: { label: "OpenAI", model: null, url: "https://api.openai.com/v1" },
-  claude: { label: "Claude", model: "claude-sonnet-5-5", url: "https://api.anthropic.com/v1" },
-  gemini: { label: "Gemini", model: "gemini-flash-latest", url: "https://generativelanguage.googleapis.com/v1beta/openai" },
-  custom: { label: t("직접 입력"), model: null, url: null },
-  "gemma-local": { label: t("이 Mac의 AI"), model: "gemma4:31b", url: "http://localhost:11434/v1", local: true },
-};
+const LABEL: Record<string, string> = { custom: t("직접 입력"), "gemma-local": t("이 Mac의 AI") };
+
+export const PROVIDERS: Record<string, ProviderInfo> = Object.fromEntries(
+  table.map((p) => [p.id, { label: LABEL[p.id] ?? p.label, group: p.group as ProviderGroup, key: p.key as ProviderInfo["key"], model: p.model, url: p.base_url || null }]),
+);
+
+export const isAddedServer = (id: string): boolean => /^custom-[a-z0-9]{1,26}$/.test(id);
+
+export const providerInfo = (id: string): ProviderInfo | undefined => (Object.hasOwn(PROVIDERS, id) ? PROVIDERS[id] : isAddedServer(id) ? PROVIDERS.custom : undefined);
 
 export function isLoopbackHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[([^\]]*)\](:\d+)?$/, "$1").replace(/^([^:]*):\d+$/, "$1");
@@ -190,16 +196,18 @@ export function isLoopbackHost(host: string): boolean {
 
 export function sendNotice(c: LlmConfig): { text: string; warn: boolean } {
   if (!c.provider) return { text: t("AI 공급자가 설정되지 않았습니다. 설정에서 API 키를 등록하세요"), warn: true };
-  const p = PROVIDERS[c.provider];
+  const p = providerInfo(c.provider);
   if (!p) return { text: t("알 수 없는 AI 공급자입니다: {provider}", { provider: c.provider }), warn: true };
+  const service = c.name || p.label;
   const host = c.host ?? (p.url ? new URL(p.url).host : null);
-  const local = host !== null ? isLoopbackHost(host) : !!p.local;
-  if (c.local_only && !local) return { text: t("로컬 전용 모드라 외부 AI 공급자({service})로 보내지 않습니다", { service: p.label }), warn: true };
   const model = c.model || p.model;
-  if (!model) return { text: t("설정에서 {service}의 AI 모델을 지정하세요", { service: p.label }), warn: true };
+  const cloud = c.provider === "ollama" && /[:-]cloud$/.test(model ?? "");
+  const local = !cloud && host !== null && isLoopbackHost(host);
+  if (c.local_only && !local) return { text: t("로컬 전용 모드라 외부 AI 공급자({service})로 보내지 않습니다", { service }), warn: true };
+  if (!model) return { text: t("설정에서 {service}의 AI 모델을 지정하세요", { service }), warn: true };
   return local
     ? { text: t("질문과 관련 대화 일부를 이 Mac의 AI({model})가 처리합니다", { model }), warn: false }
-    : host
-      ? { text: t("질문과 관련 대화 일부가 {service}({model})로 전송됩니다. 보내는 곳: {host}", { service: p.label, model, host }), warn: false }
-      : { text: t("질문과 관련 대화 일부가 {service}({model})로 전송됩니다", { service: p.label, model }), warn: false };
+    : host && !cloud
+      ? { text: t("질문과 관련 대화 일부가 {service}({model})로 전송됩니다. 보내는 곳: {host}", { service, model, host }), warn: false }
+      : { text: t("질문과 관련 대화 일부가 {service}({model})로 전송됩니다", { service, model }), warn: false };
 }

@@ -1,11 +1,12 @@
 use crate::provider::{
     extract_json, host_of, is_auth_error_body, is_loopback, map_http_error, LlmError, LlmWords,
-    Provider, TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
+    Provider, Wire, TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
 };
+use crate::wire::{self, Ask, StreamItem};
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -91,35 +92,6 @@ pub(crate) async fn select_cancel<T>(
     }
 }
 
-fn process_sse_line(line: &str, on_delta: &mut impl FnMut(&str)) -> bool {
-    let trimmed = line.trim_end_matches(['\r', '\n']);
-    let Some(data_str) = trimmed.strip_prefix("data:") else {
-        return false;
-    };
-    let data = data_str.trim();
-    if data == "[DONE]" {
-        return true;
-    }
-    if data.is_empty() {
-        return false;
-    }
-    if let Ok(v) = serde_json::from_str::<Value>(data) {
-        if let Some(delta) = v
-            .get("choices")
-            .and_then(Value::as_array)
-            .and_then(|c| c.first())
-            .and_then(|c| c.get("delta"))
-            .and_then(|d| d.get("content"))
-            .and_then(Value::as_str)
-        {
-            if !delta.is_empty() {
-                on_delta(delta);
-            }
-        }
-    }
-    false
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConnectionCheck {
     pub ok: bool,
@@ -138,9 +110,9 @@ pub struct ChatMessage {
 
 #[derive(Clone)]
 pub struct LlmClient {
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
     http_local: reqwest::Client,
-    rt: Arc<tokio::runtime::Runtime>,
+    pub(crate) rt: Arc<tokio::runtime::Runtime>,
     retry_base_ms: u64,
     retry_max_ms: u64,
 }
@@ -187,7 +159,39 @@ impl LlmClient {
     }
 
     fn endpoint(provider: &Provider, path: &str) -> String {
-        format!("{}/{}", provider.base_url.trim_end_matches('/'), path.trim_start_matches('/'))
+        format!("{}/{path}", provider.base_url.trim_end_matches('/'))
+    }
+
+    fn chat_endpoint(provider: &Provider) -> String {
+        let base = provider.base_url.trim_end_matches('/');
+        let base = if provider.wire == Wire::Ollama { base.trim_end_matches("/v1") } else { base };
+        format!("{base}/{}", wire::path(provider.wire))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ask_once(
+        &self,
+        provider: &Provider,
+        api_key: &str,
+        ask: &Ask,
+        timeout: Duration,
+        max_retries: usize,
+        words: &LlmWords,
+    ) -> Result<Option<String>, LlmError> {
+        let resp = self.rt.block_on(self.send_json_with_retries(
+            reqwest::Method::POST,
+            &Self::chat_endpoint(provider),
+            Some(&wire::body(provider, ask)),
+            provider,
+            api_key,
+            timeout,
+            max_retries,
+            words,
+        ))?;
+        if let Some((status, body)) = wire::error_in(&resp) {
+            return Err(map_http_error(status, &body, provider, api_key));
+        }
+        Ok(wire::answer(provider.wire, &resp))
     }
 
     fn backoff_delay(&self, attempt: usize, retry_after: Option<&reqwest::header::HeaderValue>) -> Duration {
@@ -373,42 +377,11 @@ impl LlmClient {
         timeout: Duration,
         words: &LlmWords,
     ) -> Result<ConnectionCheck, LlmError> {
-        let limit_key = if provider.name == "openai" {
-            "max_completion_tokens"
-        } else {
-            "max_tokens"
-        };
-        let mut req_body = serde_json::Map::new();
-        req_body.insert("model".to_string(), json!(model));
-        req_body.insert(
-            "messages".to_string(),
-            json!([{"role": "user", "content": "OK라고만 답하세요."}]),
-        );
-        req_body.insert(limit_key.to_string(), json!(TEST_MAX_TOKENS));
-        if let Some(temp) = provider.temperature {
-            req_body.insert("temperature".to_string(), json!(temp));
-        }
-        let url = Self::endpoint(provider, "chat/completions");
+        let messages = [ChatMessage { role: "user".into(), content: "OK라고만 답하세요.".into() }];
+        let ask = Ask { model, messages: &messages, schema: None, max_tokens: Some(TEST_MAX_TOKENS), stream: false };
         let t0 = Instant::now();
-        let val = self.rt.block_on(self.send_json_with_retries(
-            reqwest::Method::POST,
-            &url,
-            Some(&Value::Object(req_body)),
-            provider,
-            api_key,
-            timeout,
-            0,
-            words,
-        ))?;
-        let content = val
-            .get("choices")
-            .and_then(Value::as_array)
-            .and_then(|c| c.first())
-            .and_then(|c| c.get("message"))
-            .and_then(|m| m.get("content"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let empty = py_strip(content).is_empty();
+        let content = self.ask_once(provider, api_key, &ask, timeout, 0, words)?;
+        let empty = content.is_none_or(|c| py_strip(&c).is_empty());
         Ok(ConnectionCheck {
             ok: true,
             provider: provider.name.to_string(),
@@ -453,7 +426,10 @@ impl LlmClient {
         ))?;
         let mut set = std::collections::BTreeSet::new();
         if let Some(items) = val.get("data").and_then(Value::as_array) {
-            for item in items {
+            let structured = |item: &&Value| {
+                item.get("supported_parameters").and_then(Value::as_array).is_none_or(|p| p.iter().any(|x| x == "structured_outputs"))
+            };
+            for item in items.iter().filter(structured) {
                 if let Some(id) = item.get("id").and_then(Value::as_str) {
                     let clean = id.strip_prefix("models/").unwrap_or(id);
                     if !clean.is_empty() {
@@ -517,63 +493,23 @@ impl LlmClient {
         let common = load_prompt("common");
         let schema_str = serde_json::to_string(schema_val).unwrap_or_default();
         let full_system = format!("{system}\n\n{}\n{schema_str}", common["json_schema"]);
-        let mut messages = vec![
-            json!({"role": "system", "content": full_system}),
-            json!({"role": "user", "content": user}),
-        ];
-        let url = Self::endpoint(provider, "chat/completions");
+        let message = |role: &str, content: String| ChatMessage { role: role.into(), content };
+        let mut messages = vec![message("system", full_system), message("user", user.to_string())];
         let mut last_error = String::new();
 
         for _ in 0..2 {
-            let mut body = serde_json::Map::new();
-            body.insert("model".to_string(), json!(model));
-            body.insert("messages".to_string(), json!(messages));
-            if let Some(temp) = provider.temperature {
-                body.insert("temperature".to_string(), json!(temp));
-            }
-            if provider.json_schema {
-                body.insert(
-                    "response_format".to_string(),
-                    json!({
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": schema_name,
-                            "strict": true,
-                            "schema": schema_val,
-                        }
-                    }),
-                );
-            }
-            let resp = self.rt.block_on(self.send_json_with_retries(
-                reqwest::Method::POST,
-                &url,
-                Some(&Value::Object(body)),
-                provider,
-                api_key,
-                timeout,
-                max_retries,
-                words,
-            ))?;
-            let choices = resp.get("choices").and_then(Value::as_array);
-            let Some(first) = choices.and_then(|c| c.first()) else {
+            let ask = Ask { model, messages: &messages, schema: Some((schema_name, schema_val)), max_tokens: None, stream: false };
+            let Some(text) = self.ask_once(provider, api_key, &ask, timeout, max_retries, words)? else {
                 last_error = words.empty_choices.clone();
                 continue;
             };
-            let text = first
-                .get("message")
-                .and_then(|m| m.get("content"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let extracted = extract_json(text);
+            let extracted = extract_json(&text);
             match parse_and_validate(&extracted) {
                 Ok(parsed) => return Ok(parsed),
                 Err(e) => {
                     last_error = e.clone();
-                    messages.push(json!({"role": "assistant", "content": text}));
-                    messages.push(json!({
-                        "role": "user",
-                        "content": common["retry"].replace("{error}", &e),
-                    }));
+                    messages.push(message("assistant", text));
+                    messages.push(message("user", common["retry"].replace("{error}", &e)));
                 }
             }
         }
@@ -684,15 +620,8 @@ impl LlmClient {
     where
         F: FnMut(&str),
     {
-        let mut req_body = serde_json::Map::new();
-        req_body.insert("model".to_string(), json!(model));
-        req_body.insert("messages".to_string(), json!(messages));
-        req_body.insert("stream".to_string(), json!(true));
-        if let Some(temp) = provider.temperature {
-            req_body.insert("temperature".to_string(), json!(temp));
-        }
-        let body_val = Value::Object(req_body);
-        let url = Self::endpoint(provider, "chat/completions");
+        let body_val = wire::body(provider, &Ask { model, messages, schema: None, max_tokens: None, stream: true });
+        let url = Self::chat_endpoint(provider);
         let cancel_ref = cancel.as_deref();
 
         self.rt.block_on(async {
@@ -784,14 +713,21 @@ impl LlmClient {
                 while let Some(nl_pos) = buf.iter().position(|&b| b == b'\n') {
                     let line_bytes: Vec<u8> = buf.drain(..=nl_pos).collect();
                     let line = String::from_utf8_lossy(&line_bytes);
-                    if process_sse_line(&line, &mut on_delta) {
-                        return Ok(());
+                    match wire::stream_line(provider.wire, &line) {
+                        StreamItem::Delta(text) => on_delta(&text),
+                        StreamItem::Done => return Ok(()),
+                        StreamItem::Error { status, body } => return Err(map_http_error(status, &body, provider, api_key)),
+                        StreamItem::Skip => {}
                     }
                 }
             }
             if !buf.is_empty() {
                 let line = String::from_utf8_lossy(&buf);
-                let _ = process_sse_line(&line, &mut on_delta);
+                match wire::stream_line(provider.wire, &line) {
+                    StreamItem::Delta(text) => on_delta(&text),
+                    StreamItem::Error { status, body } => return Err(map_http_error(status, &body, provider, api_key)),
+                    StreamItem::Done | StreamItem::Skip => {}
+                }
             }
             Ok(())
         })

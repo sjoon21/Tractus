@@ -51,8 +51,8 @@
 
 ## LLM · 프라이버시 · 플러그인 규칙
 
-- **LLM 공급자 (`crates/tractus-llm`):** `upstage`, `openai`, `claude`, `gemini`, `custom`, `gemma-local`. 연결 방식은 **공급자마다 공식 문서가 허용하는 것만** 쓴다(2026-12-17 소유자 결정, 이전의 "구독형 연동 전부 금지"를 바꿈). Python/LiteLLM은 추가하지 않는다.
-  - **API 키:** 모든 공급자의 기본 방식이다. OpenRouter는 공식 OAuth(PKCE)로 사용자 키를 받는 방식도 허용한다.
+- **LLM 공급자 (`crates/tractus-llm`):** 목록·기본 주소·키 규칙·요청 방식의 원본은 `assets/providers.json` 하나이며 Rust와 화면이 함께 읽는다. 연결 방식은 **공급자마다 공식 문서가 허용하는 것만** 쓴다. Python/LiteLLM은 추가하지 않는다.
+  - **API 키:** 모든 공급자의 기본 방식이다. OpenRouter는 공식 OAuth(PKCE)로도 키를 받는다(`signin.rs`). 받은 키는 다른 키와 같은 파일에만 둔다.
   - **Claude 구독:** 앱이 Claude.ai 로그인을 제공하거나 구독 계정으로 요청을 보내지 않는다([공식 문서](https://code.claude.com/docs/en/legal-and-compliance)). Claude는 API 키와 MCP로 연결한다.
   - **ChatGPT 요금제:** OpenAI의 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 공식 흐름으로만 검토하며, 이 프로젝트가 쓸 수 있는지 확인하기 전에는 넣지 않는다.
   - **다른 도구의 로그인:** `~/.codex/auth.json`, Claude Code 자격 증명 같은 파일을 읽거나 복사하지 않는다. `agy`는 약관 때문에 공급자로 호출하지 않는다.
@@ -60,7 +60,8 @@
 - **프로토콜·보안 규칙:**
   - `reqwest` + `rustls`를 쓰며 HTTP `3xx` 리다이렉트는 따라가지 않는다. 회사망 프록시/인증서 환경 때문에 시스템 루트 인증서 신뢰를 유지한다.
   - `Claude` 및 `OpenAI` 일부 계열 제약으로 `Provider::temperature`가 `None`인 공급자는 temperature를 보내지 않고, 나머지는 `0.2`를 보낸다.
-  - `TRACTUS_LOCAL_ONLY`는 공급자 이름이 아니라 파싱된 호스트가 정확히 `localhost`·`127.0.0.1`·`::1`인지 검사한다(Rust `llm_key.rs`·`crates/tractus-llm`·UI `llmKey.ts` 동기화).
+  - Ollama는 `/v1`로 문맥 크기를 정할 수 없고 넘친 앞부분을 조용히 지우므로 `/api/chat`에 `num_ctx`와 `truncate: false`를 보낸다. OpenRouter에는 `data_collection: deny`를 보내고, 200 응답 안의 `error`도 오류로 다룬다.
+  - `TRACTUS_LOCAL_ONLY`는 공급자 이름이 아니라 파싱된 호스트가 정확히 `localhost`·`127.0.0.1`·`::1`인지 검사한다. Ollama의 `-cloud`·`:cloud` 모델은 이 Mac 주소로 불러도 막는다(Rust `llm_key.rs`·`crates/tractus-llm`·UI `llmKey.ts` 동기화).
   - API 키는 앱 설정 폴더(`llm_key`, `llm_key.<공급자>`, POSIX `0600`)에만 저장하고 `$TRACTUS_HOME`·`settings.json`·webview·로그·오류 문구에 남기지 않는다. 키·주소 주입은 LLM 호출 명령(`summarize`, `ask`, `polish`, `llm_test` `30s`/`TEST_MAX_TOKENS=256`, `llm_models`)에만 한정한다.
 - **프롬프트·요약·택트 불변식:**
   - 프롬프트와 기본 요약 유형은 `crates/tractus-core/assets/{prompts,templates}/`를 원본으로 둔다.

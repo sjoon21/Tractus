@@ -828,3 +828,87 @@ fn safe_hint_redacts_short_credentials_and_preserves_model_ids() {
     assert!(h5.contains("gemini-3.8-flash-preview-image-generation"));
     assert!(h5.contains("max_tokens: 4096"));
 }
+
+fn reply(status: u16, body: Value) -> ScriptReply {
+    ScriptReply::Json { status, headers: vec![], body, delay: Duration::ZERO }
+}
+
+#[test]
+fn ollama_uses_its_own_chat_route_and_reports_notes_that_do_not_fit() {
+    let srv = MockServer::start(vec![
+        reply(200, json!({"message": {"role": "assistant", "content": "OK"}, "done": true})),
+        reply(400, json!({"error": "request (90000 tokens) exceeds the available context size (65536 tokens), try increasing it"})),
+        ScriptReply::SseChunks {
+            chunks: vec![
+                ("{\"message\":{\"content\":\"안\"},\"done\":false}\n{\"message\":{\"con".into(), Duration::ZERO),
+                ("tent\":\"녕\"},\"done\":false}\n{\"message\":{\"content\":\"\"},\"done\":true}\n".into(), Duration::ZERO),
+            ],
+        },
+        ScriptReply::SseChunks { chunks: vec![("{\"error\":\"model runner has unexpectedly stopped\"}\n".into(), Duration::ZERO)] },
+    ]);
+    let client = LlmClient::new().unwrap();
+    let words = LlmWords::korean();
+    let p = provider_for("ollama", srv.base_url());
+    assert!(client.check_connection(&p, "gemma", "", &words).unwrap().ok);
+    assert_eq!(client.check_connection(&p, "gemma", "", &words).unwrap_err().code, "llm_context");
+    let ask = [ChatMessage { role: "user".into(), content: "q".into() }];
+    let mut out = String::new();
+    client.stream_chat(&p, "gemma", "", &ask, |d| out.push_str(d), &words).unwrap();
+    assert_eq!(out, "안녕");
+    assert!(client.stream_chat(&p, "gemma", "", &ask, |_| {}, &words).unwrap_err().message.contains("unexpectedly stopped"));
+    let reqs = srv.requests.lock().unwrap();
+    assert!(reqs.iter().all(|r| r.path == "/api/chat" && r.body.as_ref().unwrap()["truncate"] == false));
+}
+
+#[test]
+fn openrouter_errors_inside_a_200_are_errors() {
+    let failed = json!({"error": {"code": 429, "message": "Rate limit exceeded"}});
+    let srv = MockServer::start(vec![
+        reply(200, failed.clone()),
+        ScriptReply::SseChunks {
+            chunks: vec![(format!(": OPENROUTER PROCESSING\n\ndata: {{\"choices\":[{{\"delta\":{{\"content\":\"앞\"}}}}]}}\n\ndata: {failed}\n\n"), Duration::ZERO)],
+        },
+    ]);
+    let client = LlmClient::new().unwrap();
+    let words = LlmWords::korean();
+    let p = provider_for("openrouter", srv.base_url());
+    assert_eq!(client.check_connection(&p, "m", KEY, &words).unwrap_err().code, "llm_rate");
+    let ask = [ChatMessage { role: "user".into(), content: "q".into() }];
+    let mut out = String::new();
+    assert_eq!(client.stream_chat(&p, "m", KEY, &ask, |d| out.push_str(d), &words).unwrap_err().code, "llm_rate");
+    assert_eq!(out, "앞");
+}
+
+#[test]
+fn openrouter_code_becomes_a_key_without_leaking_it() {
+    use tractus_llm::signin::Attempt;
+    let srv = MockServer::start(vec![
+        reply(200, json!({"key": "sk-or-v1-abc", "user_id": "u"})),
+        reply(400, json!({"error": {"message": "Invalid code secret-code", "code": 400}})),
+    ]);
+    let client = LlmClient::new().unwrap();
+    let attempt = Attempt::new().unwrap();
+    assert_eq!(client.openrouter_key(&srv.base_url(), "secret-code", &attempt).unwrap(), "sk-or-v1-abc");
+    let e = client.openrouter_key(&srv.base_url(), "secret-code", &attempt).unwrap_err();
+    assert_eq!((e.code, e.message.as_str()), ("llm_signin", "HTTP 400"));
+    let reqs = srv.requests.lock().unwrap();
+    assert_eq!((reqs[0].path.as_str(), reqs[0].auth.as_deref()), ("/v1/auth/keys", None));
+    assert_eq!(reqs[0].body, Some(json!({"code": "secret-code", "code_verifier": attempt.verifier, "code_challenge_method": "S256"})));
+}
+
+#[test]
+fn local_only_refuses_ollama_cloud_models() {
+    let env = |model: &'static str| {
+        move |k: &str| match k {
+            "TRACTUS_LLM_PROVIDER" => Some("ollama".to_string()),
+            "TRACTUS_LLM_MODEL" => Some(model.to_string()),
+            "TRACTUS_LOCAL_ONLY" => Some("1".to_string()),
+            _ => None,
+        }
+    };
+    let words = LlmWords::korean();
+    assert!(resolve_provider(None, None, true, env("gemma4:31b"), &words).is_ok());
+    for cloud in ["gpt-oss:120b-cloud", "kimi:cloud"] {
+        assert_eq!(resolve_provider(None, None, true, env(cloud), &words).unwrap_err().code, "llm_local_only");
+    }
+}

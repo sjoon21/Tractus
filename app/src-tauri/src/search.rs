@@ -553,11 +553,9 @@ mod tests {
         let prov = tractus_llm::Provider {
             name: "custom",
             base_url: format!("http://{addr}/v1"),
-            api_key_env: None,
-            default_model: Some("m"),
             json_schema: false,
-            local: true,
             temperature: Some(0.2),
+            wire: tractus_llm::Wire::Chat,
         };
         let mut streamed = String::new();
         client

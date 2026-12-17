@@ -125,7 +125,7 @@ const detail = (id: string): T => {
 const settings = { tractus_bin: "", rec_bin: "", home: "~/Tractus", models_dir: "", fake_recorder: false, rec_mode: "in_person", live_captions: false, checkup_done: true, tray_enabled: true, keep_in_tray: true, mini_recorder: true, after_record: "ask", obsidian_vault: "/Users/me/Documents/My Vault", obsidian_audio: false, obsidian_auto: false };
 const llm = {
   default: "upstage",
-  profiles: Object.fromEntries(["upstage", "openai", "claude", "gemini", "custom"].map((p) => [p, { base_url: "", model: "" }])),
+  profiles: Object.fromEntries(["upstage", "openai", "claude", "gemini", "openrouter", "ollama", "lmstudio", "custom", "custom-team"].map((p) => [p, p === "custom-team" ? { base_url: "https://llm.example.com/v1", model: "qwen3", name: EN ? "Team server" : "팀 서버" } : { base_url: "", model: "" }])),
   saved: { upstage: true, claude: true },
   registered: ["upstage", "claude"],
   env_override: false,
@@ -437,6 +437,9 @@ const handlers: Record<string, (a: T) => unknown> = {
   set_asr_engine: ({ id }: T) => void Object.assign(settings, { asr_engine: id ?? "" }),
   templates_list: () => (templates as T).templates,
   llm_settings: () => llm,
+  llm_local_find: () => [{ provider: "ollama", models: ["gemma4:31b", "qwen3:8b"] }],
+  openrouter_login: () => false,
+  openrouter_cancel: () => null,
   mic_permission: () => "undetermined",
   open_privacy: () => null,
   llm_config: () => ({ provider: "upstage", model: "solar-pro2", host: "api.upstage.ai", remote: true, key_present: true }),
