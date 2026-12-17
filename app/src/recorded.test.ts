@@ -9,7 +9,7 @@ const job = (o: Partial<JobState> = {}): JobState => ({ ...IDLE_JOB, ...o });
 describe("isRecorded", () => {
   test("녹음 노트의 state가 recorded일 때만", () => {
     expect(isRecorded({ kind: "recording", state: "recorded" })).toBe(true);
-    expect(isRecorded({ state: "recorded" })).toBe(true); // 옛 노트는 kind가 없다 = 녹음
+    expect(isRecorded({ state: "recorded" })).toBe(true);
     for (const m of [{}, { kind: "recording" }, { state: null }, { state: "queued" }, { kind: "memo", state: "recorded" }]) expect(isRecorded(m)).toBe(false);
   });
 
@@ -49,9 +49,7 @@ describe("변환 전 노트 화면 모델", () => {
       detail: "ffmpeg not found",
     });
     expect(convertPanelView(job({ error: "boom" }), null, WAIT_OTHER)).toEqual({ phase: "error", text: "텍스트로 변환하지 못했습니다", detail: "boom" });
-    // 앱(Rust)이 만든 오류는 첫 줄이 문장
     expect(convertPanelView(job({ error: "Tractus 엔진을 실행할 수 없습니다.\nos error 2", errorCode: APP_ERROR }), null, WAIT_OTHER)).toEqual({ phase: "error", text: "Tractus 엔진을 실행할 수 없습니다.", detail: "os error 2" });
-    // 변환 전 노트가 아니라는 코어 코드
     expect(convertPanelView(job({ error: "not recorded", errorCode: "not_recorded" }), null, WAIT_OTHER)).toMatchObject({ phase: "error", text: "이미 텍스트로 변환한 노트입니다." });
   });
 
@@ -60,7 +58,7 @@ describe("변환 전 노트 화면 모델", () => {
     expect(canQueueConvert("queued", job())).toBe(false);
     expect(canQueueConvert("running", job({ running: true }))).toBe(false);
     expect(canQueueConvert(null, job({ running: true }))).toBe(false);
-    expect(canQueueConvert(null, job({ error: "x" }))).toBe(true); // 실패 뒤 다시 변환
+    expect(canQueueConvert(null, job({ error: "x" }))).toBe(true);
   });
 
   test("머리 통계: 대화 개수 없이 길이와 녹음 중 메모", () => {
@@ -86,7 +84,7 @@ describe("변환 전 노트 화면 모델", () => {
     expect(formats(false, true)).not.toContain("srt");
     expect(formats(false, true)).not.toContain("vtt");
     for (const f of ["txt", "md", "docx", "csv", "bundle"]) expect(formats(false, true)).toContain(f);
-    expect(formats(false, false)).toContain("srt"); // 변환한 녹음 노트는 그대로
+    expect(formats(false, false)).toContain("srt");
   });
 
   test("제목이 비면 `제목 없음`", () => {
@@ -108,9 +106,9 @@ describe("보관 중인 원본 녹음 안내 (D5)", () => {
   test("작고 새 노트는 크기 한 줄만, 1 GB 이상이거나 7일이 넘으면 안내도", () => {
     expect(keptNotice(300 * MB, "2026-10-15T09:00:00+09:00", now)).toEqual({ line: "원본 녹음 300 MB를 보관 중입니다. 텍스트로 변환하면 지워집니다.", warn: null });
     expect(keptNotice(1024 * MB, "2026-10-15T09:00:00+09:00", now)?.warn).toBe(KEPT_WARN);
-    expect(keptNotice(1, "2026-10-07T11:00:00+09:00", now)?.warn).toBe(KEPT_WARN); // 7일 하고 1시간
-    expect(keptNotice(1, "2026-10-08T12:00:00+09:00", now)?.warn).toBeNull(); // 딱 7일은 아직
-    expect(keptNotice(1, "엉망", now)?.warn).toBeNull(); // 날짜를 못 읽으면 오래됐다고 보지 않는다
+    expect(keptNotice(1, "2026-10-07T11:00:00+09:00", now)?.warn).toBe(KEPT_WARN);
+    expect(keptNotice(1, "2026-10-08T12:00:00+09:00", now)?.warn).toBeNull();
+    expect(keptNotice(1, "엉망", now)?.warn).toBeNull();
   });
 
   test("MB는 1 미만으로 내려가지 않고 천 단위로 끊는다. 배지 title도 같은 크기", () => {

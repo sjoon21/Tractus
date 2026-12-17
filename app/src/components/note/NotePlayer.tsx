@@ -1,5 +1,3 @@
-// 오디오 플레이어 막대 (MeetingView에서 옮김, 동작 그대로): 재생·위치·속도·볼륨·무음 건너뛰기·목소리 선명하게와 저장 상태 줄.
-// 재생 상태는 usePlayback이 들고 있고 여기서는 그리기만 한다.
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { AudioLines, FastForward, LocateFixed, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,12 +20,9 @@ export function NotePlayer({
 }: {
   pb: Playback;
   audioPath: string | null | undefined;
-  /** 녹음 중 남긴 메모·북마크: 재생 위치 막대에 점으로 보인다 */
   marks: Memo[];
-  /** 화면에 보이는 대화 (화자 필터 적용): 무음 건너뛰기의 대상 */
   visible: Segment[];
   filter: string | null;
-  /** 대화 내용을 저장하는 중 */
   editing: boolean;
   editError: string | null;
 }) {

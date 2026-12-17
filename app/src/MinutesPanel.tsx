@@ -1,6 +1,3 @@
-// 녹음 노트의 `회의록` 탭 (docs/design/meeting-minutes.md, WORDS.md §4.23).
-// 만들기는 요약과 같은 작업(summary_start --template minutes)이고, 칸은 `minutes show|save`로 읽고 고친다.
-// 위키용 Markdown과 짧은 판은 코어가 그린다(복사할 글이 내보내기·Obsidian과 같게). 고치기는 칸 단위라 근거 칩이 남는다.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, MessageSquareText, Trash2 } from "lucide-react";
 import { api, errText, useJob, type JobState } from "./api";
@@ -45,20 +42,15 @@ const saveFailed = (error: string) => t("회의록을 저장하지 못했습니�
 
 export function MinutesPanel(p: {
   id: string;
-  /** 노트를 다시 읽을 때마다 오른다 (MeetingView summaryRev) */
   rev: number;
-  /** 지금 만들 수 없는 이유 (변환 전, 저장 중 …). 없으면 null */
   disabled: string | null;
-  /** 쓰던 메모를 먼저 저장한다. 저장하지 못하면 만들지 않는다 */
   prepare: () => Promise<boolean>;
   editSeqRef: { current: number };
   editKinds: { current: EditKind[] };
-  /** editSeq가 바뀔 때마다 다시 그려 낡음 안내를 보인다 */
   editSeq: number;
   chip: (ids: string[]) => ReactNode;
   notify: Notify;
   onRunning: (running: boolean) => void;
-  /** 만들었거나 지웠다: 요약 탭·노트 목록을 새로 읽는다 */
   onChanged: () => void;
 }) {
   const { id, rev, notify, onRunning, onChanged } = p;
@@ -106,7 +98,7 @@ export function MinutesPanel(p: {
   const make = async () => {
     setAsking(null);
     if (running || p.disabled || !(await p.prepare())) return;
-    launchSeq.current = p.editSeqRef.current; // 저장이 끝난 뒤의 값: 만들기 직전 저장이 낡음으로 남지 않게
+    launchSeq.current = p.editSeqRef.current;
     setRunProvider(services.providerLabel);
     void job.runJob("summary_start", { id, template: MINUTES_KEY, custom: null, provider: services.provider });
   };
@@ -114,7 +106,6 @@ export function MinutesPanel(p: {
   const note = useTactReq();
   useTactRequest(note.tactReq, note.doneTact, "minutes", loaded && services.loaded, !!(shown || legacy), () => void make());
 
-  /** 칸 하나를 고친다: 화면에 먼저 보이고, 저장은 차례로 (코어가 새로 그린 Markdown·짧은 판을 돌려준다) */
   const commit = (next: Minutes) => {
     if (!shown) return;
     const before = shown;
@@ -130,7 +121,6 @@ export function MinutesPanel(p: {
     });
   };
 
-  /** rich: 서식(HTML)도 함께 (위키·메일용 회의록). 짧은 판은 메신저용이라 글만 */
   const copy = (text: string, done: string, rich = false) =>
     (rich ? api.copyRich(text) : api.copyText(text)).then(
       () => notify({ text: done }),
@@ -334,7 +324,6 @@ function Lines(p: { title: string; lines: MLine[]; chip: (ids: string[]) => Reac
   );
 }
 
-/** 근거 칩이 달린 줄 하나. 근거와 다른 숫자가 있으면 `숫자 확인` */
 function Row({ line, chip, onSave, strong }: { line: MLine; chip: (ids: string[]) => ReactNode; onSave: (v: string) => void; strong?: boolean }) {
   return (
     <span className="flex items-start gap-2">
@@ -370,7 +359,6 @@ function Action({ a, chip, onText, onField }: { a: MAction; chip: (ids: string[]
   );
 }
 
-/** 두 번 누르거나 Enter로 고치는 글. Enter 저장, Esc 취소. keepEmpty가 아니면 비운 줄은 지워진다(코어가 지운다) */
 function Editable(p: { value: string; onSave: (v: string) => void; className?: string; label?: string; placeholder?: string; keepEmpty?: boolean }) {
   const [draft, setDraft] = useState<string | null>(null);
   if (draft !== null) {
@@ -388,7 +376,7 @@ function Editable(p: { value: string; onSave: (v: string) => void; className?: s
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => done(true)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return; // 한글 조합 중 Enter는 글자를 끝내는 키다
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "Enter") done(true);
           if (e.key === "Escape") done(false);
         }}

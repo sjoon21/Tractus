@@ -1,5 +1,3 @@
-"""Claude Code 플러그인 (plugins/tractus): MCP 실행기가 tractus·데이터 폴더를 찾는 순서와 매니페스트 모양."""
-
 import json
 import re
 import subprocess
@@ -17,7 +15,6 @@ HAS_SYSTEM_APP = Path("/Applications/Tractus.app").exists()
 
 
 def fake_tractus(path: Path) -> Path:
-    """받은 인수와 환경을 stdout에 JSON 한 줄로 찍는 가짜 tractus."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('#!/bin/bash\nprintf \'{"args":"%s","home":"%s","models":"%s"}\\n\' "$*" "$TRACTUS_HOME" "${TRACTUS_MODELS_DIR:-}"\n')
     path.chmod(0o755)

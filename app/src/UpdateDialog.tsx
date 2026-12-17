@@ -4,10 +4,6 @@ import { DIALOG, DIALOG_BODY, DIALOG_FOOTER, DIALOG_TITLE } from "@/components/u
 import { api, errText } from "./api";
 import { NEW_VERSION_DIALOG, NOTES_LABEL } from "./update";
 
-/**
- * 시작 때 새 버전을 찾았을 때의 큰 창 (WORDS.md §4.21, docs/desktop.md §3.5). `업데이트 설치`를 누르면 설정의 업데이트 절로 이동해 다운로드·설치를 시작한다.
- * ConfirmDialog처럼 네이티브 모달 `<dialog>`이고, Esc는 `나중에`다. 처음 초점은 `나중에`: 저절로 뜨는 창이라 쓰던 글의 스페이스·엔터가 `업데이트 설치`를 누르지 않게(ConfirmDialog의 안전한 단추와 같다).
- */
 export function UpdateDialog({ version, notes, onOpen, onLater }: { version: string; notes: string | null; onOpen: () => void; onLater: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
@@ -25,7 +21,7 @@ export function UpdateDialog({ version, notes, onOpen, onLater }: { version: str
       className={DIALOG}
       aria-labelledby="update-title"
       onCancel={(e) => {
-        e.preventDefault(); // Esc = 나중에
+        e.preventDefault();
         onLater();
       }}
     >

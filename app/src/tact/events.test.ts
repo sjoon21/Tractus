@@ -1,10 +1,8 @@
-// 한 번만 일어나는 사건(docs/design/tact.md, 개선안 4위): done 끄덕임·^^와 error 움찔은 상태에 들어갈 때 한 번, 그 뒤로는 되풀이하지 않는다
 import { describe, expect, test } from "vitest";
 import { doneArc, nod, retarget, sampleBot, samplePose, startTrack, trackOptions } from "./engine";
 import type { BotState } from "./types";
 
 const SCALE = 70;
-/** 몸 path의 가장 아래 y */
 const bottom = (d: string) => Math.max(...[...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => Number(m[2])));
 const at = (state: BotState, stateAge: number, time = 10 + stateAge) => sampleBot({ state, stateAge, time, scale: SCALE });
 
@@ -12,7 +10,7 @@ describe("택트 한 번만 일어나는 사건", () => {
   test("done은 들어갈 때 한 번 끄덕이고(뛰지 않는다) 0.82초 뒤에는 숨만 남는다", () => {
     const sy = (age: number) => samplePose({ state: "done", stateAge: age, time: 0 }).sil.sy;
     expect(sy(0.27)).toBeCloseTo(0.97, 2);
-    expect(Math.abs(at("done", 0.27, 0).offY)).toBeLessThan(0.04 * SCALE); // 눌린 만큼 바닥 쪽으로 내려갈 뿐 뜨지 않는다
+    expect(Math.abs(at("done", 0.27, 0).offY)).toBeLessThan(0.04 * SCALE);
     expect(Math.abs(bottom(at("done", 0.27, 0).bodyPath) - bottom(at("done", 5, 0).bodyPath))).toBeLessThan(0.6);
     for (let t = 0.82; t < 3; t += 0.05) expect(nod(t)).toBe(0);
     for (let t = 0; t < 3; t += 0.01) expect(nod(t)).toBeGreaterThanOrEqual(-0.0301);
@@ -25,7 +23,7 @@ describe("택트 한 번만 일어나는 사건", () => {
     expect(pose(1.1).eyes[0]!.arc).toBe(0);
     expect(pose(2).allowBlink).toBe(false);
     expect(pose(3).allowBlink).toBe(true);
-    expect(doneArc(Infinity, true)).toBeCloseTo(0.85); // 동작 줄이기: 웃는 눈 그대로
+    expect(doneArc(Infinity, true)).toBeCloseTo(0.85);
   });
 
   test("error는 한 번 움찔한 뒤 가만히 있다", () => {

@@ -1,6 +1,3 @@
-//! 사전 벤치마크·잠금 상호운용 검증용 CLI 예제.
-//! 사용법: `glossary <home> list` | `glossary <home> add <term...>`
-
 use std::env;
 use std::path::PathBuf;
 use std::process;

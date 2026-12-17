@@ -1,6 +1,5 @@
 import Foundation
 
-/// `tractus-diar`의 인수. `download --models <dir>` 또는 `run --audio <wav> --models <dir> [--max-speakers N]`.
 public enum DiarCommand: Equatable {
     case download(models: String)
     case run(audio: String, models: String, maxSpeakers: Int?)
@@ -33,7 +32,6 @@ public enum DiarCommand: Equatable {
     }
 }
 
-/// 엔진이 준 (시작, 끝, 화자 ID)를 시작 순으로 정렬하고, 처음 말한 순서대로 S1, S2, …로 다시 붙인다. 시각은 소수 둘째 자리.
 public func labelTurns(_ segments: [(start: Double, end: Double, speaker: String)]) -> [(Double, Double, String)] {
     let sorted = segments.filter { $0.end > $0.start }.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     var names: [String: String] = [:]
@@ -44,7 +42,6 @@ public func labelTurns(_ segments: [(start: Double, end: Double, speaker: String
     }
 }
 
-/// 마지막 `result` 이벤트.
 public func diarResult(turns: [(Double, Double, String)], model: String, elapsed: Double) -> [String: Any] {
     [
         "event": "result",

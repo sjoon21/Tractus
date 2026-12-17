@@ -1,5 +1,3 @@
-//! Qwen3-ASR ONNX 추론 어댑터 (`src/tractus/asr_onnx.py` 1:1 이식).
-
 use crate::mel::log_mel;
 use crate::runtime::{init_runtime, OnnxError};
 use half::f16;
@@ -34,7 +32,6 @@ pub struct TensorF32 {
     pub data: Vec<f32>,
 }
 
-/// float16 임베딩 테이블 (`vocab_size × hidden_size`). 실운용에서는 필요한 행만 seek+read한다.
 pub enum EmbedTable {
     File {
         file: File,
@@ -137,7 +134,6 @@ impl EmbedTable {
     }
 }
 
-/// SplitMix64 기반 경량 PRNG (temperature > 0 Gumbel-max 샘플링 전용).
 pub struct Rng(u64);
 
 static SEED_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -171,7 +167,6 @@ impl Rng {
     }
 }
 
-/// 온도 `<= 0`이면 argmax, 아니면 `logits/T + Gumbel(0, 1)`의 argmax (`asr_onnx.pick` 동일).
 pub fn pick_token(logits: &[f32], temperature: f32, rng: &mut Rng) -> usize {
     if logits.is_empty() {
         return 0;
@@ -243,8 +238,6 @@ impl TextTokenizer for Tokenizer {
     }
 }
 
-/// 프롬프트 prefill 뒤 자기회귀 디코딩을 수행한다 (`src/tractus/asr_onnx.py::decode` 1:1).
-/// EOS 토큰은 반환에 포함하지 않고, `max_tokens`에 닿으면 정확히 `max_tokens`개를 반환한다.
 #[allow(clippy::too_many_arguments)]
 pub fn decode_loop<D: DecoderRunner>(
     dec: &mut D,

@@ -1,8 +1,7 @@
-// 데모 1부: 앱 (미리보기 가짜 데이터). 노트 열기 → 메모 탭 → 노트 완성 → 완성된 노트
 import { chromium } from "playwright-core";
 import { startCast } from "./screencast.mjs";
 const OUT = process.argv[2];
-const EN = process.argv[3] === "en"; // en: 영어 화면 + 영어 가짜 데이터 (preview.html?lang=en)
+const EN = process.argv[3] === "en";
 const L = EN
   ? { home: "Recent notes", note: "Q3 budget planning", memo: "Memo", enhance: /Enhance/,
       c1: "A recording, turned into text on this Mac", c2: "Rough memos jotted while recording",
@@ -13,7 +12,7 @@ const L = EN
 const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--window-size=1280,800"] });
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
 await ctx.addInitScript(() => {
-  localStorage.setItem("tractus.tips", JSON.stringify({ seen: [], off: true })); // 깨끗한 화면: 기능 안내 끔
+  localStorage.setItem("tractus.tips", JSON.stringify({ seen: [], off: true }));
   localStorage.setItem("tractus.onboarding", JSON.stringify({ dismissed: true, sampleOpened: true, enhancedSeen: true, tactIntro: true }));
   window.addEventListener("DOMContentLoaded", () => {
     const c = document.createElement("div");
@@ -30,7 +29,7 @@ await ctx.addInitScript(() => {
 });
 const p = await ctx.newPage();
 await p.goto(`http://localhost:1420/preview.html${EN ? "?lang=en" : ""}`);
-await p.getByRole("heading", { name: L.home }).waitFor();  // 홈이 다 그려진 뒤에 녹화를 시작한다
+await p.getByRole("heading", { name: L.home }).waitFor();
 await p.waitForTimeout(1200);
 const stop = await startCast(p, OUT);
 const caption = (t) => p.evaluate((t) => { const c = document.getElementById("demo-caption"); c.textContent = t; c.style.opacity = t ? "1" : "0"; }, t);

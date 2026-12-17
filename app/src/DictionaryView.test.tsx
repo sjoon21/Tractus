@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 사전 화면: 목록(최근 추가 먼저)·Enter로 더하기·붙여 넣기 미리보기·지우기와 되돌리기·고치기·엔진 안내.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -47,7 +46,7 @@ describe("사전 화면", () => {
     await flush();
     expect(api.glossaryAdd).toHaveBeenCalledWith(["Project Atlas"]);
     expect(notify).toHaveBeenCalledWith({ text: "사전에 추가했습니다 — Project Atlas" });
-    expect(api.glossaryList).toHaveBeenCalledTimes(2); // 더한 뒤 다시 읽는다
+    expect(api.glossaryList).toHaveBeenCalledTimes(2);
   });
 
   test("여러 줄을 붙여 넣으면 칩으로 보이고 한 번에 더한다. 못 넣은 것은 알린다", async () => {
@@ -114,7 +113,7 @@ describe("사전 화면", () => {
       ["프로매테우스 경보", "프로메테우스 경보"],
     ]);
     await setup();
-    expect(screen.getAllByRole("button", { name: /사전에 추가$/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["‘온톨로지’ 사전에 추가", "‘프로메테우스’ 사전에 추가"]); // 많이 고친 순, 쿠버네티스는 이미 있다
+    expect(screen.getAllByRole("button", { name: /사전에 추가$/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["‘온톨로지’ 사전에 추가", "‘프로메테우스’ 사전에 추가"]);
     api.glossaryAdd.mockResolvedValue({ added: 1, skipped: 0 });
     fireEvent.click(screen.getByLabelText("‘온톨로지’ 사전에 추가"));
     await flush();

@@ -1,5 +1,3 @@
-//! 예시 노트(온보딩): 녹음·모델·AI 키 없이 바로 열어 보는 가상 회의 하나 (`src/tractus/sample_note.py` 1:1 이식).
-
 use crate::fs_compat;
 use crate::notes::derive_lines;
 use crate::organize::iter_notes;

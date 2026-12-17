@@ -1,5 +1,3 @@
-"""scripts/build_app_bundle.sh·make_dmg.sh의 인수 처리와 DMG 포장을 아주 작은 가짜 앱으로 확인한다."""
-
 import shutil
 import subprocess
 import sys
@@ -44,7 +42,6 @@ class BundleScriptsTest(unittest.TestCase):
             r = run("make_dmg.sh", str(app), "--version", "9.9", "--out", str(tmp_path / "out"))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertGreater((tmp_path / "out" / "Tractus-9.9-arm64.dmg").stat().st_size, 0)
-            # 서명이 깨진 앱은 포장하지 않는다
             (app / "Contents/Info.plist").write_text("changed")
             self.assertEqual(run("make_dmg.sh", str(app), "--out", str(tmp_path / "out2")).returncode, 1)
 

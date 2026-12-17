@@ -1,5 +1,3 @@
-//! `tractus polish` 서브커맨드 (AI 스마트 교정 제안·수락·거절).
-
 use super::{canon_dir_str, fail_llm, llm_words, resolve_env_provider};
 use crate::cli_edit::take_opt_val;
 use crate::cli_notes::read_stdin_json_obj;

@@ -1,5 +1,3 @@
-//! `store_notes.json` · `index_text.json` 골든 픽스처 대비 `tractus-core` 1:1 동등성 검증.
-
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;

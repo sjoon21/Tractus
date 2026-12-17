@@ -1,5 +1,3 @@
-// 사전 화면 (WORDS.md §4.29, 코드 이름 glossary): 단어 더하기·붙여 넣기·찾기·고치기·지우기(되돌리기 알림).
-// 저장은 코어 `tractus glossary`만 한다(glossary.md, 잠금 안에서). 순수 함수는 dictionary.ts.
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import type { Notify } from "./App";
@@ -14,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { PageBody, PageHeader } from "@/components/ui/page";
 import { Section } from "@/components/ui/section";
 
-/** 사전 제안에서 `무시`한 낱말 (이 Mac의 이 앱에서만 기억한다. 잃어도 제안이 다시 보일 뿐이다) */
 const DISMISSED_KEY = "tractus.dictionary.dismissed";
 const readDismissed = (): Set<string> => {
   try {
@@ -29,12 +26,12 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
   const [list, setList] = useState<{ terms: string[]; max: number } | null>(null);
   const [loadError, setLoadError] = useState<{ text: string; detail: string | null } | null>(null);
   const [draft, setDraft] = useState("");
-  const [pasted, setPasted] = useState<string[] | null>(null); // 쉼표·줄바꿈이 든 붙여 넣기: 칩으로 미리 보고 한 번에 더한다
+  const [pasted, setPasted] = useState<string[] | null>(null);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<{ term: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [skipsVocab, setSkipsVocab] = useState(false);
-  const [pairs, setPairs] = useState<[string, string][]>([]); // 사람이 고친 문장 쌍 (사전 제안의 재료)
+  const [pairs, setPairs] = useState<[string, string][]>([]);
   const [dismissed, setDismissed] = useState(readDismissed);
   const track = useCapabilities().report?.doctor?.recommended_track;
 
@@ -47,8 +44,7 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
     [],
   );
   useEffect(() => void load(), [load]);
-  useEffect(() => void api.glossaryCorrections().then(setPairs, () => setPairs([])), []); // 제안은 덤이다: 실패하면 보이지 않는다
-  // 사전 단어를 쓰지 않는 변환 엔진(Qwen이 아닌 계열)을 고른 사람에게만 알린다. 모르면 알리지 않는다
+  useEffect(() => void api.glossaryCorrections().then(setPairs, () => setPairs([])), []);
   useEffect(() => {
     void Promise.all([api.modelsList(), api.getSettings()]).then(
       ([m, s]) => setSkipsVocab(engineSkipsVocab(m.models, s.asr_engine || null, track)),
@@ -116,11 +112,10 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
     try {
       localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next]));
     } catch {
-      // 저장하지 못해도 이번에는 숨긴다
     }
   };
   const shown = matchTerms(terms, terms.length > FIND_MIN ? q : "");
-  const used = new Set(terms.slice(0, list?.max ?? terms.length)); // terms는 최근 것부터
+  const used = new Set(terms.slice(0, list?.max ?? terms.length));
   const chip = (term: string) =>
     editing?.term === term ? (
       <li key={term} className="list-none">
@@ -177,7 +172,7 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
             onPaste={(e) => {
               const text = e.clipboardData.getData("text");
               if (!isMulti(text)) return;
-              e.preventDefault(); // 한 줄 입력칸은 줄바꿈을 지우므로 붙여 넣은 글을 직접 나눈다
+              e.preventDefault();
               setPasted(splitTerms(text));
             }}
             placeholder={t("이름, 제품명, 전문 용어 추가 (Enter)")}
@@ -240,7 +235,6 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
                 <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">{t("맞는 단어가 없습니다")}</p>
               ) : (
                 <div className="flex flex-col gap-4 px-4 py-3">
-                  {/* 단어가 변환 한도보다 많으면 쓰는 것(최근 max개)과 쓰지 않는 것을 나눠 보인다 */}
                   {terms.length > list.max ? (
                     <>
                       <ChipGroup title={t("변환에 쓰는 단어")} terms={shown.filter((x) => used.has(x))} chip={chip} />
@@ -264,7 +258,6 @@ export function DictionaryView({ onBack, notify }: { onBack: () => void; notify:
   );
 }
 
-/** 단어 칩 묶음. 찾기로 비면 묶음째 숨긴다 */
 function ChipGroup({ title, note, terms, chip }: { title?: string; note?: string; terms: string[]; chip: (term: string) => ReactNode }) {
   if (!terms.length) return null;
   return (

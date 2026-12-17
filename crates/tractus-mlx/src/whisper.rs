@@ -1,4 +1,4 @@
-//! `Whisper` (BuzzASR / standard MLX Whisper) 추론 백엔드 (`mlx_audio/stt/models/whisper/{whisper.py,decoding.py}` 이식).
+// Source: mlx-audio (MIT) mlx_audio/stt/models/whisper
 
 use crate::error::{MlxError, Result};
 use crate::mlx::{
@@ -164,7 +164,6 @@ pub struct ModelDimensions {
 
 #[derive(Debug, Deserialize)]
 struct WhisperConfigRaw {
-    // MLX format
     n_mels: Option<usize>,
     n_audio_ctx: Option<usize>,
     n_audio_state: Option<i32>,
@@ -175,7 +174,6 @@ struct WhisperConfigRaw {
     n_text_state: Option<i32>,
     n_text_head: Option<i32>,
     n_text_layer: Option<usize>,
-    // HuggingFace transformers format
     d_model: Option<i32>,
     num_mel_bins: Option<usize>,
     max_source_positions: Option<usize>,
@@ -185,7 +183,6 @@ struct WhisperConfigRaw {
     max_target_positions: Option<usize>,
     decoder_attention_heads: Option<i32>,
     decoder_layers: Option<usize>,
-    // Quantization
     quantization: Option<QuantConfig>,
     quantization_config: Option<QuantConfig>,
 }
@@ -870,14 +867,13 @@ impl WhisperTokens {
     }
 }
 
-/// 순수 Rust LZ77 슬라이딩 윈도우 기반 `compression_ratio` 추정 (외부 크레이트 무추가, `decoding.py` 2.4 판정 호환).
 pub fn estimate_compression_ratio(text: &str) -> f64 {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
         return 1.0;
     }
     let mut i = 0usize;
-    let mut encoded_bytes = 2usize; // deflate wrapper header overhead analog
+    let mut encoded_bytes = 2usize;
     while i < bytes.len() {
         let win_start = i.saturating_sub(4096);
         let max_len = (bytes.len() - i).min(258);
@@ -1435,13 +1431,11 @@ mod tests {
         let no_ts = 91;
         let tb = 100;
         apply_whisper_logit_filters(&mut logits, &[], eot, no_ts, tb, &[10, eot], &[20], false, Some(50));
-        // 시작에는 timestamp만 허용, max_initial_timestamp 50 초과는 -inf
         assert!(logits[..100].iter().all(|&v| v == f32::NEG_INFINITY));
         assert!(logits[100].is_finite());
         assert!(logits[150].is_finite());
         assert_eq!(logits[151], f32::NEG_INFINITY);
 
-        // 첫 타임스탬프 뒤에는 일반 텍스트만 허용 (timestamp 및 eot 제외, 단 penult=true이므로 첫 타임스탬프 직후엔 텍스트!)
         let mut logits2 = vec![0.0_f32; 200];
         apply_whisper_logit_filters(&mut logits2, &[105], eot, no_ts, tb, &[10, eot], &[20], false, Some(50));
         assert!(logits2[5].is_finite());

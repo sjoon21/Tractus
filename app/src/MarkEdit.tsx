@@ -1,5 +1,3 @@
-// 녹음 중 남긴 메모·북마크 한 줄: 두 번 누르거나 연필로 글 고치기(메모만), 휴지통으로 지우기.
-// 녹음 화면(녹음 프로그램 명령)과 노트(`tractus marks save`)가 함께 쓴다. 저장은 부모가 한다
 import { useRef, useState, type ReactNode } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,8 +7,8 @@ import { MARK_EDIT_HINT, MARK_EDIT_LABEL, MEMO_TEXT_MAX, markDeleteLabel } from 
 
 export function EditableMark({ memo, onSave, onDelete, children }: { memo: Memo; onSave: (text: string) => void; onDelete: () => void; children: ReactNode }) {
   const [editing, setEditing] = useState(false);
-  const composing = useRef(false); // 한글 조합 중 Enter는 저장하지 않는다 (RecordView 메모 입력과 같은 이유)
-  const done = useRef(false); // Enter로 끝낸 뒤 사라지며 생기는 blur가 한 번 더 저장하지 않게
+  const composing = useRef(false);
+  const done = useRef(false);
   const isMemo = memo.kind === "memo";
   const open = () => {
     done.current = false;

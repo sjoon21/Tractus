@@ -35,7 +35,6 @@ describe("recentNotes", () => {
   });
 
   test("시간대가 달라도 실제 시각으로 비교한다", () => {
-    // 10:00+09:00 = 01:00Z, 02:00Z가 더 늦다
     expect(recentNotes([note("a", "2026-10-02T10:00:00+09:00"), note("b", "2026-10-02T02:00:00Z")]).map((n) => n.id)).toEqual(["b", "a"]);
   });
 
@@ -65,30 +64,24 @@ describe("deriveTrayState", () => {
 
   test("변환 중: 진행률을 싣고, 새 녹음은 창처럼 막는 일이 있을 때만 막는다 (recordBusy.ts)", () => {
     expect(deriveTrayState(input({ job: { running: true, done: 9, total: 20 } }))).toMatchObject({ phase: "converting", progress_pct: 45, can_record: true });
-    // 실시간 텍스트 변환을 켜 두었거나 묻는 창·저장 중이면 창의 recordBlocked가 막는다
     expect(deriveTrayState(input({ job: { running: true, done: 9, total: 20 }, recordBlocked: true })).can_record).toBe(false);
     expect(deriveTrayState(input({ job: { running: true, done: 9, total: 20 }, recordOk: false })).can_record).toBe(false);
     expect(deriveTrayState(input({ job: { running: true, done: 1, total: 3 } })).progress_pct).toBe(33);
     expect(deriveTrayState(input({ job: { running: true, done: 30, total: 20 } })).progress_pct).toBe(100);
-    // 총량을 모르는 단계, 기다리는 중, 마무리하는 중은 진행률 없이 변환 중. 마무리하는 중(녹음이 아직 끝나지 않았다)은 새 녹음을 막는다
     for (const [i, canRecord] of [[input({ job: { running: true, done: 0, total: 0 } }), true], [input({ waiting: true }), true], [input({ rec: { phase: "stopping" } }), false]] as const) {
       const p = deriveTrayState(i);
       expect(p).toMatchObject({ phase: "converting", can_record: canRecord });
       expect(p).not.toHaveProperty("progress_pct");
     }
-    // 끝난 작업의 마지막 진행률은 남아 있어도 쉬는 중으로 본다
     expect(deriveTrayState(input({ job: { running: false, done: 20, total: 20 } })).phase).toBe("idle");
   });
 
   test("파일 가져오기 변환 중: 변환 중으로 보이지만 녹음은 창처럼 시작할 수 있다", () => {
     expect(deriveTrayState(input({ importing: { active: true, done: 1, total: 4 } }))).toMatchObject({ phase: "converting", progress_pct: 25, can_record: true, can_bookmark: false });
-    // 총량을 모르거나 대기 중인 파일만 있으면 진행률 없이
     const p = deriveTrayState(input({ importing: { active: true, done: 0, total: 0 } }));
     expect(p).toMatchObject({ phase: "converting", can_record: true });
     expect(p).not.toHaveProperty("progress_pct");
-    // 녹음 프로그램이 없으면 가져오는 중에도 녹음은 막힌다
     expect(deriveTrayState(input({ importing: { active: true, done: 1, total: 2 }, recordOk: false })).can_record).toBe(false);
-    // 녹음 변환이 있으면 그 진행률이 먼저다
     expect(deriveTrayState(input({ importing: { active: true, done: 1, total: 2 }, job: { running: true, done: 9, total: 20 } }))).toMatchObject({ progress_pct: 45, can_record: true });
     expect(deriveTrayState(input({ importing: { active: false, done: 2, total: 2 } })).phase).toBe("idle");
   });
@@ -96,21 +89,18 @@ describe("deriveTrayState", () => {
   test("일시정지: 일시정지한 순간의 경과를 싣고, 새 녹음·변환은 막고, 끝내기·북마크는 켠다", () => {
     const p = deriveTrayState(input({ rec: { phase: "paused" }, startedAtMs: 1_700_000_000_000, elapsedSec: 754.9 }));
     expect(p).toMatchObject({ phase: "paused", elapsed_ms: 754_900, can_record: false, can_bookmark: true });
-    // 시작 시각은 싣지 않는다: Rust가 시계를 읽어 흐르게 하지 않는다 (타이머가 멈춘다)
     expect(p).not.toHaveProperty("started_at_ms");
     expect(deriveTrayState(input({ rec: { phase: "paused" } }))).toMatchObject({ phase: "paused", elapsed_ms: 0 });
     expect(deriveTrayState(input({ rec: { phase: "paused" }, elapsedSec: -3 })).elapsed_ms).toBe(0);
-    // 일시정지가 변환보다 먼저다
     expect(deriveTrayState(input({ rec: { phase: "paused" }, job: { running: true, done: 1, total: 2 } })).phase).toBe("paused");
   });
 
   test("계속하면 시작 시각이 일시정지한 시간만큼 뒤로 옮겨져 같은 값으로 다시 흐른다", () => {
-    // 12:34(754초)에 일시정지했다가 10분 뒤(wall 1_000_600_000)에 계속하면 시작 시각 = wall - 754초
     const resumedAt = 1_000_600_000;
     const virtualStart = resumedAt - 754_000;
     const p = deriveTrayState(input({ rec: { phase: "recording" }, startedAtMs: virtualStart }));
     expect(p.started_at_ms).toBe(virtualStart);
-    expect(resumedAt - (p.started_at_ms ?? 0)).toBe(754_000); // Rust의 경과 = now - started → 계속한 순간 12:34
+    expect(resumedAt - (p.started_at_ms ?? 0)).toBe(754_000);
   });
 
   test("일시정지 → 계속 → 일시정지의 전송: 같은 상태만 다시 보내지 않는다", () => {
@@ -149,7 +139,7 @@ describe("createTraySender", () => {
     const push = createTraySender(send);
     expect(push(payload())).toBe(true);
     expect(push(payload())).toBe(false);
-    expect(push(payload({ recent: [{ id: "a", title: "하나" }] }))).toBe(false); // 다른 배열이어도 내용이 같다
+    expect(push(payload({ recent: [{ id: "a", title: "하나" }] }))).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -163,7 +153,6 @@ describe("createTraySender", () => {
     expect(send.mock.calls[1][0]).toMatchObject({ phase: "recording", started_at_ms: 5 });
     push(payload({ phase: "recording", started_at_ms: 5, can_record: false, can_bookmark: true, recent: [{ id: "b", title: "둘" }] }));
     expect(send.mock.calls[2][0].recent).toEqual([{ id: "b", title: "둘" }]);
-    // 목록만 바뀌어도 한 번 보낸다
     push(payload({ phase: "recording", started_at_ms: 5, can_record: false, can_bookmark: true, recent: [] }));
     expect(send).toHaveBeenCalledTimes(4);
     expect(send.mock.calls[3][0].recent).toEqual([]);

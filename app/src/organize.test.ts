@@ -49,19 +49,19 @@ describe("sorting", () => {
   const ids = (a: { id: string }[]) => a.map((n) => n.id).join("");
 
   test("updated falls back to created for old notes", () => {
-    expect(ids(sortNotes(ns, "updated", "desc"))).toBe("25431"); // 2번만 수정 시각이 10-09, 나머지는 만든 시각
+    expect(ids(sortNotes(ns, "updated", "desc"))).toBe("25431");
     expect(ids(sortNotes(ns, "updated", "asc"))).toBe("13452");
   });
   test("created and duration", () => {
     expect(ids(sortNotes(ns, "created", "desc"))).toBe("54321");
-    expect(ids(sortNotes(ns, "duration", "desc"))).toBe("23541"); // 길이가 같으면 만든 시각 순(역순), 그다음 ID
+    expect(ids(sortNotes(ns, "duration", "desc"))).toBe("23541");
   });
   test("title: case-insensitive, Latin before Hangul, Hangul in dictionary order", () => {
     expect(sortNotes(ns, "title", "asc").map((n) => n.title)).toEqual(["apple pie", "Banana", "가방", "나비", "다람쥐"]);
     expect(sortNotes(ns, "title", "desc")[0].title).toBe("다람쥐");
   });
   test("title compares NFC, so decomposed Hangul sorts like composed", () => {
-    const nfd = "가나"; // 가나 (자모)
+    const nfd = "가나";
     const out = sortNotes([note("a", "다"), note("b", nfd), note("c", "가다")], "title", "asc");
     expect(out.map((n) => n.id)).toEqual(["b", "c", "a"]);
     expect(foldKey(nfd)).toBe("가나");
@@ -89,7 +89,6 @@ describe("title order matches the core (NFC + casefold, code point order)", () =
   test("same order as Python sorted(key=casefold) for odd titles", () => {
     const titles = ["가계부", "나", "다", "Apple", "apple", "ÀB", "zebra", "😀 회의", "ＡＢＣ", "ㄱ자", "1월", "_x", "한", "각", "갂", "Ｚ", "\u{20000}확장", "ǅ", "İstanbul", "ß", "ss", "Straße", "STRASSE", "ﬁ", "fi"];
     const ns = titles.map((t, i) => note(`n${String(i).padStart(2, "0")}`, t));
-    // 파이썬으로 구한 기대값 (이름이 같게 접히는 제목은 입력 순서)
     expect(sortNotes(ns, "title", "asc").map((n) => n.title)).toEqual(["1월", "_x", "Apple", "apple", "ﬁ", "fi", "İstanbul", "ß", "ss", "Straße", "STRASSE", "zebra", "ÀB", "ǅ", "ㄱ자", "가계부", "각", "갂", "나", "다", "한", "ＡＢＣ", "Ｚ", "😀 회의", "\u{20000}확장"]);
   });
   test("Straße and STRASSE are the same name", () => {
@@ -139,12 +138,12 @@ describe("folder tree", () => {
     expect(checkFolderName("가".repeat(40), sib).ok).toBe(true);
     expect(checkFolderName(" None ", sib)).toEqual({ ok: false, error: "‘none’은 폴더 이름으로 쓸 수 없습니다." });
     expect(checkFolderName("n\u200bone", sib).ok).toBe(false);
-    expect(checkFolderName("업\u200b무", [{ ...sib[0], name: "업무" }]).ok).toBe(false); // 보이지 않는 글자를 빼면 같은 이름이다
+    expect(checkFolderName("업\u200b무", [{ ...sib[0], name: "업무" }]).ok).toBe(false);
     expect(checkFolderName("가".repeat(41), sib)).toEqual({ ok: false, error: "폴더 이름은 40자까지 쓸 수 있습니다." });
-    expect(checkFolderName("😀".repeat(40), sib).ok).toBe(true); // 글자 수로 센다
+    expect(checkFolderName("😀".repeat(40), sib).ok).toBe(true);
     expect(checkFolderName(" 업무 ", sib)).toEqual({ ok: false, error: "같은 위치에 이름이 같은 폴더가 있습니다." });
-    expect(checkFolderName("업무", sib, "a").ok).toBe(true); // 자기 이름은 겹침이 아니다
-    expect(checkFolderName("가", sib)).toEqual({ ok: false, error: "같은 위치에 이름이 같은 폴더가 있습니다." }); // NFD 가 = NFC 가
+    expect(checkFolderName("업무", sib, "a").ok).toBe(true);
+    expect(checkFolderName("가", sib)).toEqual({ ok: false, error: "같은 위치에 이름이 같은 폴더가 있습니다." });
   });
 });
 
@@ -152,7 +151,7 @@ describe("drag and drop", () => {
   const known = new Set(["a", "b"]);
   test("reads the drop target from a folder row, and ignores everything else", () => {
     expect(parseDrop("F1")).toEqual({ target: "F1" });
-    expect(parseDrop(DROP_NONE)).toEqual({ target: null }); // 폴더 없음 줄
+    expect(parseDrop(DROP_NONE)).toEqual({ target: null });
     expect(parseDrop(null)).toBeNull();
     expect(parseDrop("")).toBeNull();
   });
@@ -166,7 +165,7 @@ describe("drag and drop", () => {
     expect(dropOutcome({ folder: "a" }, "a", known)).toEqual({ move: false, folder: "a" });
     expect(dropOutcome({ folder: null }, null, known).move).toBe(false);
     expect(dropOutcome({ folder: "a" }, null, known)).toEqual({ move: true, folder: null });
-    expect(dropOutcome({ folder: "gone" }, null, known).move).toBe(false); // 이미 폴더 없음으로 읽힌다
+    expect(dropOutcome({ folder: "gone" }, null, known).move).toBe(false);
     expect(dropOutcome({ folder: "a" }, "gone", known).move).toBe(false);
     expect(dropOutcome(undefined, "a", known).move).toBe(false);
   });
@@ -191,16 +190,16 @@ describe("tags", () => {
     expect(addTags([], "가".repeat(30)).error).toBeNull();
     expect(addTags(["x"], "가".repeat(31))).toEqual({ tags: ["x"], error: "태그는 30자까지 쓸 수 있습니다." });
     const twenty = Array.from({ length: 20 }, (_, i) => `t${i}`);
-    expect(addTags(twenty, "T0, t1").error).toBeNull(); // 이미 있는 태그라 개수가 늘지 않는다
+    expect(addTags(twenty, "T0, t1").error).toBeNull();
     expect(addTags(twenty, "새로").error).toBe("태그는 20개까지 붙일 수 있습니다.");
-    expect(addTags(twenty.slice(0, 19), "a, b")).toEqual({ tags: twenty.slice(0, 19), error: "태그는 20개까지 붙일 수 있습니다." }); // 하나도 더하지 않는다
+    expect(addTags(twenty.slice(0, 19), "a, b")).toEqual({ tags: twenty.slice(0, 19), error: "태그는 20개까지 붙일 수 있습니다." });
   });
   test("removeTag ignores case", () => {
     expect(removeTag(["A", "b"], "a")).toEqual(["b"]);
   });
   test("collectTags groups case-insensitively, shows the most used form, orders by count then name", () => {
     const got = collectTags([note("1", "", { tags: ["Q3", "회의"] }), note("2", "", { tags: ["q3"] }), note("3", "", { tags: ["Q3", "q3", "아이디어"] }), note("4", "")]);
-    expect(got).toEqual([{ tag: "Q3", count: 3 }, { tag: "아이디어", count: 1 }, { tag: "회의", count: 1 }]); // 한 노트의 q3·Q3는 한 번
+    expect(got).toEqual([{ tag: "Q3", count: 3 }, { tag: "아이디어", count: 1 }, { tag: "회의", count: 1 }]);
   });
   test("suggestTags: prefix first, skips attached tags", () => {
     const all = [{ tag: "회의록", count: 5 }, { tag: "주간회의", count: 9 }, { tag: "회의", count: 1 }, { tag: "Idea", count: 2 }];
@@ -230,7 +229,7 @@ describe("filtering", () => {
   test("title substring: case-insensitive, NFC, trimmed", () => {
     expect(ids({ query: " q3 " })).toBe("1");
     expect(ids({ query: "예산" })).toBe("13");
-    expect(ids({ query: "다" })).toBe(""); // NFD 다: '다'가 든 제목이 없다
+    expect(ids({ query: "다" })).toBe("");
     expect(isFiltered({ ...NO_FILTER, query: "x" })).toBe(true);
   });
   test("several tags are ANDed, case-insensitively", () => {
@@ -242,7 +241,7 @@ describe("filtering", () => {
     expect(ids({ folder: "a" })).toBe("13");
     expect(ids({ folder: "b" })).toBe("1");
     expect(ids({ folder: "none" })).toBe("45");
-    expect(ids({ folder: "gone" })).toBe(""); // 지워진 폴더를 고르고 있으면 아무것도 없다
+    expect(ids({ folder: "gone" })).toBe("");
   });
   test("filters combine", () => {
     expect(ids({ folder: "a", tags: ["회의"], query: "예산" })).toBe("1");
@@ -274,7 +273,7 @@ describe("optimistic meta patch", () => {
     const out = touchNote(ns, "1", "2026-10-13T09:00:00+09:00");
     expect(sortNotes(out, "updated", "desc").map((n) => n.id)).toEqual(["1", "2"]);
     expect(out[1]).toBe(ns[1]);
-    expect(touchNote(ns, "1", "2026-10-01T09:00:00+09:00")).toBe(ns); // 같은 값이면 목록을 그대로 둔다
+    expect(touchNote(ns, "1", "2026-10-01T09:00:00+09:00")).toBe(ns);
     expect(touchNote(ns, "1", undefined)).toBe(ns);
   });
   test("metaOf fills defaults", () => {
@@ -300,7 +299,7 @@ describe("month groups", () => {
   });
 
   test("opens this month and last month by default; a saved choice wins", () => {
-    const now = new Date(2026, 0, 15); // 1월: 지난달은 작년 12월
+    const now = new Date(2026, 0, 15);
     expect(monthIsOpen(DEFAULT_FOLD, "2026-01", now)).toBe(true);
     expect(monthIsOpen(DEFAULT_FOLD, "2025-12", now)).toBe(true);
     expect(monthIsOpen(DEFAULT_FOLD, "2025-11", now)).toBe(false);
@@ -322,6 +321,6 @@ describe("2,000 notes", () => {
     const ms = performance.now() - t0;
     expect(sorted).toHaveLength(2000);
     expect(filtered.length).toBeGreaterThanOrEqual(0);
-    expect(ms).toBeLessThan(800); // 보통 수십 ms. 느린 CI를 위해 넉넉히
+    expect(ms).toBeLessThan(800);
   });
 });

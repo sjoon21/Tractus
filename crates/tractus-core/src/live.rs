@@ -1,9 +1,3 @@
-//! 실시간 자막 엔진 (`src/tractus/live.py` 1:1 이식).
-//!
-//! 흐름: `WavTail`(트랙별) -> `Mixer`(표본 위치 합산·클립) -> `Resampler`(48k -> 16k 97탭 FIR)
-//! -> `Segmenter`(512표본 VAD 상태기, 0.5초 무음 확정, 8초 상한, 3초·0.19초 미리보기)
-//! -> `Live`(ASR 캐시·지연 스킵·정지 예산·선택 화자 추적).
-
 use crate::align::round2;
 use serde::Serialize;
 use serde_json::Value;
@@ -65,7 +59,6 @@ impl From<io::Error> for LiveError {
     }
 }
 
-/// 97탭 Hamming windowed-sinc 저역 필터 (`live.py::_FIR`).
 fn fir_coeffs() -> &'static [f32; TAPS] {
     static FIR: OnceLock<[f32; TAPS]> = OnceLock::new();
     FIR.get_or_init(|| {
@@ -93,7 +86,6 @@ fn fir_coeffs() -> &'static [f32; TAPS] {
     })
 }
 
-/// WAV 헤더에서 `data` 청크 시작 바이트 오프셋. 헤더가 덜 쓰였으면 `Ok(None)`, 형식이 다르면 `Err`.
 pub fn data_offset(head: &[u8]) -> Result<Option<usize>, LiveError> {
     if head.len() < 12 {
         return Ok(None);
@@ -143,7 +135,6 @@ pub fn data_offset(head: &[u8]) -> Result<Option<usize>, LiveError> {
     Ok(None)
 }
 
-/// 녹음 중 커지는 WAV 파일을 꼬리부터 읽는다 (`live.py::WavTail`).
 pub struct WavTail {
     pub path: PathBuf,
     file: Option<File>,
@@ -208,7 +199,6 @@ impl WavTail {
     }
 }
 
-/// 여러 트랙을 같은 48k 표본 위치로 합산·클립한다 (`live.py::Mixer`).
 pub struct Mixer {
     pub tails: Vec<WavTail>,
     pub pos: usize,
@@ -272,7 +262,6 @@ impl Mixer {
     }
 }
 
-/// 상태 있는 48k -> 16k 스트리밍 데시메이터 (`live.py::Resampler`).
 pub struct Resampler {
     buf: Vec<f32>,
 }
@@ -338,7 +327,6 @@ impl Cut {
     }
 }
 
-/// 512표본 VAD 창 기반 발화 분할 상태기 (`live.py::Segmenter`).
 pub struct Segmenter<F> {
     prob: F,
     t: usize,
@@ -539,7 +527,6 @@ pub trait SpeakerTracker {
     fn reset(&mut self, t: f64);
 }
 
-/// 프레임별 화자 확률 버퍼 (`live.py::SpeakerTrack` 공통 버퍼부).
 pub struct SpeakerTrackBuffer {
     pub n_speakers: usize,
     probs: Vec<Vec<f32>>,
@@ -667,7 +654,6 @@ pub struct LiveStats {
     pub dropped_finals: usize,
 }
 
-/// 실시간 루프 (`live.py::Live`).
 pub struct Live<V, A, E, C> {
     pub mixer: Mixer,
     resample: Resampler,
@@ -975,7 +961,6 @@ where
     }
 }
 
-/// `recording.json`의 트랙 목록 또는 `mic.wav`·`system.wav`를 찾는다 (`live.py::find_tracks`).
 pub fn find_tracks(rec_dir: &Path, stop: &AtomicBool, wait_s: f64) -> Result<Vec<PathBuf>, LiveError> {
     let start = Instant::now();
     let max_wait = Duration::from_secs_f64(wait_s.max(0.0));
@@ -1009,7 +994,6 @@ pub fn find_tracks(rec_dir: &Path, stop: &AtomicBool, wait_s: f64) -> Result<Vec
     Ok(found)
 }
 
-/// 모노 16-bit PCM WAV를 직렬화한다.
 pub(crate) fn encode_mono_wav_i16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data_bytes = (samples.len() * 2) as u32;
     let riff_size = 36 + data_bytes;
@@ -1033,7 +1017,6 @@ pub(crate) fn encode_mono_wav_i16(samples: &[i16], sample_rate: u32) -> Vec<u8> 
     out
 }
 
-/// 48kHz mono 16-bit PCM WAV를 실시간 모의·테스트용으로 직렬화한다.
 pub fn encode_wav_48k_i16(samples: &[i16]) -> Vec<u8> {
     encode_mono_wav_i16(samples, REC_SR as u32)
 }
@@ -1067,7 +1050,6 @@ mod tests {
         assert_eq!(tail.frames().unwrap(), 0);
 
         let full = encode_wav_48k_i16(&[1000, -2000, 3000]);
-        // 마지막 표본 1바이트만 먼저 쓴 상태
         fs::write(&p, &full[..full.len() - 1]).unwrap();
         assert_eq!(tail.frames().unwrap(), 2);
         assert_eq!(tail.read(0, 5).unwrap(), vec![1000, -2000]);
@@ -1100,7 +1082,6 @@ mod tests {
         assert_eq!(got.len(), 100);
         assert!(got.iter().all(|&v| (v - 1.0).abs() < 1e-6));
 
-        // 트랙 A만 1.2초 앞질러 가고 트랙 B는 멈춤 -> STALL_S(1.0s) 초과로 0 패딩 진행
         let extra = vec![16_384_i16; REC_SR + 10_000];
         let mut combined_a = a;
         combined_a.extend_from_slice(&extra);
@@ -1122,7 +1103,6 @@ mod tests {
             .map(|i| if i < 200 { 1.0 } else { (2.0 * PI * 400.0 * i as f64 / REC_SR as f64).sin() as f32 })
             .collect();
         let full = one_shot.process(&sig);
-        // DC 구간(탭 안정화 이후) ~ 1.0
         assert!((full[35] - 1.0).abs() < 1e-4);
 
         let mut chunked = Resampler::new();
@@ -1141,7 +1121,6 @@ mod tests {
 
     #[test]
     fn segmenter_covers_partials_silence_final_cap_and_flush() {
-        // 확률 시퀀스: 10프레임 무음, 100프레임 발화, 16프레임 무음 -> PARTIAL + pre-final + FINAL
         let probs: Rc<Vec<f32>> = Rc::new(
             std::iter::repeat_n(0.1_f32, 10)
                 .chain(std::iter::repeat_n(0.9, 100))
@@ -1161,10 +1140,8 @@ mod tests {
         assert!(cuts.iter().any(|c| c.kind == CutKind::Partial));
         let finals: Vec<&Cut> = cuts.iter().filter(|c| c.kind == CutKind::Final).collect();
         assert_eq!(finals.len(), 1);
-        // preroll 6 + speech 100 + tail 6
         assert_eq!(finals[0].audio.len(), (6 + 100 + 6) * FRAME);
 
-        // 8초 상한 컷(가장 에너지 낮은 프레임에서 절단) + flush 테스트
         let mut seg_cap = Segmenter::new(|_| Ok(0.9));
         let mut long = Vec::new();
         for f in 0..MAX_FRAMES {
@@ -1184,7 +1161,6 @@ mod tests {
     fn live_loop_reuses_pre_transcribe_cache_and_tracks_stats() {
         let dir = tmp_dir("loop");
         let mic = dir.join("mic.wav");
-        // 1차 쓰기: 4프레임 무음 + 12프레임 발화 + 6프레임 무음(TAIL_FRAMES) -> partial + 캐시 채움
         let first_16k = 22 * FRAME;
         let first_samples: Vec<i16> = vec![100; first_16k * FACTOR];
         fs::write(&mic, encode_wav_48k_i16(&first_samples)).unwrap();
@@ -1234,7 +1210,6 @@ mod tests {
         );
 
         assert!(lv.step().unwrap());
-        // 2차 쓰기: 나머지 10+ 프레임 무음을 실제 녹음처럼 파일 끝에 append -> 캐시 재사용으로 asr_calls 유지
         let mut f = fs::OpenOptions::new().append(true).open(&mic).unwrap();
         let append_bytes: Vec<u8> = std::iter::repeat_n(100_i16, 12 * FRAME * FACTOR)
             .flat_map(|s| s.to_le_bytes())
@@ -1245,7 +1220,6 @@ mod tests {
         let st = lv.stats();
         assert_eq!(st.finals, 1);
         assert_eq!(st.partials, 1);
-        // TAIL_FRAMES=6 쉼에서 미리 전사한 캐시를 FINAL이 그대로 재사용했으므로 asr_calls는 1번!
         assert_eq!(st.asr_calls, 1);
 
         let captured = events.borrow();

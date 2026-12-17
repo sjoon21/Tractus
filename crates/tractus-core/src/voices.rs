@@ -1,6 +1,3 @@
-//! 목소리 프로필 (`src/tractus/voices.py` 및 `commands/voiceprint.py` 도메인 로직 1:1 이식).
-//! 임베딩은 생체정보로 `$TRACTUS_HOME/voices.json`(권한 `0o600`)에만 두고 회의 폴더·MCP·LLM·로그로 내보내지 않는다.
-
 use crate::audio;
 use crate::fs_compat;
 use crate::store::{self, DocWords, StoreError};
@@ -72,7 +69,6 @@ impl From<serde_json::Error> for VoiceError {
     }
 }
 
-/// 16 kHz mono float32 PCM 구간에서 L2 정규화된 화자 임베딩을 뽑는다.
 pub trait VoiceEmbedder {
     fn embed(&self, pcm: &[f32]) -> Result<Vec<f32>, VoiceError>;
 }
@@ -183,7 +179,6 @@ pub fn model_hint(models_dir: &Path) -> String {
     )
 }
 
-/// 목소리 인식 ONNX 파일이 존재하고 고정 SHA-256과 일치하는지 확인한다.
 pub fn model_present(models_dir: &Path) -> bool {
     let p = model_path(models_dir);
     if !p.is_file() {
@@ -192,7 +187,6 @@ pub fn model_present(models_dir: &Path) -> bool {
     audio::sha256_files(&[p]).is_ok_and(|hex| hex == MODEL_SHA256)
 }
 
-/// 모델 파일이 없으면 `Ok(None)`, 해시가 다르면 `Err(VoiceError::InvalidModel)`, 정상이면 `Ok(Some(path))`.
 pub fn verify_model_file(models_dir: &Path) -> Result<Option<PathBuf>, VoiceError> {
     let p = model_path(models_dir);
     if !p.is_file() {
@@ -206,8 +200,6 @@ pub fn verify_model_file(models_dir: &Path) -> Result<Option<PathBuf>, VoiceErro
     Ok(Some(p))
 }
 
-/// 화자 `label`의 구간 중 `MIN_CLIP_S` 이상인 것을 긴 순서대로 최대 `MAX_CLIPS`개 고른다.
-/// `MAX_CLIP_S`보다 길면 앞부분만 자른다 (`voices.py::clips` 1:1 이식).
 pub fn clips(segments: &[Value], label: &str) -> Vec<(f64, f64)> {
     let mut mine: Vec<(f64, f64)> = segments
         .iter()
@@ -225,7 +217,6 @@ pub fn clips(segments: &[Value], label: &str) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// 화자 구간 임베딩들의 L2 정규화 평균 (`voices.py::speaker_embedding` 1:1 이식).
 pub fn speaker_embedding<E: VoiceEmbedder + ?Sized>(
     embedder: &E,
     pcm: &[f32],
@@ -254,7 +245,6 @@ pub fn speaker_embedding<E: VoiceEmbedder + ?Sized>(
     Ok(Some(unit_vec(&mean)))
 }
 
-/// 정방·직사각 비용 행렬에 대한 정확한 최소 비용 1:1 배정 (Hungarian / Jonker-Volgenant).
 pub fn linear_sum_assignment(cost: &[Vec<f64>]) -> Vec<(usize, usize)> {
     let rows = cost.len();
     if rows == 0 {
@@ -339,8 +329,6 @@ pub fn linear_sum_assignment(cost: &[Vec<f64>]) -> Vec<(usize, usize)> {
     pairs
 }
 
-/// 화자 임베딩들과 등록된 사람 중심 벡터를 코사인 유사도 + 헝가리안 1:1 배정으로 맞춘다 (`voices.py::match`).
-/// `dismissed[label]`에 속한 사람은 배정 후보에서 빼지만, 2위 점수(`MARGIN`) 계산에는 남겨 둔다.
 pub fn match_speakers_with_params(
     speaker_embs: &[(String, Vec<f32>)],
     people: &[VoicePerson],
@@ -452,8 +440,6 @@ pub fn load_profiles(home: &Path) -> Result<VoiceProfiles, VoiceError> {
     serde_json::from_value::<VoiceProfiles>(val).map_err(|_| VoiceError::InvalidProfile(path))
 }
 
-/// `$TRACTUS_HOME/.voices.lock` 배타 잠금.
-/// 잠금 순서 규칙: 반드시 `store::note_lock` 다음 순서로 잡아야 하며, 이 잠금을 쥔 채 `note_lock`을 잡지 않는다.
 pub fn profiles_lock(home: &Path) -> Result<fs_compat::LockGuard, VoiceError> {
     fs::create_dir_all(home)?;
     Ok(fs_compat::lock_exclusive(&home.join(VOICES_LOCK_FILE))?)
@@ -495,8 +481,6 @@ fn now_iso() -> String {
     Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
-/// 순수 함수: 이름이 정확히 같은 사람에게 표본(최대 `MAX_SAMPLES`)을 덧붙이고 새 프로필과 그 사람을 돌려준다.
-/// 다른 모델로 등록한 기존 프로필은 폐기한다 (`voices.py::enroll`).
 pub fn enroll(
     data: &VoiceProfiles,
     name: &str,
@@ -545,7 +529,6 @@ pub fn enroll(
     )
 }
 
-/// 순수 함수: ID 또는 이름이 `reference`와 일치하는 사람을 지운 프로필과 지운 ID 목록을 돌려준다.
 pub fn forget(data: &VoiceProfiles, reference: &str) -> (VoiceProfiles, Vec<String>) {
     let gone: Vec<String> = data
         .people
@@ -587,8 +570,6 @@ pub fn still_registered(
         .collect()
 }
 
-/// `voices forget` 직후 각 회의 노트의 `suggested`/`dismissed` 및 미완료 `.job.json` 제안을 정리한다.
-/// 잠금 순서 준수: 반드시 `profiles_lock`을 놓은 뒤에 호출해야 한다.
 pub fn forget_from_meetings(home: &Path, gone: &[String], words: &DocWords) {
     if gone.is_empty() {
         return;
@@ -713,11 +694,9 @@ mod tests {
 
     #[test]
     fn hungarian_solves_non_greedy_2x2_and_keeps_dismissed_in_margin() {
-        // 비탐욕 2x2: [[-0.90, -0.80], [-0.85, -0.20]] -> 최적 (0,1), (1,0)
         let assign = linear_sum_assignment(&[vec![-0.90, -0.80], vec![-0.85, -0.20]]);
         assert_eq!(assign, vec![(0, 1), (1, 0)]);
 
-        // dismissed된 사람도 2위 비교(margin)에는 남는다
         let people = vec![
             VoicePerson {
                 id: "P1".into(),
@@ -744,7 +723,7 @@ mod tests {
         ];
         let mut s1 = vec![0.0_f32; 8];
         s1[0] = 0.65;
-        s1[1] = 0.62; // S1은 P1=0.65, P2=0.62 -> P1이 거절되어 P2에 배정되려 하지만 1위였던 P1(0.65) 때문에 P2-P1 < MARGIN
+        s1[1] = 0.62;
         let mut dismissed = BTreeMap::new();
         dismissed.insert("S1".to_string(), HashSet::from(["P1".to_string()]));
         let got = match_speakers_with_params(&[("S1".into(), s1)], &people, &dismissed, 0.5, 0.08);
@@ -801,7 +780,6 @@ mod tests {
 
         let tr1_after = store::read_transcript(&m1).unwrap();
         assert!(tr1_after["speakers"]["S1"].get("suggested").is_none());
-        // 무관한 노트는 잠금 파일조차 만들지 않는다
         assert!(!m2.join(store::LOCK_FILE).exists());
         let job3_after: Value = serde_json::from_str(&fs::read_to_string(m3.join(store::JOB_FILE)).unwrap()).unwrap();
         assert!(job3_after["suggestions"].get("S1").is_none());

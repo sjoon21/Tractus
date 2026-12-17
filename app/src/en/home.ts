@@ -1,4 +1,3 @@
-// 홈 자리의 큰 택트 (WORDS.md §4.35, docs/design/tact.md "홈 자리")
 import type { Dict } from "../i18n";
 
 export default {

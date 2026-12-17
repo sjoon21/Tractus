@@ -1,10 +1,8 @@
-//! tractus-rec (Windows) — 녹음 도우미. 계약은 docs/desktop.md §1 (macOS Swift판과 같다), 진행 상황은 docs/windows/README.md.
-//! Mac에서도 빌드되고 `record --fake`가 돈다 (계약 시험용). 실제 장치는 Windows에서만 연다 (src/win.rs).
 mod fake;
-#[cfg_attr(not(windows), allow(dead_code))] // Windows loopback만 쓴다 (테스트는 어디서나 돈다)
+#[cfg_attr(not(windows), allow(dead_code))]
 mod gap;
 mod meter;
-#[cfg_attr(not(windows), allow(dead_code))] // 출력 장치 섞기는 Windows만 쓴다 (테스트는 어디서나 돈다)
+#[cfg_attr(not(windows), allow(dead_code))]
 mod mix;
 mod protocol;
 mod recorder;
@@ -39,7 +37,7 @@ fn run_record(args: &[String]) -> ! {
         (None, None)
     } else {
         win::com();
-        win::keep_awake(); // rec.run이 이 스레드에서 끝까지 돈다
+        win::keep_awake();
         (Some(win::opener()), win::watch(tx.clone()))
     };
     #[cfg(not(windows))]
@@ -48,7 +46,6 @@ fn run_record(args: &[String]) -> ! {
     let mut rec = Recorder::new(PathBuf::from(&o.out), tx.clone(), opener);
     rec.start(&tracks, o.echo_cancel);
 
-    // stdin 한 줄 = 명령 하나. 닫히면(부모 앱이 죽음) stop과 같다: 고아 녹음이 남지 않게
     let stdin_tx = tx.clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
@@ -63,7 +60,6 @@ fn run_record(args: &[String]) -> ! {
         }
         let _ = stdin_tx.send(Msg::Eof);
     });
-    // 20ms 틱: 가짜 신호, 250ms마다 소리 크기·끊김 감시
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(20));
         if tx.send(Msg::Tick).is_err() {
@@ -88,7 +84,6 @@ fn run_check() -> ! {
     fatal("check는 Windows판만 합니다 (macOS는 Swift판)")
 }
 
-/// Windows에는 권한을 묻는 창이 없다: 설정 › 개인정보 › 마이크에서 켜고 끈다. 그래서 --request도 지금 상태만 읽는다
 fn run_mic_permission() -> ! {
     #[cfg(windows)]
     {
@@ -110,7 +105,6 @@ fn main() {
         Some("record") => run_record(&args[1..]),
         Some("check") => run_check(),
         Some("mic-permission") => run_mic_permission(),
-        // 통화 감지·캘린더는 macOS 기능이다 (앱이 Windows에서 부르지 않는다)
         Some(cmd @ ("mic-apps" | "calendar")) => fatal(&format!("{cmd}는 Windows판에 아직 없습니다")),
         Some("--help" | "-h") | None => {
             eprintln!("{USAGE}");

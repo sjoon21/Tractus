@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Tractus 개발 도구 준비: Xcode 명령줄 도구 확인 → Homebrew 확인 → Brewfile의 빠진 도구 설치 → install.sh --check.
-# sudo를 쓰지 않고, 인터넷의 스크립트를 내려받아 실행하지 않습니다. 여러 번 실행해도 안전합니다.
-# 사용법은 --help, 안내서는 docs/setup.md.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,7 +9,7 @@ ASSUME_YES=0
 WITH_INSTALL=0
 
 MIN_MACOS="14.4"
-MIN_NODE="22.12"   # scripts/install.sh 와 같은 값
+MIN_NODE="22.12"
 
 usage() {
   cat <<'USAGE'
@@ -47,7 +44,6 @@ warn() { printf '  %s!%s %s\n' "$Y" "$N" "$1"; }
 fail() { printf '  %s✗%s %s\n' "$R" "$N" "$1"; }
 step() { printf '\n%s== %s%s\n' "$B" "$1" "$N"; }
 
-# 버전 a >= b (점으로 나뉜 숫자). 앞의 두 자리만 비교한다.
 ver_ge() {
   local a1 a2 b1 b2
   IFS=. read -r a1 a2 _ <<<"$1"; IFS=. read -r b1 b2 _ <<<"$2"
@@ -55,7 +51,6 @@ ver_ge() {
   [ "$a1" -gt "$b1" ] || { [ "$a1" -eq "$b1" ] && [ "$a2" -ge "$b2" ]; }
 }
 
-# ── 1. 이 Mac이 지원 대상인가 ─────────────────────────────
 step "1/4 시스템 확인"
 if [ "$(uname -s)" != "Darwin" ] || [ "$(uname -m)" != "arm64" ]; then
   fail "Apple Silicon(arm64) Mac이 필요합니다 (현재: $(uname -s) $(uname -m))"; exit 1
@@ -67,7 +62,6 @@ if ! ver_ge "$MACOS" "$MIN_MACOS"; then
 fi
 ok "macOS $MACOS"
 
-# ── 2. Xcode 명령줄 도구 ─────────────────────────────────
 if ! xcode-select -p >/dev/null 2>&1; then
   fail "Xcode 명령줄 도구가 없습니다"
   cat <<'MSG'
@@ -83,7 +77,6 @@ MSG
 fi
 ok "Xcode 명령줄 도구 ($(xcode-select -p))"
 
-# ── 3. Homebrew ──────────────────────────────────────────
 step "2/4 Homebrew 확인"
 BREW="$(command -v brew || true)"
 [ -n "$BREW" ] || { [ -x /opt/homebrew/bin/brew ] && BREW=/opt/homebrew/bin/brew; } || true
@@ -100,16 +93,12 @@ if [ -z "$BREW" ]; then
 MSG
   exit 1
 fi
-# 이 스크립트와 자식 프로세스(install.sh)가 brew로 설치한 도구를 바로 쓰게 한다. 호출한 터미널의 PATH는 바뀌지 않는다.
-# 사용자 PATH를 앞에 둔다(nvm·rustup이 brew보다 먼저 잡히므로 낮은 버전 오탐을 막는다).
 USER_PATH="$PATH"
 BREW_ON_PATH=0; command -v brew >/dev/null 2>&1 && BREW_ON_PATH=1
 eval "$("$BREW" shellenv)"
 PATH="$USER_PATH:$PATH"
 ok "Homebrew $("$BREW" --version | head -1 | awk '{print $2}') ($BREW)"
 
-# ── 4. 빠진 도구 찾기 ────────────────────────────────────
-# Brewfile의 formula 이름 → PATH/Homebrew에서 확인. 이미 PATH에 있으면(rustup, nvm 등) 중복 설치하지 않는다.
 brew_lib_prefix() {
   local pkg="$1" p=""
   p="$("$BREW" --prefix "$pkg" 2>/dev/null || true)"
@@ -179,7 +168,6 @@ elif [ "$CHECK_ONLY" -eq 1 ]; then
   echo "--check 없이 scripts/bootstrap.sh 를 실행하면 설치합니다."
   exit 1
 else
-  # 빠진 것만 담은 임시 Brewfile로 설치한다(Brewfile 전체를 설치·업그레이드하지 않는다).
   TMP_BREWFILE="$(mktemp "${TMPDIR:-/tmp}/tractus-brewfile.XXXXXX")"
   trap 'rm -f "$TMP_BREWFILE"' EXIT
   for t in "${MISSING[@]}"; do printf 'brew "%s"\n' "$t" >>"$TMP_BREWFILE"; done
@@ -208,7 +196,6 @@ else
   fi
 fi
 
-# ── 5. install.sh 사전 점검 ──────────────────────────────
 step "4/4 설치 사전 점검 (scripts/install.sh --check)"
 if "$REPO/scripts/install.sh" --check; then
   RESULT=0
@@ -234,7 +221,6 @@ cat <<'NEXT'
   터미널을 새로 열 필요는 없습니다. 다만 Xcode 명령줄 도구나 Homebrew를 이번에 처음 설치했다면
   터미널을 새로 연 뒤 실행하세요.
 NEXT
-# brew가 PATH에 없어 대체 경로로 찾았다면, 이 터미널에는 brew로 설치한 도구가 보이지 않는다.
 if [ "$BREW_ON_PATH" -eq 0 ]; then
   echo
   echo "  이 터미널에서 바로 install.sh를 쓰려면 먼저 실행하세요:  eval \"\$($BREW shellenv)\""

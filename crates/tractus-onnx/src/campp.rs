@@ -1,6 +1,3 @@
-//! 3D-Speaker CAM++ 화자 임베딩 ONNX 추론 (`src/tractus/voices.py::VoiceEmbedder` 1:1 이식).
-//! 모델 실행 전 ONNX protobuf 메타데이터(`feature_normalize_type`, `normalize_samples`, `sample_rate`, 단일 입력)를 검증한다.
-
 use crate::runtime::{init_runtime, OnnxError};
 use ort::session::Session;
 use ort::value::TensorRef;
@@ -119,7 +116,6 @@ fn parse_name_field(b: &[u8], target_num: u32) -> Result<Option<String>, OnnxErr
     Ok(None)
 }
 
-/// ONNX 파일 바이트에서 그래프 입력(가중치 제외)과 메타데이터를 읽고 CAM++ 계약 여부를 검증한다.
 pub fn parse_and_validate_onnx_bytes(bytes: &[u8]) -> Result<OnnxModelInfo, OnnxError> {
     let mut graph_bytes: Option<&[u8]> = None;
     let mut meta = BTreeMap::new();
@@ -141,12 +137,10 @@ pub fn parse_and_validate_onnx_bytes(bytes: &[u8]) -> Result<OnnxModelInfo, Onnx
     for (num, fv) in iter_fields(graph)? {
         if let FieldValue::Bytes(b) = fv {
             if num == 5 {
-                // TensorProto.name = field 8
                 if let Some(name) = parse_name_field(b, 8)? {
                     initializers.insert(name);
                 }
             } else if num == 11 {
-                // ValueInfoProto.name = field 1
                 if let Some(name) = parse_name_field(b, 1)? {
                     raw_inputs.push(name);
                 }
@@ -206,8 +200,6 @@ impl CamppEmbedder {
         })
     }
 
-    /// `$MODELS_DIR`에서 파일 존재·SHA-256 검증 뒤 CAM++ ONNX 세션을 연다.
-    /// 파일이 없으면 `Ok(None)`, 파일/메타 검증 실패는 `VoiceError::InvalidModel`을 돌려준다.
     pub fn load_from_models_dir(
         models_dir: &Path,
         dylib_path: Option<&Path>,
@@ -310,7 +302,6 @@ mod tests {
         assert_eq!(info.inputs, vec!["x".to_string()]);
         assert_eq!(info.meta.get("sample_rate").map(String::as_str), Some("16000"));
 
-        // 잘못된 정규화 방식 거부
         let bad_norm = build_synthetic_onnx(
             &["x"],
             &[],
@@ -318,7 +309,6 @@ mod tests {
         );
         assert!(matches!(parse_and_validate_onnx_bytes(&bad_norm), Err(OnnxError::Config(_))));
 
-        // normalize_samples != 1 거부
         let bad_samples = build_synthetic_onnx(
             &["x"],
             &[],
@@ -329,7 +319,6 @@ mod tests {
         );
         assert!(matches!(parse_and_validate_onnx_bytes(&bad_samples), Err(OnnxError::Config(_))));
 
-        // sample_rate != 16000 거부
         let bad_sr = build_synthetic_onnx(
             &["x"],
             &[],
@@ -340,7 +329,6 @@ mod tests {
         );
         assert!(matches!(parse_and_validate_onnx_bytes(&bad_sr), Err(OnnxError::Config(_))));
 
-        // 입력 2개 거부
         let two_inputs = build_synthetic_onnx(
             &["x", "y"],
             &[],
@@ -348,7 +336,6 @@ mod tests {
         );
         assert!(matches!(parse_and_validate_onnx_bytes(&two_inputs), Err(OnnxError::Config(_))));
 
-        // 잘린 protobuf 거부
         assert!(matches!(parse_and_validate_onnx_bytes(&[0x3a, 0x10]), Err(OnnxError::Config(_))));
     }
 }

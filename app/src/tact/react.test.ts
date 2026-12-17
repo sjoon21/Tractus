@@ -44,11 +44,9 @@ describe("귀·헤드셋", () => {
     const pts = [{ x: 0, y: -70 }, { x: 75, y: 0 }, { x: 0, y: 70 }, { x: -75, y: 0 }];
     const center = sampleGear({ state: "idle", pts, time: 0, reduced: true, gaze: { yaw: 0, pitch: 0, roll: 0 } });
     const right = sampleGear({ state: "idle", pts, time: 0, reduced: true, gaze: { yaw: 22, pitch: 0, roll: 0 } });
-    // 오른쪽을 보면 왼쪽 귀덮개가 앞으로 나와 넓어지고 오른쪽 귀덮개는 좁아진다. 뒤쪽 귀 뿌리는 살짝 반대로 이동
     expect(right.cups[0]!.rx).toBeGreaterThan(center.cups[0]!.rx);
     expect(right.cups[1]!.rx).toBeLessThan(center.cups[1]!.rx);
     expect(right.ears[0]!.x).toBeLessThan(center.ears[0]!.x);
-    // retrieve ±22° 시선에서 왼눈 x가 중심을 넘어도 왼볼은 늘 왼눈 바깥(<), 오른볼은 오른눈 바깥(>)
     for (let t = 0; t < 3; t += 0.1) {
       const f = sampleBot({ state: "retrieve", time: t, scale: 70 });
       const ec = eyeCenters(f.eyes);

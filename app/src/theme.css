@@ -1,20 +1,10 @@
-/* Tractus 디자인 토큰 — macOS 노트 앱 톤(Granola·Apple Notes).
-   무채색 바탕 위에 색은 의미로만 쓴다:
-   rec(시스템 빨강) = 지금·녹음·재생 위치, memo(노트 노랑) = 사람이 남긴 메모·북마크,
-   focus(시스템 파랑) = 키보드 초점, destructive = 되돌리기 어려운 동작(삭제),
-   spk-0…7 = 누가 말했는지(9번째부터 속 빈 점·빗금 막대, Speakers.spkStyle).
-   화면 규칙은 app/DESIGN.md. */
-
 @import "tailwindcss";
 @import "tw-animate-css";
-/* 바탕 규칙·노트 화면: components 레이어라 Tailwind 유틸리티가 이긴다 */
 @import "./base.css" layer(components);
 @import "./components/note/note.css" layer(components);
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
-/* 모델·도구가 없어 못 쓰는 단추 (aria-disabled, GatedButton). 클래스 이름에 aria-disabled를 쓰지 않는다: 테스트가 HTML에서 그 속성을 찾는다 */
 @custom-variant gated (&[aria-disabled="true"]);
-/* 꺼진 입력창. 같은 까닭으로 클래스 이름에 disabled를 쓰지 않는다 */
 @custom-variant off (&:disabled);
 
 :root {
@@ -32,7 +22,7 @@
   --secondary-foreground: #1d1d1f;
   --muted: #f5f5f5;
   --muted-foreground: #6e6e73;
-  --subtle-foreground: #707075; /* 글자라 4.5:1 이상 (사이드바 #f5f5f4 위 4.5:1): muted와 거의 같고 차이는 크기로 둔다 */
+  --subtle-foreground: #707075;
   --accent: #efefef;
   --accent-foreground: #1d1d1f;
   --destructive: #d70015;
@@ -50,26 +40,25 @@
 
   --rec: #ff3b30;
   --rec-wash: rgba(255, 59, 48, 0.08);
-  --rec-ink: #d70015; /* 빨강 글자 (시스템 빨강은 글자로 3.5:1이라 점·선·재생 위치에만) */
-  --rec-strong: #d70015; /* 흰 글자를 얹는 빨강 바탕 (흰 글자 5.4:1) */
+  --rec-ink: #d70015;
+  --rec-strong: #d70015;
   --memo: #8a6114;
   --memo-wash: rgba(255, 204, 0, 0.16);
 
-  /* 택트(AI 봇): 컨셉 이미지 기반 캔디 핑크~코랄 로즈 폼폼 램프 (docs/design/tact.md) */
-  --tact: #fc7b9b; /* 밝은 캔디 핑크 (컨셉 이미지 중앙값) */
-  --tact-shade: #f05273; /* 검은기 없는 고채도 코랄 로즈 음영·귀 골짜기 */
-  --tact-lit: #ffb6ce; /* 가장자리·털 끝 벨벳 하이라이트 */
-  --tact-muted: #b0b0ba; /* 오류 회색 몸 */
+  --tact: #fc7b9b;
+  --tact-shade: #f05273;
+  --tact-lit: #ffb6ce;
+  --tact-muted: #b0b0ba;
   --tact-shade-muted: #8a8a96;
   --tact-lit-muted: #dcdce4;
-  --tact-eye: #181619; /* 매트 블랙 눈 */
+  --tact-eye: #181619;
   --tact-glow-1: #fb7aa8;
   --tact-glow-2: #ffb6ce;
   --tact-warn: #ef4444;
   --tact-cheek: #f25576;
-  --tact-gear: #1d1b20; /* 매트 블랙 헤드셋 */
-  --tact-led: #ffb8ce; /* 일하는 중 귀덮개 연분홍 불빛 */
-  --tact-line: #f05273; /* 귀 사이 골짜기 음영 */
+  --tact-gear: #1d1b20;
+  --tact-led: #ffb8ce;
+  --tact-line: #f05273;
   --tact-line-muted: #8a8a96;
 
   --spk-0: #1f7a74;
@@ -86,7 +75,6 @@
   color-scheme: light;
 }
 
-/* 다크: themePref.ts가 시스템 설정이나 사용자의 선택으로 data-theme을 정한다 */
 :root[data-theme="dark"] {
   --background: #1e1e1e;
   --foreground: #f5f5f7;
@@ -100,7 +88,7 @@
   --secondary-foreground: #f5f5f7;
   --muted: #262626;
   --muted-foreground: #a1a1a6;
-  --subtle-foreground: #8e8e93; /* 사이드바 #252525 위 4.7:1 */
+  --subtle-foreground: #8e8e93;
   --accent: #2f2f2f;
   --accent-foreground: #f5f5f7;
   --destructive: #ff6961;
@@ -134,9 +122,9 @@
   --tact-glow-2: #ffbdd3;
   --tact-warn: #f87171;
   --tact-cheek: #f25576;
-  --tact-gear: #2a272e; /* 다크 배경과 분리되는 매트 차콜 블랙 헤드셋 */
-  --tact-led: #ffc2d6; /* 일하는 중 귀덮개 연분홍 불빛 */
-  --tact-line: #ef5475; /* 귀 사이 골짜기 음영 */
+  --tact-gear: #2a272e;
+  --tact-led: #ffc2d6;
+  --tact-line: #ef5475;
   --tact-line-muted: #80808c;
 
   --spk-0: #5cc2b8;
@@ -153,7 +141,6 @@
   color-scheme: dark;
 }
 
-/* 글꼴·폭·움직임 */
 :root {
   --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
 
@@ -209,7 +196,6 @@
   --shadow-pop: var(--shadow-pop);
 
   --animate-rec-pulse: rec-pulse 1.4s cubic-bezier(0.2, 0, 0, 1) infinite;
-  /* AI 어시스턴트: 큰 별은 한 번 돌고, 작은 반짝임은 가리키는 동안 깜빡이고, 글자에는 빛이 지나간다 */
   --animate-sparkle-turn: sparkle-turn 700ms cubic-bezier(0.2, 0, 0, 1);
   --animate-sparkle-twinkle: sparkle-twinkle 1.2s ease-in-out infinite;
   --animate-shine: shine 2.4s linear infinite;

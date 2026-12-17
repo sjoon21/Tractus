@@ -19,7 +19,6 @@ describe("업데이트 상태", () => {
     expect(s).toEqual({ phase: "downloading", version: "0.1.2", done: 500, total: 1000 });
     expect(run([{ type: "download", event: { event: "Finished" } }], s)).toEqual({ ...s, done: 1000 });
     expect(run([{ type: "installed" }], s)).toEqual({ phase: "installed", version: "0.1.2" });
-    // 전체 크기를 모르는 채 끝나도 상태는 그대로다
     const unknown: UpdateState = { phase: "downloading", version: "0.1.2", done: 7, total: null };
     expect(run([{ type: "download", event: { event: "Finished" } }], unknown)).toEqual(unknown);
   });
@@ -52,7 +51,7 @@ describe("업데이트 문구", () => {
     expect(versionLine("0.1.1")).toBe("지금 버전 0.1.1");
     expect(versionLine(null)).toBe("지금 버전을 읽는 중…");
     expect(newVersionToast("0.1.2")).toBe("새 버전이 있습니다: 0.1.2");
-    expect(newVersionToast("0.1.1")).toBe("새 버전이 있습니다: 0.1.1"); // 받침으로 끝나는 버전에도 조사가 붙지 않는다
+    expect(newVersionToast("0.1.1")).toBe("새 버전이 있습니다: 0.1.1");
   });
 
   test("진행률은 0–100, 전체를 모르면 null", () => {
@@ -69,7 +68,7 @@ describe("업데이트 문구", () => {
     expect(noteExcerpt("a\nb\nc\nd")).toBe("a\nb\nc…");
     const long = "가".repeat(250);
     expect(noteExcerpt(long)).toBe(`${"가".repeat(200)}…`);
-    expect(noteExcerpt(`${"가".repeat(198)} \nb`)).toBe(`${"가".repeat(198)}\nb`); // 줄바꿈을 포함해 꼭 200자
+    expect(noteExcerpt(`${"가".repeat(198)} \nb`)).toBe(`${"가".repeat(198)}\nb`);
   });
 
   test("오류 문장: 연결·서명은 따로, 나머지는 단계별 기본 문장", () => {

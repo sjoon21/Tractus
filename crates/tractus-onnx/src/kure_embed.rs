@@ -1,7 +1,3 @@
-//! `nlpai-lab/KURE-v3` (`voyagar/KURE-v3-onnx-int8`, weight-only `MatMulNBits` 8-bit) ONNX Runtime 로컬 임베딩.
-//!
-//! ONNX 출력 `sentence_embedding [batch, 2048]`에서 Matryoshka 1024차원을 자르고 L2 재정규화한다.
-
 use crate::runtime::{init_runtime, OnnxError};
 use ort::session::Session;
 use ort::value::TensorRef;
@@ -189,7 +185,6 @@ impl KureEmbedOnnx {
     }
 }
 
-/// 처음 `embed()` 호출 시에만 ONNX 세션을 여는 지연 로더.
 pub struct LazyKureOnnxEmbedder {
     model_dir: PathBuf,
     dylib_path: Option<PathBuf>,
@@ -260,7 +255,7 @@ mod tests {
         let mut raw = vec![0.0_f32; FULL_DIM];
         raw[0] = 3.0;
         raw[1] = 4.0;
-        raw[FULL_DIM - 1] = 100.0; // Matryoshka 슬라이스 바깥 값
+        raw[FULL_DIM - 1] = 100.0;
         let out = truncate_and_normalize(&raw, DIM).unwrap();
         assert_eq!(out.len(), DIM);
         assert!((out[0] - 0.6).abs() < 1e-6);

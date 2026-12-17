@@ -1,5 +1,3 @@
-// 찾아 바꾸기 (MeetingView에서 옮김, 동작 그대로): 찾기 상태·일치 목록·바꾸기와 일치 강조(CSS Custom Highlight API).
-// 문장 저장(saveText)은 useNoteEditing이 한다.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { api, errText } from "../api";
 import type { Notify } from "../App";
@@ -16,7 +14,6 @@ export function useFind({
   setEditError,
   notify,
 }: {
-  /** 화면에 보이는 대화 (화자 필터 적용) */
   visible: Segment[];
   rows: Row[];
   editingId: string | null;
@@ -25,7 +22,6 @@ export function useFind({
   setEditError: (e: string | null) => void;
   notify: Notify;
 }) {
-  // 찾기·바꾸기 (5.4)
   const [find, setFind] = useState<FindState | null>(null);
   const [cur, setCur] = useState(0);
   const findInput = useRef<HTMLInputElement>(null);
@@ -47,8 +43,6 @@ export function useFind({
     }
   };
 
-  // 강조: CSS Custom Highlight API. 지원하지 않으면 현재 일치 행의 테두리(is-find)만 보인다.
-  // 문장 노드는 한 번에 모아 둔다(일치마다 querySelector를 부르면 1000세그먼트에서 키 입력마다 100ms 넘게 걸린다)
   useEffect(() => {
     if (!("highlights" in CSS)) return;
     const nodes = new Map<string, Node>();

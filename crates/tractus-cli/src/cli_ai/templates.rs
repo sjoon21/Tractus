@@ -1,5 +1,3 @@
-//! `tractus templates`, `summaries`, `minutes` 서브커맨드.
-
 use super::{
     minutes_edit_err_msg, read_stdin_string, template_err_msg,
 };

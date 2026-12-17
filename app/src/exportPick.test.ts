@@ -29,7 +29,7 @@ describe("exportItems", () => {
 
   test("없는 것은 빼고, 메모 노트는 메모 내용", () => {
     expect(exportItems([], [], { memoNote: true, transcript: true, memo: false, marks: false }).map((i) => i.label)).toEqual(["메모 내용"]);
-    expect(exportItems([], [], { memoNote: false, transcript: false, memo: false, marks: true }).map((i) => i.id)).toEqual(["marks"]); // 변환 전 노트
+    expect(exportItems([], [], { memoNote: false, transcript: false, memo: false, marks: true }).map((i) => i.id)).toEqual(["marks"]);
     expect(exportItems([], [], { memoNote: false, transcript: false, memo: false, marks: false })).toEqual([]);
   });
 });

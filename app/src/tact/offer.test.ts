@@ -1,4 +1,3 @@
-// 택트가 먼저 말 걸기: 이 기기에서 이미 아는 사실(개수)만 말하고 AI 일은 제안만 한다 (docs/design/tact.md 3.4, 6절 7번).
 import { expect, test } from "vitest";
 import { t } from "../i18n";
 import { offerKey, recordingMemos, tactOffer, type OfferInput } from "./offer";

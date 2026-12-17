@@ -1,5 +1,3 @@
-//! `tractus ask` 근거 검색·요약 수집 파이프라인 (`src/tractus/ask.py` 1:1 이식).
-
 use crate::{Embedder, Hit, Index, IndexError, SearchFilter, SearchResult};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};

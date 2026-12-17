@@ -1,6 +1,3 @@
-//! 모델·기능 레지스트리 및 설치 상태 검사 (`src/tractus/models_registry.py` 1:1 이식).
-//! Mac(MLX) / Windows(ONNX) 모델 목록·프리셋·상태(`installed|missing|partial|corrupt`)·기능 매트릭스를 공유한다.
-
 use crate::fs_compat;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -153,7 +150,6 @@ impl ModelStatus {
     }
 }
 
-/// 모델 레지스트리·다운로더·점검 화면 문구 묶음 (호출자가 언어 선택).
 #[derive(Debug, Clone)]
 pub struct ModelWords {
     pub mlx_converted_by: String,
@@ -1547,8 +1543,6 @@ pub fn default_app_models_dir(platform: Platform) -> PathBuf {
     }
 }
 
-/// `paths.py::models_dir` 및 `settings.rs::models_dir_resolved`와 같은 우선순위:
-/// 명시 `override_dir` → `TRACTUS_MODELS_DIR` → 기존 모델이 들어 있는 `<home>/models` → OS 기본 모델 폴더.
 pub fn resolve_models_dir(
     override_dir: Option<&str>,
     env_dir: Option<&str>,
@@ -1600,7 +1594,6 @@ mod tests {
                 "fluid",
             ]
         );
-        // Check each HF/URL model size equals sum of file sizes
         for m in &mac {
             if m.kind != ModelKind::Helper {
                 let sum: u64 = m.files.values().copied().sum();

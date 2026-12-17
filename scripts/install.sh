@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tractus 설치: 순수 Rust 코어(cargo) + 녹음 헬퍼(swift) + 데스크톱 앱(pnpm, tauri)을 이 저장소 안에서 빌드한다.
-# 여러 번 실행해도 안전하다. 사용법은 --help, 안내서는 docs/setup.md.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,13 +9,12 @@ WITH_FLUID=0
 COPY_APP=0
 MODELS_PRESET=""
 
-# 사전 점검 기준 (docs/setup.md 요구 사항과 같다)
 MIN_MACOS="14.4"
 MIN_MEM_GB=8
 MIN_DISK_GB=15
-MIN_NODE="22.12"   # app/ 의 vite 8·vitest 5가 요구하는 하한
-MIN_SWIFT="5.10"        # recorder/Package.swift 의 swift-tools-version (Xcode 15.3)
-MIN_SWIFT_FLUID="6.2"   # recorder/diar/Package.swift 의 swift-tools-version (Xcode 26, --with-fluid일 때만)
+MIN_NODE="22.12"
+MIN_SWIFT="5.10"
+MIN_SWIFT_FLUID="6.2"
 
 usage() {
   cat <<'USAGE'
@@ -62,7 +59,6 @@ warn() { printf '  %s!%s %s\n' "$Y" "$N" "$1"; WARNS=$((WARNS + 1)); }
 fail() { printf '  %s✗%s %s\n' "$R" "$N" "$1"; FAILS=$((FAILS + 1)); }
 step() { printf '\n%s== %s%s\n' "$B" "$1" "$N"; }
 
-# 버전 a >= b (점으로 나뉜 숫자). 앞의 두 자리만 비교한다.
 ver_ge() {
   local a1 a2 b1 b2
   IFS=. read -r a1 a2 _ <<<"$1"; IFS=. read -r b1 b2 _ <<<"$2"
@@ -184,7 +180,8 @@ if [ "$COPY_APP" -eq 1 ]; then
   mkdir -p "$HOME/Applications"
   rm -rf "$HOME/Applications/Tractus.app"
   ditto "$APP_BUNDLE" "$HOME/Applications/Tractus.app"
-  rm -rf "$APP_BUNDLE"   # 빌드 사본을 남기면 Spotlight에 Tractus가 둘 뜬다
+  # Quirk: Spotlight는 빌드 사본도 앱으로 띄운다.
+  rm -rf "$APP_BUNDLE"
   ok "복사했습니다: ~/Applications/Tractus.app"
 fi
 
@@ -198,8 +195,6 @@ if [ -n "$MODELS_PRESET" ]; then
   fi
 fi
 
-# 설치 점검 (읽기만 한다): tractus doctor 요약과, 앱 설정에 직접 지정해 둔 경로가 방금 만든 것과 맞는지 본다
-# (TRACTUS_APP_SETTINGS는 시험용으로 settings.json 위치를 바꾼다)
 saved_paths_check() {
   local f="${TRACTUS_APP_SETTINGS:-$HOME/Library/Application Support/dev.tractus.app/settings.json}" out key why val
   [ -f "$f" ] || return 0
@@ -228,7 +223,7 @@ PY
 }
 
 step "설치 점검"
-doctor_out=$("$CORE_BIN" doctor 2>&1) || warn "tractus doctor를 실행하지 못했습니다"  # 파이프 앞의 종료 코드를 봐야 한다 (sed의 것이 아니라)
+doctor_out=$("$CORE_BIN" doctor 2>&1) || warn "tractus doctor를 실행하지 못했습니다"
 printf '%s\n' "$doctor_out" | sed 's/^/  /'
 saved_paths_check
 

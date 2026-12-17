@@ -1,10 +1,3 @@
-//! 실제 macOS MLX 모델 1:1 동등성 검증 (`#[ignore]`):
-//! 1. Silero VAD v6 (`silero-vad-v6`) vs `tractus.vad` / `mlx_audio.vad`
-//! 2. Qwen3-Embedding-0.6B-8bit (`qwen3-embedding-0.6b-8bit`) vs `tractus.embed` + 해제 후 active memory == 0
-//! 3. CAM++ ONNX-on-MLX (`3dspeaker-campplus-zh-en`) vs `tractus.voices` (Python `onnx_mlx`)
-//!
-//! 실행: `cargo test --locked -p tractus-mlx --test real_mlx -- --ignored --nocapture`
-
 #[cfg(target_os = "macos")]
 mod mac {
     use std::path::{Path, PathBuf};
@@ -183,7 +176,6 @@ print(json.dumps({"probs": np.asarray(probs).tolist(), "speech": speech, "chunks
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    /// 길이가 제각각인 배치를 여러 번 돌려도 MLX 버퍼 캐시가 상한을 넘지 않는다 (상한이 없을 때 앱 색인 한 번에 11GB가 남았다)
     #[test]
     #[ignore = "requires local qwen3-embedding-0.6b-8bit MLX model"]
     fn real_qwen3_embed_keeps_mlx_cache_under_limit() {
@@ -194,7 +186,6 @@ print(json.dumps({"probs": np.asarray(probs).tolist(), "speech": speech, "chunks
         for _ in 0..3 {
             emb.embed(&refs, false).unwrap();
             let cache = cache_memory_bytes().unwrap();
-            // MLX는 넘친 캐시를 다음 할당 때 줄이므로 버퍼 하나만큼은 잠깐 넘을 수 있다
             assert!(cache <= CACHE_LIMIT_BYTES + CACHE_LIMIT_BYTES / 4, "MLX cache {cache} B > limit {CACHE_LIMIT_BYTES} B");
         }
         emb.unload();
@@ -249,7 +240,6 @@ print(json.dumps({"probs": np.asarray(probs).tolist(), "speech": speech, "chunks
         );
         assert_eq!(active_after, 0, "active memory leaked: {active_after} bytes");
 
-        // Compare directly loaded model as well against Python tractus.embed
         let direct = Qwen3EmbedMlx::load(&embed_dir).expect("load direct");
         let direct_p = direct.embed(&passages, false).unwrap();
         assert_eq!(direct_p, rust_p);

@@ -1,6 +1,3 @@
-//! `tractus transcribe` · `align` · `live` · `recording finish` · `engines` CLI 구현.
-//! macOS는 `tractus-mlx`, Windows 등 비-macOS는 `tractus-onnx` 백엔드로 동작한다.
-
 mod pipeline;
 mod platform;
 

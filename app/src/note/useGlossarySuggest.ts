@@ -1,4 +1,3 @@
-// 고친 낱말을 사전 단어로 제안한다 (vocab.ts). 여러 개면 한 알림으로 묻고, 한 번 물은 낱말은 이 화면에서 다시 묻지 않는다.
 import { useCallback, useRef } from "react";
 import { api, errText } from "../api";
 import type { Notify } from "../App";

@@ -1,4 +1,3 @@
-// 사이드바·노트 머리 정리 화면이 그려지는지 (서버 렌더). 끌어 놓기·메뉴 같은 상호작용은 순수 로직(organize.test.ts)과 손으로 확인한다.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
@@ -37,9 +36,9 @@ describe("sidebar library", () => {
     expect(html).toContain("폴더 없음");
     expect(html).toContain('aria-label="노트 순서"');
     expect(html).toContain("전체 노트");
-    expect(html).not.toContain(">2002<"); // 걸러지지 않았을 때는 전체 노트 수를 반복하지 않는다
+    expect(html).not.toContain(">2002<");
     expect(html).toContain('aria-pressed="false"');
-    expect(html.match(/class="note-row[ "]/g)?.length).toBe(2002 + 1); // 목록 + 즐겨찾기 한 줄
+    expect(html.match(/class="note-row[ "]/g)?.length).toBe(2002 + 1);
     expect(ms).toBeLessThan(2000);
   });
   test("shows the filter summary and the empty message", () => {

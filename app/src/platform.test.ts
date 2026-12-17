@@ -18,12 +18,11 @@ describe("detectOs", () => {
   });
 });
 
-/** 화면 문구 전부: 한국어 키와 영어 문장 */
 const ALL = Object.entries(EN).flatMap(([k, e]) => [k, ...(typeof e === "string" ? [e] : e)]);
 
 describe("forOs (WORDS.md §8)", () => {
   it("leaves every macOS string and shortcut as it is", () => {
-    expect(OS).toBe("mac"); // 시험 환경은 macOS 화면이다: 나머지 시험이 모두 macOS 문구를 본다
+    expect(OS).toBe("mac");
     for (const s of [...ALL, "⌘K", "⌥⌘B", "⌘Enter", "Meta+S Meta+Enter Meta+B Meta+I"]) expect(forOs(s, "mac")).toBe(s);
   });
   it("turns macOS words and shortcuts into Windows ones", () => {

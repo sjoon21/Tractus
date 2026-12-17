@@ -6,7 +6,6 @@ test("levelHeight: 조용하면 바닥값, 0 dB는 1, 말소리는 쉼보다 확
   expect(levelHeight(-100)).toBe(0.05);
   expect(levelHeight(0)).toBe(1);
   expect(levelHeight(-20)).toBeGreaterThan(levelHeight(-50) * 4);
-  // 실제 말소리 구간(-40~-20 dB)이 높이의 절반 이상을 오르내린다
   expect(levelHeight(-20) - levelHeight(-40)).toBeGreaterThanOrEqual(0.5);
 });
 

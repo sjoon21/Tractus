@@ -1,5 +1,3 @@
-// 시작 점검 (docs/desktop.md §2.15): 처음 실행할 때 저절로 열리고, 설정·첫 화면에서 언제든 다시 연다. 행 구조는 checkupRows.ts.
-// 점검은 앱을 막지 않는다: 닫기·Esc·`점검 마치기` 어느 쪽이든 닫고, 고치는 길(모델 화면·설정)로 가려면 먼저 닫는다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, XCircle, type LucideIcon } from "lucide-react";
 import { OK_TEXT, WARN_TEXT } from "@/components/settings/tone";
@@ -36,12 +34,10 @@ export function Checkup({ onClose }: { onClose: () => void }) {
     const d = dialog.current;
     if (!d) return;
     if (!d.open) d.showModal();
-    title.current?.focus(); // 첫 단추(목록 한가운데)가 아니라 제목에서 시작한다: 위에서부터 읽는다
+    title.current?.focus();
     return () => d.close();
   }, []);
 
-  // 쓸 수 있는 AI 공급자(키가 등록돼 있거나 이 Mac 주소의 직접 입력)가 하나라도 있는가
-  // 마이크 권한: 열 때, 다시 확인할 때, 시스템 설정에서 돌아올 때(창이 초점을 받을 때) 다시 읽는다
   const [mic, setMic] = useState<MicPermission | null>(null);
   const loadMic = useCallback(() => api.micPermission().then(setMic, () => setMic(null)), []);
   useEffect(() => {
@@ -51,7 +47,6 @@ export function Checkup({ onClose }: { onClose: () => void }) {
   }, [loadMic]);
   const loadKey = useCallback(() => api.llmSettings().then((s) => setKeySaved(s.registered.length > 0), () => setKeySaved(null)), []);
   useEffect(() => void loadKey(), [loadKey]);
-  // 받기가 끝나면 점검도 다시 한다 (필수 모델 행이 바뀐다)
   const wasRunning = useRef(dl.running);
   useEffect(() => {
     if (wasRunning.current && !dl.running) void caps.refresh();
@@ -64,11 +59,9 @@ export function Checkup({ onClose }: { onClose: () => void }) {
     setChecking(false);
   };
   const fix = (f: Fix) => {
-    // 권한은 점검 안에서 끝낸다 (닫지 않는다): 묻기는 답을 받은 뒤, 시스템 설정은 돌아와 초점을 받을 때 다시 읽는다
     if (f.kind === "mic-request") return void api.micPermission(true).then(setMic, () => setMic(null));
     if (f.kind === "privacy-mic" || f.kind === "privacy-audio") return void api.openPrivacy(f.kind === "privacy-mic" ? "mic" : "audio").catch(() => {});
     if (isPathFix(f.kind)) {
-      // 경로 고르기는 점검 안에서 끝낸다 (닫지 않는다). 고른 뒤 바로 다시 점검한다
       runPathFix(f.kind).then(
         (done) => {
           setPathNote(done);
@@ -95,7 +88,7 @@ export function Checkup({ onClose }: { onClose: () => void }) {
       aria-labelledby="checkup-title"
       aria-busy={checking || caps.loading}
       onCancel={(e) => {
-        e.preventDefault(); // Esc: 닫는 일은 상태가 한다
+        e.preventDefault();
         onClose();
       }}
     >

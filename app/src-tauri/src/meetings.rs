@@ -1,5 +1,3 @@
-//! 회의 폴더 읽기. 파일이 원본이다(ARCHITECTURE.md §4.1, §6). 쓰기는 하지 않는다.
-
 use crate::applog::log_eprintln;
 use crate::i18n::{t, tv};
 use serde::{Deserialize, Serialize};
@@ -16,21 +14,16 @@ pub struct Segment {
     pub text: String,
     #[serde(default)]
     pub corrected_text: Option<String>,
-    /// "ai": 받은 AI 다듬기 제안 (`tractus polish accept`). 사람이 고친 문장·원문은 없다
     #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub corrected_by: Option<String>,
-    /// "S1"… schema_version 1이나 화자 분리를 끈 회의는 없거나 null
     #[serde(default)]
     pub speaker: Option<String>,
-    /// 단어 타이밍 (Phase 6.1, `tractus align`). 정렬 전이거나 값이 이상하면 null
     #[serde(default, deserialize_with = "lenient")]
     pub words: Option<Vec<Word>>,
-    /// 메모 노트: 본문의 줄 번호(1부터, 빈 줄 포함). 시각이 없어 인용 칩 `n번째 줄`에 쓴다. 녹음에는 없다
     #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
 }
 
-/// 공백 토큰 하나. 시각은 회의 기준 절대 초. approx: 문장을 고친 뒤 보간한 시각
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Word {
     pub text: String,
@@ -40,14 +33,10 @@ pub struct Word {
     pub approx: bool,
 }
 
-/// 선택 필드(words, suggested)가 이상해도 회의 전체를 못 읽지 않게 null로 본다
-/// (단어 강조만 빠지고 세그먼트 단위로 돈다 / 목소리 제안만 빠진다)
 fn lenient<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> Result<Option<T>, D::Error> {
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).ok())
 }
 
-/// transcript.json `speakers` 값. 이름은 사용자가 붙인다 (`tractus speakers rename`).
-/// suggested는 등록된 목소리와 맞춘 제안(Phase 7.1)이고 확정 전이다. 표시 이름으로 쓰지 않는다
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Speaker {
     #[serde(default)]
@@ -56,7 +45,6 @@ pub struct Speaker {
     pub suggested: Option<Suggestion>,
 }
 
-/// 목소리 제안. score는 코사인 유사도 0..1 (화면에는 "자동 인식 82%")
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Suggestion {
     pub person_id: String,
@@ -64,7 +52,6 @@ pub struct Suggestion {
     pub score: f64,
 }
 
-/// 메모 노트는 `"audio": {"file": null, "duration_sec": 0, ...}`이고, 아주 오래된 파일은 audio가 없거나 null일 수 있다
 #[derive(Deserialize, Clone, Debug, Default)]
 struct Audio {
     #[serde(default)]
@@ -82,13 +69,10 @@ struct Transcript {
     created_at: String,
     #[serde(default)]
     audio: Option<Audio>,
-    /// "memo": 녹음 없이 직접 쓴 노트. 없으면(옛 노트) 녹음이다
     #[serde(default)]
     kind: Option<String>,
-    /// 메모 노트의 본문 (그대로). 녹음에는 없다
     #[serde(default)]
     body: Option<String>,
-    /// 노트 정리 (organize.py, docs/desktop.md §2.12): 즐겨찾기·태그·폴더 ID·수정 시각. 모양이 달라도 없는 것으로 읽는다
     #[serde(default, deserialize_with = "lenient")]
     favorite: Option<bool>,
     #[serde(default, deserialize_with = "lenient_tags")]
@@ -97,23 +81,18 @@ struct Transcript {
     folder: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     updated_at: Option<String>,
-    /// "recorded": 변환 전 노트 (녹음만 있고 아직 텍스트로 변환하지 않았다, docs/desktop.md §2.16). 없거나 다른 값이면 평범한 노트
     #[serde(default, deserialize_with = "lenient")]
     state: Option<String>,
-    /// 예시 노트 (온보딩, `tractus note sample`). 목록에 `예시` 표시
     #[serde(default, deserialize_with = "lenient")]
     sample: Option<bool>,
-    /// 녹음 노트에 사용자가 적은 메모 `{body, lines, seq}`. 값이 어떤 모양이어도 읽는다 (`parse_note_memo`가 이상하면 없는 것으로 본다)
     #[serde(default)]
     memo: Option<serde_json::Value>,
     #[serde(default)]
     segments: Vec<Segment>,
-    /// schema_version 2. v1에는 없고, 화자 분리를 끄면 {} (null도 받는다)
     #[serde(default, deserialize_with = "lenient_speakers")]
     speakers: BTreeMap<String, Speaker>,
 }
 
-/// 태그 목록: 목록이 아니면 없는 것으로, 문자열이 아닌 항목·빈 항목은 건너뛴다
 fn lenient_tags<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     Ok(match serde_json::Value::deserialize(d)? {
         serde_json::Value::Array(a) => a.into_iter().filter_map(|v| v.as_str().filter(|s| !s.trim().is_empty()).map(String::from)).collect(),
@@ -121,8 +100,6 @@ fn lenient_tags<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D
     })
 }
 
-/// 코어(store.speaker_name)처럼 너그럽게 읽는다. 이상한 값 하나로 회의 전체를 못 읽으면 목록에서 빠진다.
-/// 객체가 아닌 speakers는 없는 것으로, 객체가 아닌 값은 이름 없는 화자로 본다.
 fn lenient_speakers<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Speaker>, D::Error> {
     Ok(match serde_json::Value::deserialize(d)? {
         serde_json::Value::Object(m) => m.into_iter().map(|(k, v)| (k, serde_json::from_value(v).unwrap_or_default())).collect(),
@@ -130,7 +107,6 @@ fn lenient_speakers<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<S
     })
 }
 
-/// 녹음 노트의 메모 한 줄 (본문의 비어 있지 않은 줄). id는 `m0003`: 녹음 대화(`s0012`)와 따로 센다. line은 본문의 줄 번호(1부터, 빈 줄 포함)
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct NoteMemoLine {
     pub id: String,
@@ -138,14 +114,12 @@ pub struct NoteMemoLine {
     pub text: String,
 }
 
-/// 녹음 노트에 사용자가 적은 메모 (transcript.json `memo`, docs/desktop.md §2.10). 녹음 중 남기는 메모·북마크(`Memo`)와 다르다
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct NoteMemo {
     pub body: String,
     pub lines: Vec<NoteMemoLine>,
 }
 
-/// 너그럽게 읽는다: 객체가 아니거나 body가 문자열이 아니거나 비어 있으면 메모가 없는 것이다. 이상한 줄은 건너뛴다 (노트 전체를 못 읽지 않게)
 fn parse_note_memo(v: Option<&serde_json::Value>) -> Option<NoteMemo> {
     let o = v?.as_object()?;
     let body = o.get("body")?.as_str()?;
@@ -208,7 +182,6 @@ pub struct Summary {
     pub model: Option<String>,
 }
 
-/// memos.json 항목. kind는 "memo" | "bookmark".
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Memo {
     pub t: f64,
@@ -226,24 +199,17 @@ pub struct MeetingInfo {
     pub duration_sec: f64,
     pub segments: usize,
     pub has_summary: bool,
-    /// "recording" | "memo"
     pub kind: String,
-    /// 사용자가 정리한 정보 (없으면 즐겨찾기 아님·태그 없음·폴더 없음)
     pub favorite: bool,
     pub tags: Vec<String>,
     pub folder: Option<String>,
-    /// 마지막으로 내용을 고친 시각. 옛 노트는 만든 시각
     pub updated_at: String,
-    /// "recorded"(변환 전)일 때만 싣는다. 평범한 노트는 키가 없다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
-    /// 변환 전 노트가 보관 중인 원본 녹음(`tracks/`)의 바이트 수. 없으면 0. 변환 전 노트에만 싣는다 (D5, 변환하면 지워진다)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tracks_bytes: Option<u64>,
-    /// 예시 노트(온보딩)일 때만 싣는다
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sample: bool,
-    /// 캘린더 일정으로 시작한 노트: {"id"?, "title", "start"} (event.json, 이번 주 띠가 일정과 잇는다)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub event: Option<serde_json::Value>,
 }
@@ -252,23 +218,16 @@ pub struct MeetingInfo {
 pub struct MeetingDetail {
     pub info: MeetingInfo,
     pub segments: Vec<Segment>,
-    /// 라벨 → 이름. 화자 없는 회의는 빈 객체
     pub speakers: BTreeMap<String, Speaker>,
     pub summary: Option<Summary>,
     pub memos: Vec<Memo>,
-    /// 메모 노트의 본문. 녹음은 null
     pub body: Option<String>,
-    /// 녹음 노트에 사용자가 적은 메모. 없으면(메모 노트이거나 아직 쓰지 않았거나 읽을 수 없음) null
     pub note_memo: Option<NoteMemo>,
-    /// 오디오 절대 경로. 프론트엔드가 convertFileSrc(path, "media")로 URL을 만든다 (media.rs).
     pub audio_path: Option<String>,
-    /// 캘린더 일정으로 시작한 녹음이면 그 일정의 참석자 이름 (참석자 이름 고르기). 아니면 빈 목록
     pub attendees: Vec<String>,
-    /// 아직 정하지 않은 AI 다듬기 제안 (polish.json). 화면이 지금 문장과 같은 것(before)만 보인다. 없거나 깨졌으면 빈 목록
     pub polish: Vec<PolishSuggestion>,
 }
 
-/// AI 다듬기 제안 하나 (docs/design/transcript-polish.md). flags: "number"(짐작한 숫자) · "rewrite"(여러 낱말을 다시 씀)
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct PolishSuggestion {
     pub id: String,
@@ -292,12 +251,10 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, String> {
     serde_json::from_str(&raw).map_err(|e| tv("노트 파일을 읽지 못했습니다\n{path}: {e}", &[("path", path.display().to_string()), ("e", e.to_string())]))
 }
 
-/// serde 오류를 로그에 남길 모양으로: 종류·줄·열만 (값은 남기지 않는다)
 fn json_error_brief(e: &serde_json::Error) -> String {
     format!("{:?} error at line {} column {}", e.classify(), e.line(), e.column())
 }
 
-/// "memo"만 메모이고 없거나 모르는 값은 녹음이다 (옛 파일을 옮기지 않는다)
 fn kind_of(t: &Transcript) -> &'static str {
     if t.kind.as_deref() == Some("memo") {
         "memo"
@@ -323,11 +280,10 @@ fn info(dir: &Path, t: &Transcript) -> MeetingInfo {
         state: recorded_state(t),
         tracks_bytes: recorded_state(t).map(|_| dir_bytes(&dir.join("tracks"))),
         sample: t.sample == Some(true),
-        event: crate::calendar::note_event(dir), // event.json은 transcript.json보다 먼저 쓰여 목록 캐시가 놓치지 않는다
+        event: crate::calendar::note_event(dir),
     }
 }
 
-/// 폴더 아래 파일 크기의 합. 없거나 읽을 수 없으면 0 (표시용이라 너그럽게). 링크는 따라가지 않는다
 fn dir_bytes(dir: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(dir) else { return 0 };
     entries
@@ -340,24 +296,19 @@ fn dir_bytes(dir: &Path) -> u64 {
         .sum()
 }
 
-/// 변환 전 노트만 "recorded". 메모 노트나 모르는 값은 평범한 노트다 (옛 파일을 옮기지 않는다)
 fn recorded_state(t: &Transcript) -> Option<String> {
     (kind_of(t) == "recording" && t.state.as_deref() == Some("recorded")).then(|| "recorded".to_string())
 }
 
-/// 목록 캐시: transcript.json 경로 → (수정 시각, 크기, 그때 만든 목록 항목). 앱은 창을 다시 볼 때마다 목록을 읽는데,
-/// 노트 하나가 대화·단어 시각까지 1–2 MB라 1,000개면 매번 2초 넘게 걸렸다(점검 2026-10-18). 바뀐 노트만 다시 읽는다
 type ListCache = std::collections::HashMap<PathBuf, (std::time::SystemTime, u64, MeetingInfo)>;
 static LIST_CACHE: std::sync::Mutex<Option<ListCache>> = std::sync::Mutex::new(None);
 
-/// 캐시에서 꺼낸 항목의, 다른 파일에 달린 값(요약이 있는지, 보관 중인 원본 크기)은 매번 다시 본다 (가벼운 stat)
 fn refresh_dynamic(dir: &Path, mut m: MeetingInfo) -> MeetingInfo {
     m.has_summary = crate::summaries::any_summary(dir);
     m.tracks_bytes = m.state.as_ref().map(|_| dir_bytes(&dir.join("tracks")));
     m
 }
 
-/// $TRACTUS_HOME/meetings/*/transcript.json, 최신순. 손상된 회의 하나 때문에 목록 전체가 실패하지 않게 건너뛴다.
 pub fn list(home: &Path) -> Vec<MeetingInfo> {
     let Ok(entries) = fs::read_dir(home.join("meetings")) else { return vec![] };
     let mut guard = LIST_CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -368,13 +319,12 @@ pub fn list(home: &Path) -> Vec<MeetingInfo> {
         .filter_map(|e| {
             let dir = e.path();
             let file = dir.join("transcript.json");
-            let meta = fs::metadata(&file).ok()?; // 없으면 전사 중인 폴더다
+            let meta = fs::metadata(&file).ok()?;
             let sig = (meta.modified().ok()?, meta.len());
             if let Some((m, n, hit)) = old.get(&file).filter(|(m, n, _)| (*m, *n) == sig) {
                 fresh.insert(file, (*m, *n, hit.clone()));
                 return Some(refresh_dynamic(&dir, hit.clone()));
             }
-            // 로그에는 오류의 종류·줄·열만: serde 문구(`invalid type: string "…"`)는 따옴표 안에 노트 문장·제목을 담는다 (docs/desktop.md §3.10)
             let parsed = fs::read_to_string(&file).map_err(|e| format!("{:?}", e.kind())).and_then(|raw| serde_json::from_str::<Transcript>(&raw).map_err(|e| json_error_brief(&e)));
             match parsed {
                 Ok(t) => {
@@ -389,21 +339,16 @@ pub fn list(home: &Path) -> Vec<MeetingInfo> {
             }
         })
         .collect();
-    *guard = Some(fresh); // 사라진 노트는 캐시에서도 빠진다
-    // ponytail: created_at 문자열 비교. 오프셋이 섞이면(+09:00/Z) 순서가 어긋날 수 있다. 그때 chrono로 파싱
+    *guard = Some(fresh);
     out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     out
 }
 
-/// 아직 전사되지 않은 녹음 ($TRACTUS_HOME/recordings/<ULID>/recording.json).
-/// 전사에 성공하면 코어가 녹음 폴더를 지우므로, 남아 있는 폴더는 전사 전·실패·앱 종료로 끊긴 녹음이다.
 #[derive(Serialize, Clone, Debug)]
 pub struct PendingRecording {
     pub dir: String,
     pub started_at: String,
-    /// 녹음 중이거나 비정상 종료된 녹음은 null. 트랙은 주기적으로 헤더를 갱신하므로 그래도 전사할 수 있다
     pub duration: Option<f64>,
-    /// 글만 있는 노트에 추가하려고 녹음한 것이면 그 노트의 ID (attach.json, docs/desktop.md §2.11). 노트가 아직 있는지는 앱이 목록에서 본다
     pub attach_to: Option<String>,
 }
 
@@ -415,8 +360,6 @@ struct RecordingJson {
     duration: Option<f64>,
 }
 
-/// 사전 제안(WORDS.md §4.29)의 재료: 모든 녹음 노트에서 사람이 고친 문장 (원문, 고친 문장). 예시 노트·메모 노트·고치지 않은 줄은 뺀다.
-/// 고친 낱말을 고르는 규칙은 화면(vocab.ts termFromEdit)에 있다. 많아도 `CORRECTIONS_MAX`쌍까지
 pub const CORRECTIONS_MAX: usize = 5000;
 
 pub fn corrections(home: &Path) -> Vec<(String, String)> {
@@ -439,7 +382,7 @@ pub fn corrections(home: &Path) -> Vec<(String, String)> {
     let Ok(entries) = fs::read_dir(home.join("meetings")) else { return vec![] };
     let mut out = Vec::new();
     for e in entries.flatten() {
-        let Ok(n) = read_json::<Note>(&e.path().join("transcript.json")) else { continue }; // 깨진 노트는 건너뛴다
+        let Ok(n) = read_json::<Note>(&e.path().join("transcript.json")) else { continue };
         if n.kind.as_deref() == Some("memo") || n.sample == Some(true) {
             continue;
         }
@@ -455,7 +398,6 @@ pub fn corrections(home: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// 녹음 폴더 이름은 tractus-rec이 만든 ULID(영숫자)만 받는다. `..`이나 다른 경로가 전사·삭제 대상이 되지 않게 한다.
 pub fn is_recording_dir(home: &Path, dir: &Path) -> bool {
     dir.parent() == Some(home.join("recordings").as_path())
         && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric()))
@@ -480,7 +422,6 @@ pub fn find_dir(home: &Path, id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || id.contains(['/', '\\']) || id.contains("..") {
         return Err(tv("잘못된 노트 ID: {id}", &[("id", id.to_string())]));
     }
-    // 폴더 이름은 <날짜>_<제목>_<meeting_id> (store.meeting_dir_name)
     let suffix = format!("_{id}");
     fs::read_dir(home.join("meetings"))
         .map_err(|e| tv("노트 폴더를 읽을 수 없습니다\n{e}", &[("e", e.to_string())]))?
@@ -497,7 +438,6 @@ pub fn load(home: &Path, id: &str) -> Result<MeetingDetail, String> {
     let summary = if summary_path.is_file() { Some(read_json::<Summary>(&summary_path)?) } else { None };
     let mut memos: Vec<Memo> = read_json(&dir.join("memos.json")).unwrap_or_default();
     memos.sort_by(|a, b| a.t.total_cmp(&b.t));
-    // audio.file은 파일 이름만 허용한다 (회의 폴더 밖을 가리키지 못하게)
     let audio_path = t
         .audio
         .as_ref()
@@ -514,7 +454,6 @@ pub fn load(home: &Path, id: &str) -> Result<MeetingDetail, String> {
     Ok(MeetingDetail { info: info(&dir, &t), speakers: t.speakers, segments: t.segments, summary, memos, body, note_memo, audio_path, attendees, polish })
 }
 
-/// chat.json 항목 (`tractus ask --save`가 덧붙인다, 최근 50개). 없는 필드는 기본값으로 읽는다
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct ChatEntry {
@@ -532,15 +471,12 @@ pub struct ChatCitation {
     pub meeting_id: String,
     pub segment_id: String,
     pub start: f64,
-    /// 메모 노트의 인용이면 줄 번호 (시각이 없다)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
-    /// "memo": 녹음 노트에 사용자가 적은 메모의 줄 (segment_id는 `m0003`)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
 
-/// 회의의 질문 기록. 파일이 없으면 빈 목록. 목록 또는 {"turns": [...]}을 받고, 읽지 못하는 항목은 건너뛴다
 pub fn load_chat(home: &Path, id: &str) -> Result<Vec<ChatEntry>, String> {
     let path = find_dir(home, id)?.join("chat.json");
     if !path.is_file() {
@@ -564,12 +500,11 @@ mod tests {
     #[test]
     fn a_broken_note_is_logged_without_its_text() {
         let e = serde_json::from_str::<Transcript>(r#"{"segments": "김민수 면담 메모"}"#).unwrap_err();
-        assert!(e.to_string().contains("김민수")); // serde 문구는 값을 담는다
+        assert!(e.to_string().contains("김민수"));
         let brief = json_error_brief(&e);
         assert!(!brief.contains("김민수") && brief.contains("line 1"), "{brief}");
     }
 
-    /// 가상 회의 코퍼스. TRACTUS_TEST_HOME으로 바꿀 수 있다 (예: Phase 4 합성 홈).
     fn fixture_home() -> PathBuf {
         std::env::var_os("TRACTUS_TEST_HOME")
             .map(PathBuf::from)
@@ -644,9 +579,9 @@ mod tests {
         write("01B", "둘째");
         let titles = |h: &Path| { let mut v: Vec<String> = list(h).into_iter().map(|m| m.title).collect(); v.sort(); v };
         assert_eq!(titles(&home), ["둘째", "처음"]);
-        write("01A", "바뀐 제목"); // 크기가 달라져 다시 읽는다
+        write("01A", "바뀐 제목");
         assert_eq!(titles(&home), ["둘째", "바뀐 제목"]);
-        fs::write(a.join("summary.json"), "{}").unwrap(); // transcript는 그대로, 요약만 생김
+        fs::write(a.join("summary.json"), "{}").unwrap();
         assert!(list(&home).iter().find(|m| m.id == "01A").unwrap().has_summary);
         fs::remove_dir_all(home.join("meetings/2026-10-02_x_01B")).unwrap();
         assert_eq!(titles(&home), ["바뀐 제목"]);
@@ -678,7 +613,7 @@ mod tests {
         }
         let notes = list(&home);
         let by = |id: &str| notes.iter().find(|m| m.id == id).unwrap();
-        assert!(by("01SAMPLE").sample && !by("01PLAIN").sample && !by("01ODD").sample); // 모양이 다르면 예시가 아니다
+        assert!(by("01SAMPLE").sample && !by("01PLAIN").sample && !by("01ODD").sample);
         let v = serde_json::to_value(by("01PLAIN")).unwrap();
         assert!(v.get("sample").is_none() && serde_json::to_value(by("01SAMPLE")).unwrap()["sample"] == true);
     }
@@ -695,7 +630,7 @@ mod tests {
             fs::create_dir_all(rec.join(name)).unwrap();
             fs::write(rec.join(name).join("recording.json"), json).unwrap();
         }
-        fs::create_dir_all(rec.join("01EMPTY")).unwrap(); // recording.json 없음
+        fs::create_dir_all(rec.join("01EMPTY")).unwrap();
         let got = pending_recordings(&home);
         assert_eq!(got.iter().map(|p| Path::new(&p.dir).file_name().unwrap().to_str().unwrap()).collect::<Vec<_>>(), vec!["01NEW", "01OLD"]);
         assert_eq!(got[0].duration, None);
@@ -725,7 +660,6 @@ mod tests {
         );
         write("01V1", r#"{"schema_version":1,"meeting_id":"01V1","segments":[{"id":"s0001","start":0,"end":1,"text":"a"}]}"#);
         write("01OFF", r#"{"schema_version":2,"meeting_id":"01OFF","speakers":null,"diarization":null,"segments":[]}"#);
-        // 코어처럼 너그럽게: 값이 객체가 아니면 이름 없는 화자, speakers가 객체가 아니면 없는 것으로
         write("01ODD", r#"{"schema_version":2,"meeting_id":"01ODD","speakers":{"S1":null,"S2":"x","S3":{"name":"박"}},"segments":[]}"#);
         write("01ARR", r#"{"schema_version":2,"meeting_id":"01ARR","speakers":[],"segments":[]}"#);
 
@@ -739,8 +673,7 @@ mod tests {
         let odd = load(&home, "01ODD").unwrap();
         assert_eq!(odd.speakers.iter().map(|(k, v)| (k.as_str(), v.name.as_deref())).collect::<Vec<_>>(), vec![("S1", None), ("S2", None), ("S3", Some("박"))]);
         assert!(load(&home, "01ARR").unwrap().speakers.is_empty());
-        assert_eq!(list(&home).len(), 5); // 목록에서 빠지지 않는다
-        // 프론트엔드는 speakers를 항상 객체로 받는다
+        assert_eq!(list(&home).len(), 5);
         assert_eq!(serde_json::to_value(&v1).unwrap()["speakers"], serde_json::json!({}));
     }
 
@@ -763,7 +696,6 @@ mod tests {
         assert_eq!((s1.person_id.as_str(), s1.name.as_str(), s1.score), ("01P", "홍길동", 0.82));
         assert_eq!(sp["S1"].name, None, "제안은 이름이 아니다");
         assert!(sp["S2"].suggested.is_none());
-        // 제안이 이상해도 이름은 남는다
         assert_eq!((sp["S3"].name.as_deref(), sp["S3"].suggested.is_none()), (Some("박"), true));
         assert!(sp["S4"].suggested.is_none());
         let v = serde_json::to_value(&sp).unwrap();
@@ -771,7 +703,6 @@ mod tests {
         assert!(v["S2"]["suggested"].is_null());
     }
 
-    /// 실제 코어가 쓴 transcript.json (가상 `say` 회의, 세그먼트 1개만 남김): 제안 있는 화자, `suggested` 키가 없는 화자
     #[test]
     fn reads_real_core_transcript_with_suggestion() {
         let home = temp_home("real-suggest");
@@ -804,13 +735,12 @@ mod tests {
         assert_eq!((w[0].text.as_str(), w[0].start, w[0].approx), ("안녕", 0.1, false));
         assert!(w[1].approx);
         assert!(d.segments[1..].iter().all(|s| s.words.is_none()), "null·없음·이상한 값은 None");
-        assert_eq!(list(&home).len(), 1); // 목록에서 빠지지 않는다
+        assert_eq!(list(&home).len(), 1);
         let v = serde_json::to_value(&d.segments).unwrap();
         assert_eq!(v[0]["words"][1], serde_json::json!({"text": "하세요", "start": 0.6, "end": 1.2, "approx": true}));
         assert!(v[1]["words"].is_null());
     }
 
-    /// 코어(`tractus note new/save`, `summarize`)가 실제로 만든 메모 폴더를 앱 파서로 읽는다 (tests/fixtures/memo_home)
     #[test]
     fn reads_memo_folder_written_by_the_real_core() {
         let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/memo_home");
@@ -828,7 +758,6 @@ mod tests {
         assert_eq!(kinds, vec!["memo", "recording"]);
     }
 
-    /// 코어가 만든 녹음 노트(메모 + 요약의 m-ID 인용 + 질문 기록의 메모 인용)를 앱 파서로 읽는다
     #[test]
     fn reads_recording_note_with_memo_written_by_the_real_core() {
         let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/memo_home");
@@ -850,8 +779,6 @@ mod tests {
         assert_eq!((c.segment_id.as_str(), c.source.as_deref(), c.line, c.start), ("m0002", Some("memo"), Some(3), 0.0));
     }
 
-    /// 세 기능이 함께 만든 홈(tests/fixtures/trio_home: 글 노트에 태그·즐겨찾기·폴더 → 녹음 추가 → 요약 유형별 요약)을 앱 파서로 읽는다.
-    /// 목록 JSON은 list.json과 같아야 한다(웹 쪽 trio.test.ts가 같은 파일을 읽는다). 일부러 바꿨다면 UPDATE_TRIO_FIXTURE=1 cargo test로 다시 쓴다
     #[test]
     fn reads_the_trio_home_written_by_the_real_core() {
         let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/trio_home");
@@ -859,14 +786,14 @@ mod tests {
         let mut v = serde_json::to_value(&l).unwrap();
         for n in v.as_array_mut().unwrap() {
             let name = Path::new(n["dir"].as_str().unwrap()).file_name().unwrap().to_string_lossy().into_owned();
-            n["dir"] = serde_json::json!(name); // 절대 경로는 기계마다 다르다
+            n["dir"] = serde_json::json!(name);
         }
         let json = serde_json::to_string_pretty(&v).unwrap() + "\n";
         let want = home.join("list.json");
         if std::env::var_os("UPDATE_TRIO_FIXTURE").is_some() {
             fs::write(&want, &json).unwrap();
         }
-        assert_eq!(json, fs::read_to_string(&want).unwrap().replace("\r\n", "\n")); // Windows checkout은 CRLF일 수 있다
+        assert_eq!(json, fs::read_to_string(&want).unwrap().replace("\r\n", "\n"));
 
         let id = "01M4T7YEJWABPHP3GATPMX8MYT";
         let a = l.iter().find(|i| i.id == id).unwrap();
@@ -888,7 +815,6 @@ mod tests {
         assert_eq!(crate::organize::load_folders(&home).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), vec!["살림"]);
     }
 
-    /// 메모 노트: 녹음 없음(audio.file null), kind·body. 옛 노트(kind 없음)는 녹음, audio가 null이어도 읽힌다
     #[test]
     fn reads_memo_notes_and_old_notes_without_kind() {
         let home = temp_home("memo-kind");
@@ -929,7 +855,6 @@ mod tests {
         assert!(serde_json::to_value(&old).unwrap()["body"].is_null());
     }
 
-    /// 녹음 노트의 메모 (`memo` 블록): 있음·없음·이상함. 이상해도 노트는 읽히고 메모만 없는 것으로 본다
     #[test]
     fn reads_note_memo_of_recordings_leniently() {
         let home = temp_home("note-memo");
@@ -960,20 +885,17 @@ mod tests {
             assert!(d.note_memo.is_none(), "{id}");
             assert_eq!(d.segments.len(), 1, "{id}: 노트는 그대로 읽힌다");
         }
-        // 이상한 줄만 건너뛴다. 줄 목록이 통째로 이상하면 본문만 남는다
         let bad = load(&home, "01BADLINES").unwrap().note_memo.unwrap();
         assert_eq!((bad.body.as_str(), bad.lines.iter().map(|l| l.id.as_str()).collect::<Vec<_>>()), ("a\nb", vec!["m0001"]));
         let nolines = load(&home, "01NOLINES").unwrap().note_memo.unwrap();
         assert_eq!((nolines.body.as_str(), nolines.lines.len()), ("a", 0));
         assert_eq!(list(&home).len(), 9, "목록에서 빠지지 않는다");
-        // 앱은 note_memo를 항상 키로 받는다 (없으면 null). 목록 항목은 그대로다
         let v = serde_json::to_value(load(&home, "01WITH").unwrap()).unwrap();
         assert_eq!(v["note_memo"]["lines"][1], serde_json::json!({"id": "m0002", "line": 3, "text": "셋째 줄"}));
         assert!(serde_json::to_value(load(&home, "01NONE").unwrap()).unwrap()["note_memo"].is_null());
         assert!(serde_json::to_value(&list(&home)[0]).unwrap().get("note_memo").is_none());
     }
 
-    /// 메모 노트(kind memo)는 `body`가 본문이고 `memo` 블록이 있어도 쓰지 않는다
     #[test]
     fn memo_note_ignores_a_memo_block() {
         let home = temp_home("memo-note-block");
@@ -1008,7 +930,7 @@ mod tests {
         let dir = home.join("meetings/2026-10-05_q_01CHAT");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("transcript.json"), r#"{"meeting_id":"01CHAT","segments":[]}"#).unwrap();
-        assert!(load_chat(&home, "01CHAT").unwrap().is_empty()); // 아직 질문 없음
+        assert!(load_chat(&home, "01CHAT").unwrap().is_empty());
 
         fs::write(
             dir.join("chat.json"),
@@ -1031,7 +953,6 @@ mod tests {
         assert!(load_chat(&home, "../01CHAT").is_err());
     }
 
-    /// 변환 전 노트(state "recorded"): 목록·상세에 state가 실리고, 오디오·메모는 그대로 읽힌다. 모르는 값·메모 노트는 평범한 노트다
     #[test]
     fn reads_recorded_state_leniently() {
         let home = temp_home("recorded");
@@ -1059,7 +980,6 @@ mod tests {
         let d = load(&home, "01REC").unwrap();
         assert_eq!(d.info.state.as_deref(), Some("recorded"));
         assert!(d.segments.is_empty() && d.audio_path.unwrap().ends_with("audio.ogg"));
-        // 원본 녹음 크기: 변환 전 노트만, tracks/가 없으면 0
         assert_eq!(by_id("01REC").tracks_bytes, Some(0));
         let tracks = home.join("meetings/2026-10-14_녹음_01REC/tracks");
         fs::create_dir_all(tracks.join("part2")).unwrap();
@@ -1068,12 +988,10 @@ mod tests {
         assert_eq!(by_id("01REC").tracks_bytes, Some(1500));
         assert_eq!(by_id("01DONE").tracks_bytes, None);
         assert_eq!(serde_json::to_value(by_id("01REC")).unwrap()["tracks_bytes"], 1500);
-        // 평범한 노트는 JSON에 state 키가 없다 (프런트엔드가 없으면 변환한 노트로 읽는다)
         assert!(serde_json::to_value(by_id("01DONE")).unwrap().get("state").is_none());
         assert_eq!(serde_json::to_value(by_id("01REC")).unwrap()["state"], "recorded");
     }
 
-    /// 실제 `tractus recording finish`가 쓴 transcript.json과 `tractus-rec`가 쓴 recording.json(pauses 포함)을 그대로 읽는다 (2026-10-14): kind·asr 키가 없고 diarization은 null이다
     #[test]
     fn reads_real_core_and_recorder_output() {
         let home = temp_home("realjson");
@@ -1100,6 +1018,6 @@ mod tests {
         )
         .unwrap();
         let p = pending_recordings(&home);
-        assert_eq!((p.len(), p[0].duration), (1, Some(12.01))); // 일시정지를 뺀 길이
+        assert_eq!((p.len(), p[0].duration), (1, Some(12.01)));
     }
 }

@@ -1,5 +1,3 @@
-//! 요약 유형(템플릿) 관리 (`src/tractus/summary_templates.py` 1:1 순수 Rust 이식).
-
 use crate::fs_compat;
 use crate::pytext::py_strip;
 use crate::store::one_line;
@@ -82,7 +80,6 @@ pub fn new_user_id() -> String {
     format!("u-{}", new_hex8())
 }
 
-/// `---` 머리말과 본문을 분리한다. 머리말이 없거나 닫히지 않으면 `Err`.
 pub fn parse(text: &str) -> Result<(BTreeMap<String, String>, String), &'static str> {
     let norm = text.replace("\r\n", "\n");
     let Some(rest) = norm.strip_prefix("---\n") else {

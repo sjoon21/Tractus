@@ -1,5 +1,3 @@
-//! 메모 노트(오디오 없이 직접 쓴 노트)와 제목 바꾸기 (`src/tractus/notes.py` 1:1 이식).
-
 use crate::calendar_event::{save_event, CalendarEvent};
 use crate::difflib::{char_ratio, SequenceMatcher, Tag};
 use crate::fs_compat;

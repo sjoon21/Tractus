@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createIndexScheduler, INDEX_DEBOUNCE_MS, INDEX_MIN_GAP_MS } from "./indexSchedule";
 
-/** 가짜 시계: 타이머를 모아 두고 시간을 직접 흘린다 */
 function harness(opts: { busy?: () => boolean; run?: () => Promise<boolean>; minGapMs?: number } = {}) {
   let now = 0;
   let nextId = 1;
@@ -9,7 +8,7 @@ function harness(opts: { busy?: () => boolean; run?: () => Promise<boolean>; min
   const calls = { run: 0, done: 0, errors: [] as unknown[] };
   const sched = createIndexScheduler({
     isBusy: opts.busy ?? (() => false),
-    minGapMs: opts.minGapMs ?? 0, // 간격 검사는 따로 한 테스트에서만 켠다
+    minGapMs: opts.minGapMs ?? 0,
     now: () => now,
     run: async () => {
       calls.run++;
@@ -32,7 +31,7 @@ function harness(opts: { busy?: () => boolean; run?: () => Promise<boolean>; min
         t.fn();
       }
     }
-    await new Promise((r) => setTimeout(r, 0)); // run()의 Promise가 풀리도록
+    await new Promise((r) => setTimeout(r, 0));
   };
   return { sched, calls, advance, pendingTimers: () => timers.size };
 }
@@ -43,7 +42,7 @@ describe("index scheduler", () => {
     h.sched.touch();
     await h.advance(INDEX_DEBOUNCE_MS - 1);
     expect(h.calls.run).toBe(0);
-    h.sched.touch(); // 또 고쳤다: 여기서부터 다시 60초
+    h.sched.touch();
     await h.advance(INDEX_DEBOUNCE_MS - 1);
     expect(h.calls.run).toBe(0);
     await h.advance(1);
@@ -91,9 +90,9 @@ describe("index scheduler", () => {
     h.sched.touch();
     await h.advance(INDEX_DEBOUNCE_MS);
     expect(h.calls.run).toBe(1);
-    h.sched.touch(); // 돌고 있는 중에 고쳤다
+    h.sched.touch();
     await h.advance(INDEX_DEBOUNCE_MS * 2);
-    expect(h.calls.run).toBe(1); // 아직 앞의 것이 돈다
+    expect(h.calls.run).toBe(1);
     release(true);
     await h.advance(0);
     await h.advance(INDEX_DEBOUNCE_MS);
@@ -138,10 +137,10 @@ describe("index scheduler", () => {
     await h.advance(INDEX_DEBOUNCE_MS);
     expect(h.calls.run).toBe(1);
     for (let i = 0; i < 3; i++) {
-      h.sched.touch(); // 수정이 계속 온다
+      h.sched.touch();
       await h.advance(INDEX_DEBOUNCE_MS);
     }
-    expect(h.calls.run).toBe(1); // 마친 지 5분이 안 지났다
+    expect(h.calls.run).toBe(1);
     await h.advance(INDEX_MIN_GAP_MS);
     expect(h.calls.run).toBe(2);
     expect(h.pendingTimers()).toBe(0);

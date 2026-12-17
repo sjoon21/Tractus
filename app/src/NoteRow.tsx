@@ -1,6 +1,3 @@
-// 사이드바의 노트 한 줄. 눌러서 열고, 끌어서 폴더에 놓고, `…` 메뉴(가리키거나 초점이 갈 때 보인다)로 즐겨찾기·폴더·태그를 바꾸거나 삭제한다.
-// 트랙패드로 왼쪽으로 밀면 줄 끝에 `삭제` 단추가 나온다(noteSwipe). 어느 길이든 확인 창을 거친다(onDelete = App.askDelete).
-// 줄 자체는 컨텍스트를 읽지 않는다: 2,000개 줄이 상태가 바뀔 때마다 다시 그려지지 않게 memo로 막고(props가 같으면 건너뜀), 메뉴는 열릴 때만 올린다.
 import { memo, useState } from "react";
 import type { MeetingInfo } from "./api";
 import { FolderPicker } from "./FolderPicker";
@@ -32,20 +29,15 @@ export const NoteRow = memo(function NoteRow({
   m: MeetingInfo;
   active: boolean;
   onOpen: (id: string) => void;
-  /** 변환 전 노트의 변환 차례 (변환 줄): 변환 중 | 기다리는 중 | 없음 */
   slot?: "running" | "queued" | null;
-  /** 변환 전 노트를 변환 줄에 올린다 (`텍스트로 변환`) */
   onConvert?: (id: string) => void;
-  /** 삭제 확인 창을 띄운다. 없으면 삭제 길(메뉴 항목·밀기)이 없다 */
   onDelete?: (target: DeleteTarget) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const swiped = useSwiped(m.id) && !!onDelete;
   const title = m.title || t("제목 없음");
   const tags = m.tags ?? [];
-  // 노트 머리의 `삭제…`와 같은 조건 중 목록에서 알 수 있는 것(변환 줄). 다른 작업 중이면 Rust가 거절하고 실패 토스트가 뜬다
   const deleteWhy = deleteBlockedWhileConverting(slot);
-  // 사이드바에서는 메모가 있는지 모른다: 메모 여부는 확인 창의 주의 문장이 늘 말한다 (withMemo 없음)
   const askDelete = onDelete && (() => onDelete({ kind: "note", id: m.id, title: m.title, dir: m.dir, memo: isMemo(m) }));
   return (
     <li
@@ -142,7 +134,7 @@ function RowMenu({
               id: "tags",
               label: t("태그 편집…"),
               onSelect: () => {
-                onOpen(m.id); // 노트를 열고 태그 입력창에 초점을 둔다
+                onOpen(m.id);
                 org.requestTagFocus(m.id);
               },
             },

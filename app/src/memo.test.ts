@@ -51,7 +51,7 @@ describe("memo lines", () => {
   const segs = [seg("s0001", "첫 줄"), seg("s0004", "셋째 줄"), seg("s0005", "끝")];
   test("segmentSpans follows ids, not positions, and skips lines that no longer match", () => {
     expect([...segmentSpans(body, segs)].map(([id, s]) => [id, s.line])).toEqual([["s0001", 1], ["s0004", 4], ["s0005", 5]]);
-    expect([...segmentSpans("첫 줄\n바뀐 줄\n끝", segs)].map(([id]) => id)).toEqual(["s0001", "s0005"]); // 바뀐 줄만 빠진다
+    expect([...segmentSpans("첫 줄\n바뀐 줄\n끝", segs)].map(([id]) => id)).toEqual(["s0001", "s0005"]);
   });
   test("citedRange selects the cited line; while the text drifted it finds the line by its words", () => {
     const r = citedRange(body, body, segs, "s0004");
@@ -114,7 +114,6 @@ describe("memo print and delete text", () => {
   });
 });
 
-/** 손으로 돌리는 시계와 저장 두 개 (한 번에 하나만 도는지 보려고 저장을 직접 끝낸다) */
 function harness(initial = "") {
   const timers = new Map<number, () => void>();
   let next = 1;
@@ -153,7 +152,7 @@ function harness(initial = "") {
     timers.delete(id);
     fn();
   };
-  const tick = () => new Promise((r) => setTimeout(r, 0)); // 약속이 풀리게
+  const tick = () => new Promise((r) => setTimeout(r, 0));
   return { auto, timers, saves, states, fire, tick, maxRunning: () => maxRunning, last: () => states[states.length - 1]?.status };
 }
 
@@ -162,7 +161,7 @@ describe("autosave", () => {
     const h = harness("a");
     h.auto.change("ab");
     h.auto.change("abc");
-    expect(h.timers.size).toBe(1); // 입력마다 타이머를 다시 건다
+    expect(h.timers.size).toBe(1);
     expect(AUTOSAVE_MS).toBe(1200);
     expect(h.last()).toBe("dirty");
     h.fire();
@@ -191,7 +190,7 @@ describe("autosave", () => {
     expect(h.saves.map((s) => s.body)).toEqual(["메모"]);
     h.saves[0].ok();
     expect(await p).toBe(true);
-    expect(await h.auto.flush()).toBe(true); // 깨끗하면 저장하지 않는다
+    expect(await h.auto.flush()).toBe(true);
     expect(h.saves).toHaveLength(1);
   });
 
@@ -199,12 +198,12 @@ describe("autosave", () => {
     const h = harness();
     h.auto.change("1");
     h.fire();
-    h.auto.change("12"); // 저장 중에 더 썼다
+    h.auto.change("12");
     h.auto.change("123");
     expect(h.saves).toHaveLength(1);
     h.saves[0].ok();
     await h.tick();
-    expect(h.timers.size).toBe(1); // 끝난 뒤 다시 잡는다
+    expect(h.timers.size).toBe(1);
     h.fire();
     expect(h.saves.map((s) => s.body)).toEqual(["1", "123"]);
     h.saves[1].ok();
@@ -235,10 +234,10 @@ describe("autosave", () => {
     await h.tick();
     expect(h.last()).toBe("failed");
     expect((h.states[h.states.length - 1].error as Error).message).toBe("디스크");
-    expect(h.timers.size).toBe(0); // 스스로 두드리지 않는다
+    expect(h.timers.size).toBe(0);
     expect(h.auto.isDirty()).toBe(true);
     h.auto.change("글자");
-    expect(h.last()).toBe("failed"); // 성공할 때까지 실패로 보인다
+    expect(h.last()).toBe("failed");
     expect(h.timers.size).toBe(1);
     h.fire();
     expect(h.saves.map((s) => s.body)).toEqual(["글", "글자"]);
@@ -316,8 +315,6 @@ describe("open memos", () => {
   });
 });
 
-// ── 녹음 노트의 메모 (오른쪽 패널의 메모 탭) ──
-
 const NOTE_MEMO: NoteMemo = {
   body: "첫 줄\n\n  \n셋째 줄\n끝",
   lines: [
@@ -347,7 +344,6 @@ describe("note memo lines", () => {
     const segs = memoLineSegments(NOTE_MEMO);
     const r = citedRange(NOTE_MEMO.body, NOTE_MEMO.body, segs, "m0004");
     expect(r && NOTE_MEMO.body.slice(r.start, r.end)).toBe("셋째 줄");
-    // 저장 전에 앞에 줄을 더 쓰면 글로 찾는다. 줄이 지워졌으면 null
     const typed = "새로 쓴 줄\n" + NOTE_MEMO.body;
     const r2 = citedRange(typed, NOTE_MEMO.body, segs, "m0005");
     expect(r2 && typed.slice(r2.start, r2.end)).toBe("끝");
@@ -380,27 +376,27 @@ describe("memo citations in recording notes", () => {
   test("a half-streamed memo id never shows", () => {
     expect(answerParts("메모 [m00")).toEqual([{ kind: "text", text: "메모 " }]);
     expect(answerParts("결정 [s0001, m")).toEqual([{ kind: "text", text: "결정 " }]);
-    expect(answerParts("[참고] [m1]")).toEqual([{ kind: "text", text: "[참고] [m1]" }]); // 숫자가 모자라면 글 그대로
+    expect(answerParts("[참고] [m1]")).toEqual([{ kind: "text", text: "[참고] [m1]" }]);
   });
   test("citeTarget resolves a memo citation (no start) with time 0 and the line", () => {
     const ctx = { meetingId: "M", citations: [{ meeting_id: "M", segment_id: "m0003", source: "memo", line: 3 } as never], sources: [], starts: new Map([["s0001", 5]]) };
     expect(citeTarget({ meetingId: null, segId: "m0003" }, ctx)).toEqual({ meetingId: "M", segId: "m0003", t: 0, line: 3 });
-    expect(citeTarget({ meetingId: null, segId: "m0009" }, ctx)).toBeNull(); // 근거에 없는 줄은 풀리지 않는다
+    expect(citeTarget({ meetingId: null, segId: "m0009" }, ctx)).toBeNull();
   });
   test("chip text: 메모 3번째 줄 in a recording, plain 3번째 줄 in a memo note; with a date in the global scope", () => {
     expect(citeLabel(0, { memo: true, line: 3, tagged: true })).toBe("메모 3번째 줄");
     expect(citeLabel(0, { memo: true, line: 3, tagged: true, date: "2026-10-13" })).toBe("10/13 메모 3번째 줄");
     expect(citeLabel(0, { memo: true, line: 3 })).toBe("3번째 줄");
-    expect(citeLabel(0, { memo: true, tagged: true })).toBe("메모"); // 줄을 모르면 그냥 메모
-    expect(citeLabel(331)).toBe("5:31"); // 시각 칩은 그대로
+    expect(citeLabel(0, { memo: true, tagged: true })).toBe("메모");
+    expect(citeLabel(331)).toBe("5:31");
   });
   test("isMemoCite / isTaggedMemo", () => {
     expect(isTaggedMemo({ segment_id: "m0003" })).toBe(true);
     expect(isTaggedMemo({ segment_id: "s0003", source: "memo" })).toBe(true);
     expect(isTaggedMemo({ segment_id: "s0003" })).toBe(false);
-    expect(isMemoCite({ segment_id: "s0003" }, true)).toBe(true); // 메모 노트의 줄
-    expect(isMemoCite({ segment_id: "s0003" }, false)).toBe(false); // 녹음의 대화
-    expect(isMemoCite({ segment_id: "m0003" }, false)).toBe(true); // 녹음 노트의 메모 줄
+    expect(isMemoCite({ segment_id: "s0003" }, true)).toBe(true);
+    expect(isMemoCite({ segment_id: "s0003" }, false)).toBe(false);
+    expect(isMemoCite({ segment_id: "m0003" }, false)).toBe(true);
   });
   test("evidence label combines the time and the memo line; copy markdown leaves it out", () => {
     const starts = new Map([["s0002", 65]]);
@@ -409,7 +405,7 @@ describe("memo citations in recording notes", () => {
     expect(evidenceLabel(["m0004"], starts, lines)).toBe("메모 4번째 줄");
     expect(evidenceLabel(["s0002"], starts, lines)).toBe("1:05");
     expect(evidenceLabel(["m0009"], starts, lines)).toBeNull();
-    expect(evidenceLabel(["s0002"], starts)).toBe("1:05"); // 메모가 없는 옛 노트
+    expect(evidenceLabel(["s0002"], starts)).toBe("1:05");
     expect(summaryMarkdown({ summary: "요약", topics: [], decisions: [{ text: "결정", segment_ids: ["m0004"] }], action_items: [] })).toContain("- 결정\n");
   });
 });

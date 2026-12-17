@@ -1,4 +1,3 @@
-// 설정의 캘린더 섹션 (docs/design/calendar.md): 연결(권한 요청) → 캘린더 켜고 끄기. 저장 단추 없이 바로 저장한다
 import { useEffect, useState } from "react";
 import { api, errText, type CalendarStatus } from "./api";
 import { Button } from "@/components/ui/button";
@@ -10,7 +9,7 @@ export function CalendarSection() {
   const [st, setSt] = useState<CalendarStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [noPrompt, setNoPrompt] = useState(false); // 요청했는데 여전히 묻지 않은 상태: 안내와 시스템 설정 단추
+  const [noPrompt, setNoPrompt] = useState(false);
   const load = () => api.calendarStatus().then(setSt, (e) => setErr(errText(e)));
   useEffect(() => void load(), []);
   const run = async (f: () => Promise<unknown>) => {

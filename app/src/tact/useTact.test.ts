@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 지름길 요청: 패널이 준비된 뒤 한 번만 시작하고, 다시 그려도 두 번 시작하지 않는다. 처리한 뒤의 새 요청도 받는다.
 import { act, renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { TactRequest } from "./actions";

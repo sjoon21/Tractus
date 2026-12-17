@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Checks a PR title (= the squash commit subject) against CONTRIBUTING.md "Commit and PR titles".
-# Usage: scripts/check_pr_title.sh "<title>"   (exit 0 = ok, 1 = rejected with a reason on stderr)
 set -euo pipefail
 
 title=${1-}

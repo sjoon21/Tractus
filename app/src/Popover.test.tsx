@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 단추 옆 작은 창: 세로 Dock에서는 단추 왼쪽에 열고, 대화 상자는 창 밖으로 나가는 Tab에서만 닫는다.
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { Popover } from "./Popover";

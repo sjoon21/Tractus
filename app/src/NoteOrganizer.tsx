@@ -1,4 +1,3 @@
-// 노트 머리의 정리 줄: ★ 즐겨찾기, 폴더 고르기, 태그 (docs/desktop.md §2.12). 상태는 사이드바와 같은 곳(useOrganize)에 있어 어느 쪽에서 바꿔도 같이 바뀐다.
 import { useEffect, useId, useRef, useState } from "react";
 import { FolderPicker } from "./FolderPicker";
 import { t } from "./i18n";
@@ -10,8 +9,8 @@ import { cn } from "@/components/ui/utils";
 
 const PILL = "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5";
 
-const FRESH_MS = 3000; // 사이드바 줄 메뉴의 `태그 편집`이 노트를 여는 사이에 지나간 요청은 버린다
-let handledFocus = 0; // 이미 처리한 초점 요청 (노트를 다시 열어도 같은 요청으로 또 초점을 달라고 하지 않게)
+const FRESH_MS = 3000;
+let handledFocus = 0;
 
 export function NoteOrganizer({ id }: { id: string }) {
   const org = useOrganize();
@@ -62,7 +61,6 @@ export function NoteOrganizer({ id }: { id: string }) {
   );
 }
 
-/** 태그 칩과 입력창. Enter·쉼표로 더하고, 입력창이 비었을 때 Backspace로 마지막 태그를 뺀다. 기존 태그를 제안한다 (한글 조합 중에는 아무것도 하지 않는다) */
 function TagEditor({ id }: { id: string }) {
   const org = useOrganize();
   const tags = org.metaOf(id).tags;
@@ -91,7 +89,6 @@ function TagEditor({ id }: { id: string }) {
     if (r.tags.length !== tags.length) void org.setTags(id, r.tags);
     return true;
   };
-  /** 쉼표 앞의 글은 태그로 더하고 나머지는 입력창에 둔다 */
   const consume = (value: string) => {
     const at = Math.max(value.lastIndexOf(","), value.lastIndexOf("，"));
     if (at < 0) return setDraft(value);
@@ -163,7 +160,7 @@ function TagEditor({ id }: { id: string }) {
               void org.setTags(id, tags.slice(0, -1));
             } else if (e.key === "Escape" && (draft || suggestions.length)) {
               e.preventDefault();
-              e.stopPropagation(); // 입력 중인 글만 버린다 (다른 Esc 동작으로 넘기지 않는다)
+              e.stopPropagation();
               setDraft("");
               setActive(-1);
               setError(null);
@@ -180,7 +177,7 @@ function TagEditor({ id }: { id: string }) {
                 aria-selected={i === active}
                 className="cursor-default rounded-[5px] px-2 py-1 hover:bg-accent aria-selected:bg-accent"
                 onMouseDown={(e) => {
-                  e.preventDefault(); // 입력창을 벗어나지 않게
+                  e.preventDefault();
                   if (add(s)) setDraft("");
                 }}
               >

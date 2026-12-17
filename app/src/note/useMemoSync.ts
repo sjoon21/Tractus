@@ -1,5 +1,3 @@
-// 녹음 노트의 메모 탭과 요약의 연결: 메모 저장이 끝났을 때 노트를 받고, 요약을 메모 끝에 붙인다.
-// 요약을 붙이면 쓰던 메모를 먼저 저장하고 최신 본문에 붙인 뒤 편집기를 새 본문으로 다시 연다(memoRev가 편집기의 key).
 import { useCallback, useState } from "react";
 import { api, errDetail, errText, type MeetingDetail } from "../api";
 import type { Notify } from "../App";

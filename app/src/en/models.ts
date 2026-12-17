@@ -1,8 +1,6 @@
-// 모델 화면·시작 점검·기능 잠금·경로·업데이트 (caps.ts, models.ts, checkupRows.ts, ModelsSettings.tsx, Checkup.tsx, paths.ts, pathFix.ts, update.ts, EmbeddingSettings.tsx)
 import type { Dict } from "../i18n";
 
 export default {
-  // caps.ts: 기능 이름·화면 이름
   "텍스트 변환": "Transcription",
   "참석자 구분": "Speaker detection",
   "9명 이상 구분": "9+ speakers",
@@ -15,7 +13,6 @@ export default {
   "시작 점검 열기": "Open setup check",
   "모델 설치": "Install models",
 
-  // caps.ts: 못 쓰는 이유
   "Windows 미리보기에서는 아직 쓸 수 없는 기능입니다. 다음 판에서 하나씩 엽니다.": "This feature isn’t available in the Windows preview yet. Features will open up one by one in later versions.",
   "변환 엔진이 없어 텍스트로 변환할 수 없습니다. 모델 화면에서 설치하세요.": "No transcription engine is installed, so transcription isn’t available. Install one in Models.",
   "변환 엔진과 ffmpeg가 없어 텍스트로 변환할 수 없습니다. 모델 화면에서 변환 엔진을 설치하고, 터미널에서 brew install ffmpeg를 실행하세요.":
@@ -52,7 +49,6 @@ export default {
   "참석자 구분 모델이 없어 참석자를 나누지 못했습니다": "The speaker detection model is missing, so speakers weren’t separated",
   "이 안내 닫기": "Dismiss",
 
-  // checkupRows.ts
   "API 키 등록": "Add API key",
   "저장된 경로가 없어 자동 경로를 씁니다": "A saved path no longer exists, so the automatic path is used",
   "이 폴더는 동기화되거나 Obsidian 볼트일 수 있습니다. 노트 폴더 안에 모델을 두지 마세요": "This folder may be synced or inside an Obsidian vault. Don’t keep models inside the notes folder",
@@ -126,14 +122,12 @@ export default {
   "확인 필요 {n}개": ["{n} needs attention", "{n} need attention"],
   "모두 괜찮습니다": "Everything looks good",
 
-  // models.ts
   필수: "Required",
   권장: "Recommended",
   선택: "Optional",
   "필수 (엔진 중 하나)": "Required (any one engine)",
   "변환 엔진: 설치됨": "Transcription engine: installed",
   "변환 엔진: 없음 — 하나 이상 설치하세요": "Transcription engine: missing — install at least one",
-  // 기본 변환 엔진·직접 추가 (docs/design/asr-engines.md)
   "고른 기본 변환 엔진이 없어 메모리에 맞는 기본 엔진으로 변환했습니다. 모델 화면에서 받거나 다른 엔진을 고르세요.": "The default transcription engine you chose isn’t installed, so the default for your memory was used. Download it or pick another engine on the Models screen.",
   "변환 엔진을 불러오지 못했습니다. 모델 화면에서 다른 엔진을 고르거나 그 엔진을 지우고 다시 받으세요.": "Couldn’t load the transcription engine. Pick another engine on the Models screen, or remove it and download it again.",
   "기본 엔진": "Default engine",
@@ -151,7 +145,7 @@ export default {
   "‘{repo}’을(를) 추가했습니다. 받기를 누르면 받습니다.": "Added “{repo}”. Click Download to get it.",
   "이제 ‘{name}’으로 텍스트로 변환합니다.": "Transcripts will now use “{name}”.",
   "이제 메모리에 맞는 기본 엔진으로 텍스트로 변환합니다.": "Transcripts will now use the default engine for your memory.",
-  없음: "None", // 모델 상태와 찾기 결과 0개에 함께 쓴다
+  없음: "None",
   "일부만 받음": "Partially downloaded",
   손상: "Damaged",
   "전체 버전": "Full version",
@@ -213,7 +207,6 @@ export default {
   "받아 둔 파일이 손상되어 있습니다. 삭제한 뒤 다시 받으세요.": "The downloaded files are damaged. Delete them, then download again.",
   "모델 위치 밖의 폴더라 지우지 않았습니다. 모델 위치를 확인하세요.": "Not deleted because the folder is outside the models location. Check the models location.",
 
-  // ModelsSettings.tsx
   "모델 목록을 읽지 못했습니다": "Couldn’t read the model list",
   "다른 곳(터미널 등)에서 모델을 받는 중입니다. 끝나면 이 화면이 새로 고쳐집니다.": "A model is downloading elsewhere (such as Terminal). This screen refreshes when it finishes.",
   "모델 구성": "Model sets",
@@ -231,7 +224,6 @@ export default {
   "{name}이(가) 필요한 기능": "Features that need {name}",
   "{size} 받음": "{size} downloaded",
 
-  // paths.ts, pathFix.ts
   "tractus 실행 파일": "tractus executable",
   "tractus-rec 실행 파일": "tractus-rec executable",
   자동: "Automatic",
@@ -249,13 +241,11 @@ export default {
   "저장했습니다.": "Saved.",
   "환경변수 {name}에서 찾았습니다": "Found via the {name} environment variable",
 
-  // Checkup.tsx
   "확인하는 중…": "Checking…",
   복사했습니다: "Copied",
   "복사하지 못했습니다. 직접 선택해 복사하세요": "Couldn’t copy. Select the text and copy it manually",
   "점검 마치기": "Done",
 
-  // update.ts
   "업데이트 확인": "Check for updates",
   "릴리스 노트 보기": "Release notes",
   "업데이트 설치": "Install update",

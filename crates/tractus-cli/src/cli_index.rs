@@ -1,5 +1,3 @@
-//! `tractus index [--rebuild]` CLI (`src/tractus/commands/search.py::index` 1:1 이식).
-
 use crate::mcp::open_embedder;
 use crate::ResolvedEnv;
 use std::time::Instant;

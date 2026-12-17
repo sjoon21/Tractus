@@ -66,7 +66,6 @@ import { livePolish, nextSuggestion, pendingIds, suggestionMarks } from "./polis
 import { Empty } from "@/components/ui/empty";
 import { isMod } from "./platform";
 
-/** 노트 머리의 내보내기 메뉴와 같은 일을 밖에서 부탁한다: format은 EXPORT_FORMATS의 형식, "print"(PDF) 또는 "obsidian" */
 export type ExportReq = { id: string; format: string; nonce: number };
 
 export function MeetingView({
@@ -86,21 +85,14 @@ export function MeetingView({
   id: string;
   seek?: Seek;
   onChanged: () => void;
-  /** 내용을 저장했다: 코어가 올린 수정 시각 (사이드바의 `최근 수정 순`이 새로 고치기 전에도 맞도록) */
   onEdited?: (id: string, updatedAt: string) => void;
   notify: Notify;
   onDelete: (t: DeleteTarget) => void;
-  /** 글만 있는 노트에 녹음 추가 (attach.ts). 없으면 단추도 잠금도 없다 */
   attach?: AttachControls;
-  /** 변환 전 노트의 변환 제어 (recorded.ts). 없으면 변환 단추가 동작하지 않는다 */
   convert?: ConvertControls;
-  /** 녹음을 방금 추가해 열었다: 요약이 있어도 아직 새 내용이 반영되지 않았다 */
   summaryStale?: boolean;
-  /** ⌘K 빠른 실행의 내보내기 요청 (nonce가 바뀌면 새 요청) */
   exportReq?: ExportReq;
-  /** 변환이 끝난 뒤 처음 연다: 택트가 요약·노트 완성을 제안할 수 있다 (tact/offer) */
   justConverted?: boolean;
-  /** 앱이 녹음 중이다: 택트가 먼저 말하지 않는다 */
   recording?: boolean;
 }) {
   const note = useNote({ id, summaryStale, notify, onEdited, onChanged });
@@ -112,14 +104,13 @@ export function MeetingView({
   const { saveText, undo } = note.text;
   const { saveMarks, renameNote } = note;
   const [error, setError] = useState<{ text: string; detail: string | null } | null>(null);
-  // 메모 노트 (녹음 없이 직접 쓴 글): 본문 편집기가 화면의 가운데를 차지하고 플레이어·참석자·단어 싱크는 없다
   const memoNote = !!detail && isMemo(detail.info);
   const memoRef = useRef(false);
   memoRef.current = memoNote;
-  const recordedRef = useRef(false); // 변환 전 노트: 대화가 없어 찾아 바꾸기를 열지 않는다
+  const recordedRef = useRef(false);
   recordedRef.current = !!detail && isRecorded(detail.info);
   const [memoSave, setMemoSave] = useState<SaveState>({ status: "saved" });
-  const [memoPick, setMemoPick] = useState<MemoTarget | null>(null); // 요약 칩으로 고른 줄
+  const [memoPick, setMemoPick] = useState<MemoTarget | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const pb = usePlayback(detail?.audio_path);
   const { audio, pos, setDuration, playing, follow, setFollow, seekTo, setRate } = pb;
@@ -135,26 +126,21 @@ export function MeetingView({
   }, [id, commit]);
   useEffect(() => void load(), [load]);
 
-  const [summaryRunning, setSummaryRunning] = useState(false); // 요약 탭이 요약을 만드는 중 (삭제를 막는다)
-  const [enhanceRunning, setEnhanceRunning] = useState(false); // 메모 탭이 노트를 완성하는 중 (삭제를 막는다)
+  const [summaryRunning, setSummaryRunning] = useState(false);
+  const [enhanceRunning, setEnhanceRunning] = useState(false);
   const [minutesRunning, setMinutesRunning] = useState(false); // 회의록 탭이 회의록을 만드는 중 (삭제를 막는다)  // words-ok: 회의록은 문서 이름
-  const [selectedSummary, setSelectedSummary] = useState<SummaryDoc | null>(null); // 요약 탭에서 고른 요약 (인쇄가 쓴다)
+  const [selectedSummary, setSelectedSummary] = useState<SummaryDoc | null>(null);
   const memoBusy = memoSave.status === "saving";
 
   const segments = detail?.segments ?? [];
-  // 단어 타이밍 (6.1): 예전 회의는 words가 없다 → '단어 타이밍 만들기'. 코어는 정렬하는 동안 고친 문장을 덮어쓰지 않는다
   const hasWords = segments.some((s) => !!s.words?.length);
-  // 작업 상태는 노트 ID별로 앱 전체 저장소에 있다(alignJobs.ts): 노트를 닫았다 다시 열어도 진행이 보이고 버튼이 다시 켜지지 않는다.
-  // 끝났다는 알림(토스트)도 App이 한다. 이 화면은 열려 있는 동안 끝나면 다시 읽기만 한다
   const align = useAlign(id);
   const alignWasRunning = useRef(align.job.running);
   useEffect(() => {
     if (alignWasRunning.current && !align.job.running && !align.job.error) void load();
     alignWasRunning.current = align.job.running;
   }, [align.job.running, align.job.error, load]);
-  // 변환 전 노트의 변환 (convertJobs.ts): 진행은 앱 저장소가 들고 있다. 끝나면 대화 내용을 다시 읽는다
   const convertJob = useConvertJob(id);
-  // 방금 변환이 끝난 노트 (App이 처음 열 때 한 번 알려 주고 지운다): 이 화면이 떠 있는 동안 기억한다
   const [fresh, setFresh] = useState(justConverted);
   useEffect(() => {
     if (justConverted) setFresh(true);
@@ -163,32 +149,28 @@ export function MeetingView({
   useEffect(() => {
     if (convertWasRunning.current && !convertJob.running && !convertJob.error) {
       void load();
-      setFresh(true); // 열어 둔 채 변환이 끝났다
+      setFresh(true);
     }
     convertWasRunning.current = convertJob.running;
   }, [convertJob.running, convertJob.error, load]);
   const speakers = detail?.speakers ?? {};
   const stats = useMemo(() => speakerStats(segments, speakers), [detail]);
   const diarized = stats.length > 0;
-  // 모델이 없어 못 쓰는 기능 (caps.ts): 단어 싱크 단추, 참석자 구분 안내
   const caps = useCapabilities();
   const alignGate = caps.can("align");
   const diarizeGate = caps.can("diarize");
   const [hintGone, setHintGone] = useState(() => isDismissed(speakerHintKey(id)));
   const slotOf = useMemo(() => new Map(stats.map((s) => [s.label, s.slot])), [stats]);
-  // 화자 필터. 합치기로 그 화자가 사라지면 전체로 돌아가고, 같은 라벨이 다시 생겨도 되살리지 않는다
   const [only, setOnly] = useState<string | null>(null);
   const filter = only && stats.some((s) => s.label === only) ? only : null;
   useEffect(() => {
     if (only && !filter) setOnly(null);
   }, [only, filter]);
   const rows = useMemo(() => transcriptRows(segments, detail?.memos ?? [], filter), [detail, filter]);
-  /** 화면에 보이는 세그먼트 (화자 필터 적용). 찾기와 무음 건너뛰기의 대상 */
   const visible = useMemo(() => (filter ? segments.filter((s) => s.speaker === filter) : segments), [detail, filter]);
-  const visibleRef = useRef(visible); // 단축키(R) 처리기가 매번 다시 붙지 않게
+  const visibleRef = useRef(visible);
   visibleRef.current = visible;
 
-  // 화자 편집: 코어가 파일과 색인을 고치고(약 3초) 고친 회의를 돌려준다
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [merge, setMerge] = useState<MergeAsk | null>(null);
@@ -219,26 +201,23 @@ export function MeetingView({
   const exp = useNoteExport({ id, detail, memoNote, selectedSummary, serial, notify });
   const doneReq = useRef(0);
   useEffect(() => {
-    if (!exportReq || !detail || exportReq.nonce === doneReq.current) return; // 노트를 다 읽은 뒤에 한 번만
+    if (!exportReq || !detail || exportReq.nonce === doneReq.current) return;
     doneReq.current = exportReq.nonce;
     if (exportReq.format === "obsidian") return void exp.toObsidian();
-    if (exportReq.format === "print") return void flushMemos().then((ok) => ok && exp.setPrintNonce((n) => n + 1)); // 노트 머리의 PDF와 같다: 쓰던 글까지
+    if (exportReq.format === "print") return void flushMemos().then((ok) => ok && exp.setPrintNonce((n) => n + 1));
     const f = exportFormatsFor(memoNote, isRecorded(detail.info)).find((x) => x.format === exportReq.format);
     if (f) void exp.exportAs(f);
-  }, [exportReq, detail]); // exp는 렌더마다 새로 만들어 넣지 않는다
+  }, [exportReq, detail]);
 
   const railState = useRail(memoNote, memoRef, setMemoPick);
   const { railCollapsed, openMemoLine } = railState;
-  // 택트 메뉴의 지름길 (tact/useTact): 패널을 열고 그 패널이 자기 선택으로 시작한다
   const tact = useTactShortcuts(railState.openTab, () => void polish.start(flushMemos));
-  // Dock 택트 단추가 보일 작업: 도는 순서를 들고 가장 나중에 시작한 것을 보인다 (tact/actions.tactBusy)
   const [jobs, setJobs] = useState<TactJob[]>([]);
   const askRunning = tact.askPhase !== null;
   useEffect(() => {
     const on: Record<TactJob, boolean> = { polish: polish.running, summary: summaryRunning, minutes: minutesRunning, enhance: enhanceRunning, ask: askRunning };
     setJobs((o) => (Object.keys(on) as TactJob[]).reduce((acc, j) => (acc.includes(j) === on[j] ? acc : pushRunning(acc, j, on[j])), o));
   }, [polish.running, summaryRunning, minutesRunning, enhanceRunning, askRunning]);
-  // Dock 자리 (앱 전체에 하나, tact/prefs). 1180px 이하에서는 본문 위 겹치기가 통하지 않아 세로를 아래에 그린다
   const [dockPos, setDockPos] = useState<DockPos>(() => readDockPos());
   const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 1180px)").matches);
   useEffect(() => {
@@ -248,7 +227,6 @@ export function MeetingView({
     return () => mq.removeEventListener("change", on);
   }, []);
   const dockShown = effectiveDockPos(dockPos, narrow);
-  // 택트가 먼저 거는 말 (tact/offer, spec 6절 7·8번): 한 화면에 하나. 처음이면 소개, 아니면 변환이 막 끝난 노트에 제안
   const llm = useLlmServices("summary");
   const [bubble, setBubble] = useState<{ kind: "intro" | "summary" | "enhance"; text: string; action?: string } | null>(null);
   const talked = useRef(false);
@@ -270,7 +248,7 @@ export function MeetingView({
     });
     if (!o) return;
     talked.current = true;
-    dismiss(offerKey(o.kind, id)); // 띄우는 순간 기록한다: 같은 노트에 같은 제안은 한 번
+    dismiss(offerKey(o.kind, id));
     setBubble(o);
   }, [detail, llm.loaded, llm.registered.length, llm.fixed, fresh, recording, id]);
   const closeBubble = () => {
@@ -283,14 +261,12 @@ export function MeetingView({
     [seekTo, openMemoLine],
   );
 
-  // 검색 결과·시각 칩에서 들어온 시각으로 한 번만 이동 (재생은 사용자가 시작).
-  // 요약을 만든 뒤 다시 읽어도(detail이 바뀌어도) 재생 위치를 되돌리지 않게 nonce로 거른다
   const appliedSeek = useRef<number | null>(null);
   useEffect(() => {
     if (!detail || !seek || appliedSeek.current === seek.nonce) return;
     appliedSeek.current = seek.nonce;
-    if (memoRef.current) return; // 메모 노트는 줄을 고른다 (아래 memoTarget)
-    if (seek.segId && isMemoLineId(seek.segId)) return openMemoLine(seek.segId); // 녹음 노트의 메모 줄: 메모 탭에서 그 줄을 고른다
+    if (memoRef.current) return;
+    if (seek.segId && isMemoLineId(seek.segId)) return openMemoLine(seek.segId);
     const sec = seek.segId !== undefined ? (starts.get(seek.segId) ?? seek.t ?? 0) : (seek.t ?? 0);
     seekTo(sec, false);
   }, [detail, seek, starts, seekTo, openMemoLine]);
@@ -299,20 +275,17 @@ export function MeetingView({
   const holding = !!(menu || renaming || merge || editingId);
   useReadingHighlights({ segments, rows, editingId, list, audio, playing, pos, active, follow, setFollow, holding, curMatch, detailKey: detail });
 
-  // 단축키. e.key가 아니라 e.code(물리 키)로 본다: 한글 입력 상태에서는 e.key가 "ㅠ"·"ㅏ"다
-  // (bbc/react-transcript-editor defaultHotKeys.js, MIT 참고)
+  // Quirk: 한글 입력 상태에서는 e.key가 "ㅠ"·"ㅏ"라 e.code로 본다.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isImeKey(e) || memoRef.current) return; // 메모는 본문 편집기(textarea)가 키를 쓴다. 찾기·재생 단축키는 녹음 노트만
+      if (isImeKey(e) || memoRef.current) return;
       if (isMod(e) && e.code === "KeyF") {
         if (recordedRef.current) return;
         e.preventDefault();
-        // 이미 열려 있으면 찾을 말을 고른다. 새로 열면 입력이 autoFocus로 초점을 받는다
         if (findInput.current) findInput.current.select();
         else setFind({ q: "", r: "", glossary: false });
         return;
       }
-      // 탭 목록처럼 키를 이미 쓴 위젯이 있으면 재생 단축키로 다시 쓰지 않는다
       if (e.defaultPrevented || isTypingTarget(e.target)) return;
       if (isMod(e) && !e.shiftKey && e.code === "KeyZ") {
         e.preventDefault();
@@ -331,7 +304,6 @@ export function MeetingView({
         const step = e.shiftKey ? SEEK_STEP_BIG : SEEK_STEP;
         seekTo(a.currentTime + (e.code === "ArrowLeft" ? -step : step), !a.paused);
       } else if (e.code === "KeyR" && !e.shiftKey) {
-        // 직전 문장 다시 듣기: 지금 대화의 처음부터 (막 시작했으면 바로 앞 대화부터)
         const to = replayStart(visibleRef.current, a.currentTime);
         if (to !== null) {
           e.preventDefault();
@@ -347,7 +319,7 @@ export function MeetingView({
   }, [seekTo, undo]);
 
   useEffect(() => {
-    if (detail?.info.sample) markOnboard("sampleOpened"); // 온보딩: 예시 노트를 열었다
+    if (detail?.info.sample) markOnboard("sampleOpened");
   }, [detail?.info.sample]);
 
   if (error)
@@ -363,9 +335,7 @@ export function MeetingView({
   const recorded = isRecorded(info);
   const convertBlock = deleteBlockedWhileConverting(convert?.slot ?? (convertJob.running ? "running" : null));
   const created = info.created_at ? new Date(info.created_at) : null;
-  // 메모: 대화 id → 본문 줄 번호 (요약·질문의 인용 칩 `n번째 줄`). 메모는 시각이 없어 시각 지도는 비운다
   const spans = memoNote ? segmentSpans(detail.body ?? "", segments) : null;
-  // 줄 번호는 코어가 세그먼트에 싣는다(line). 없으면 본문에서 찾는다
   const memoNoteLines =
     spans &&
     new Map(
@@ -374,7 +344,6 @@ export function MeetingView({
         return n ? [[s.id, n] as [string, number]] : [];
       }),
     );
-  // 녹음 노트: 사용자가 적은 메모의 줄 ID(m0003) → 줄 번호 (요약·질문의 칩 `메모 3번째 줄`)
   const memoLines = memoNoteLines ?? memoLineNumbers(detail.note_memo);
   const rail = memoNote ? new Map<string, number>() : starts;
   const memoTarget: MemoTarget | null = memoNote
@@ -382,14 +351,12 @@ export function MeetingView({
     : memoPick;
   const noteBody = detail.note_memo?.body ?? "";
   const bodyChars = (detail.body ?? "").length;
-  // AI 다듬기: 돌아가는 동안은 끝난 구간의 제안, 끝나면 polish.json. 지금 문장과 맞는 것만, 정하는 중인 것은 빼고
   const polishMap = new Map([...livePolish(segments, polish.running ? polish.live : (detail.polish ?? []))].filter(([k]) => !deciding.has(k)));
   polishLive.current = polishMap;
   const glowing = polish.running ? pendingIds(segments, polish.ranges) : null;
   const deleteWhy = convertBlock ?? (align.job.running || summaryRunning || enhanceRunning || minutesRunning || polish.running || attach?.lock ? t("작업이 끝난 뒤에 삭제할 수 있습니다") : null);
   const polishOff = recorded ? CONVERT_FIRST : editing || memoBusy ? t("저장이 끝난 뒤에 교정할 수 있습니다") : null;
   const hasSegments = segments.length > 0;
-  // 메뉴 줄의 잠금은 패널이 시작을 거절하는 조건과 같다 (SummaryTab blocked, MinutesTab·MemoTab disabled)
   const saving = editing || memoBusy;
   const tactMenu = tactActions({
     memoNote,
@@ -404,7 +371,6 @@ export function MeetingView({
   });
   const busy = tactBusy(jobs, { polish, ask: tact.askPhase });
 
-  // 오른쪽 패널의 탭들이 함께 쓰는 노트 단위의 값 (note/NoteViewContext)
   const noteView: NoteView = {
     id,
     memoNote,
@@ -531,7 +497,6 @@ export function MeetingView({
               </Button>
             </p>
           )}
-          {/* 온보딩 ③: 처음 마주칠 때 하나씩 (tips.ts, 한 번에 하나) */}
           <CoachMark id="transcript" side="top" align="start" anchor=".seg-time" ready={!memoNote && !recorded && segments.length > 0} />
           <CoachMark id="speakers" anchor="#speakers-title" ready={!memoNote && diarized} />
           <CoachMark id="export" />
@@ -614,7 +579,6 @@ export function MeetingView({
         <div className="sticky bottom-0 z-10 mt-auto bg-background/90 backdrop-blur-md">
         {dockShown !== "side" && dock}
         {!memoNote && <NotePlayer pb={pb} audioPath={detail.audio_path} marks={detail.memos} visible={visible} filter={filter} editing={editing} editError={editError} />}
-        {/* 도크와 같은 아래 묶음 안: 따로 sticky이면 좁은 창에서 도크를 덮는다 */}
         <RecordPill memoNote={memoNote} attach={attach} target={{ id, title: info.title }} />
         </div>
         {!memoNote && menu && (
@@ -632,7 +596,6 @@ export function MeetingView({
         )}
       </article>
       {polish.running && <div aria-hidden className="polish-frame pointer-events-none col-start-1 row-start-1 max-[1180px]:hidden" />}
-      {/* 오른쪽 세로 Dock: 본문 칸 오른쪽 끝에 글 위로 겹친다 (사용자가 고른 자리, docs/design/tact.md 3.2) */}
       {dockShown === "side" && (
         <div className="pointer-events-none relative z-20 col-start-1 row-start-1 max-[1180px]:hidden">
           <div className="absolute inset-y-3 right-3 flex items-center [&_[role=toolbar]]:pointer-events-auto">{dock}</div>

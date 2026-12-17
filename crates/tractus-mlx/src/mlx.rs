@@ -1,6 +1,3 @@
-//! Apple 공식 `mlx-c` 0.8.0 (`libmlxc.dylib`) 동적 `dlopen` 바인딩 및 RAII 래퍼.
-
-/// MLX 버퍼 캐시 상한. 넘는 버퍼는 쓰고 나면 바로 돌려준다. 노트 25개 Qwen3 재색인(2026-12-08): 최고 12.2GB → 2.8GB, 182초 → 117초
 pub const CACHE_LIMIT_BYTES: usize = 1 << 30;
 
 #[cfg(target_os = "macos")]
@@ -643,7 +640,7 @@ mod imp {
             Ok(lib) => {
                 unsafe {
                     (lib.mlx_set_error_handler)(error_cb, ptr::null_mut(), None);
-                    // 캐시 상한이 없으면 MLX가 다 쓴 GPU 버퍼를 기기 메모리만큼 쥐고 있다(색인 한 번에 11GB). 앱은 엔진을 한 프로세스에 오래 두므로 묶는다
+                    // Quirk: 캐시 상한이 없으면 MLX가 다 쓴 GPU 버퍼를 기기 메모리만큼 쥐고 있다.
                     let mut prev = 0usize;
                     (lib.mlx_set_cache_limit)(&mut prev, super::CACHE_LIMIT_BYTES);
                 }

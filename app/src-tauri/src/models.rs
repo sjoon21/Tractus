@@ -1,7 +1,3 @@
-//! 모델·점검 (docs/desktop.md §2.15).
-//! 목록·삭제·이동·정리·추가는 `tractus-core` / `tractus-llm`을 프로세스 안에서 직접 호출하고,
-//! 내려받기는 `tractus-llm::models_download`를 백그라운드 스레드에서 실행해 `"job"` 이벤트(kind "models")로 보낸다.
-
 use super::{blocking, expand, procs, AppState, Settings};
 use crate::i18n::{t, tv};
 use serde::Serialize;
@@ -26,7 +22,6 @@ fn busy() -> String {
     t("다른 모델을 받는 중입니다. 끝난 뒤에 다시 시도하세요.")
 }
 
-/// 모델 ID: 소문자·숫자·`-`만, 처음은 `-`가 아니다 (코어 레지스트리 ID, 옵션처럼 읽히지 않게)
 pub fn valid_id(id: &str) -> bool {
     (1..=ID_MAX).contains(&id.len())
         && !id.starts_with('-')
@@ -35,7 +30,6 @@ pub fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Hugging Face 저장소 ID 모양: `이름/저장소` (영문·숫자·`_.-`, 앞은 영문·숫자). 코어 models_ops 규칙과 같다
 pub fn valid_repo(repo: &str) -> bool {
     tractus_core::models_registry::valid_repo(repo)
 }
@@ -58,7 +52,6 @@ fn validate_add_repo(repo: &str) -> Result<String, String> {
     Ok(repo.to_string())
 }
 
-/// 목적지는 절대 경로(`~/`는 펼친다)만: 옵션처럼 읽히지 않게
 fn validate_move_dest(dest: &str) -> Result<PathBuf, String> {
     let dest = expand(dest);
     if !dest.is_absolute() || dest.to_string_lossy().contains('\0') {
@@ -197,19 +190,15 @@ fn build_download_config(s: &Settings, diar_bin: PathBuf) -> DownloadConfig {
     cfg
 }
 
-// ── 응답 타입 (docs/desktop.md §2.15) ──
-
 #[derive(Serialize, Debug, PartialEq)]
 pub struct ModelRow {
     pub id: String,
     pub name: String,
     pub purpose: String,
-    /// required | recommended | optional
     pub level: String,
     pub size_bytes: u64,
     pub installed: bool,
     pub installed_bytes: u64,
-    /// installed | missing | partial | corrupt
     pub state: String,
     pub needed_by: Vec<String>,
     pub group: String,
@@ -330,7 +319,6 @@ pub struct Doctor {
     pub recommended_track: Option<String>,
 }
 
-/// `doctor` 명령의 결과.
 #[derive(Serialize, Debug)]
 pub struct DoctorReport {
     pub doctor: Option<Doctor>,
@@ -406,8 +394,6 @@ fn doctor_report(s: &Settings) -> DoctorReport {
         home: home.to_string_lossy().into_owned(),
     }
 }
-
-// ── 받기 (한 번에 하나) ──
 
 struct Held {
     job: String,
@@ -579,7 +565,6 @@ fn stop(slot: &Slot) -> bool {
     }
 }
 
-/// 앱을 끌 때: 받기가 돌고 있으면 취소 토큰을 울린다 (받은 부분은 남고 다시 받으면 이어진다)
 pub fn stop_download() {
     stop(slot());
 }
@@ -587,8 +572,6 @@ pub fn stop_download() {
 fn downloading() -> bool {
     slot().lock().unwrap().is_some()
 }
-
-// ── 명령 ──
 
 #[tauri::command]
 pub async fn models_list(state: State<'_, AppState>) -> Result<ModelsList, String> {
@@ -614,14 +597,12 @@ pub async fn models_list(state: State<'_, AppState>) -> Result<ModelsList, Strin
     .await
 }
 
-/// 점검. 실패하지 않는다: 코어를 못 불러도 점검 결과와 도구 상태를 돌려준다
 #[tauri::command]
 pub async fn doctor(state: State<'_, AppState>) -> Result<DoctorReport, String> {
     let s = state.settings();
     blocking(move || Ok(doctor_report(&s))).await
 }
 
-/// 받기 시작. 이벤트는 "job"으로 {job, kind: "models"}를 덧붙여 보낸다. ids 또는 preset이 있어야 하고, 이미 받는 중이면 거절한다
 #[tauri::command]
 pub fn models_download(
     app: AppHandle,
@@ -637,7 +618,6 @@ pub fn models_download(
     })
 }
 
-/// 받기 멈추기. 받는 중이 아니면 아무 일도 없다
 #[tauri::command]
 pub fn models_cancel() {
     stop(slot());
@@ -673,7 +653,6 @@ pub async fn models_remove(state: State<'_, AppState>, id: String) -> Result<(),
     .await
 }
 
-/// 변환 엔진 직접 추가 (`models add <저장소>`, docs/design/asr-engines.md). 받지는 않는다: 화면이 이어서 받기를 시작한다.
 #[tauri::command]
 pub async fn models_add(state: State<'_, AppState>, repo: String) -> Result<Value, String> {
     let repo = validate_add_repo(&repo)?;
@@ -699,7 +678,6 @@ pub async fn models_add(state: State<'_, AppState>, repo: String) -> Result<Valu
     .await
 }
 
-/// 모델 폴더 옮기기 (지금 모델 폴더 → dest, 등록된 모델만). 설정은 건드리지 않는다: 화면이 성공한 뒤에 `models_dir`을 저장한다.
 #[tauri::command]
 pub async fn models_move(state: State<'_, AppState>, dest: String) -> Result<Value, String> {
     let dest_path = validate_move_dest(&dest)?;
@@ -722,7 +700,6 @@ pub async fn models_move(state: State<'_, AppState>, dest: String) -> Result<Val
     .await
 }
 
-/// 등록되지 않은 폴더 정리. → {"removed": [{"name","bytes"}], "freed_bytes"}
 #[tauri::command]
 pub async fn models_prune(state: State<'_, AppState>) -> Result<Value, String> {
     if downloading() {
@@ -950,7 +927,6 @@ mod tests {
                                 } else if path.ends_with("/config.json") {
                                     ("200 OK", cfg_bytes.to_vec())
                                 } else if path.ends_with("/model.safetensors") {
-                                    // Pause briefly when testing cancel if queried
                                     std::thread::sleep(Duration::from_millis(250));
                                     ("200 OK", weights_bytes.to_vec())
                                 } else if path.ends_with("/vocab.json")
@@ -1005,7 +981,6 @@ mod tests {
                 .unwrap();
             assert_eq!(added.id, "custom-owner-app-m");
 
-            // Write .env in home with HF_ENDPOINT so start_download_job picks it up automatically
             std::fs::write(home.join(".env"), format!("HF_ENDPOINT={ep}\n")).unwrap();
 
             let list_raw = core_models_list(&build_doctor_env(&s), &words);
@@ -1022,7 +997,6 @@ mod tests {
                 move |v| tx.send(v).unwrap(),
             )
             .unwrap();
-            // Concurrent second job rejected immediately
             let (tx2, _) = channel::<Value>();
             assert_eq!(
                 start_download_job(&slot, s.clone(), "J2", vec![added.id.clone()], None, move |v| {
@@ -1045,7 +1019,6 @@ mod tests {
             assert_eq!(events.last().unwrap()["code"], 0);
             assert!(events.iter().any(|e| e["event"] == "done"));
 
-            // Cancel test
             remove(&added.id, &models_dir, Platform::current(), &words).unwrap();
             let added2 = ModelDownloader::new()
                 .unwrap()

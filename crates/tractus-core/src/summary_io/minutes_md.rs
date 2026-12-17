@@ -1,10 +1,6 @@
-//! 회의록(minutes) Markdown 렌더링 도우미.
-
 use super::SummaryWords;
 use crate::pytext::parse_iso_dt;
 use serde_json::Value;
-
-// ── 회의록 (minutes) ────────────────────────────────────────────────────
 
 pub fn minutes_topic_title(tp: &Value, n: Option<usize>, words: &SummaryWords) -> String {
     let open = tp.get("open").and_then(Value::as_bool) == Some(true);

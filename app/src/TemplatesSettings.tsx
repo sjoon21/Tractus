@@ -1,5 +1,3 @@
-// 설정 › 요약 템플릿 (docs/desktop.md §2.13): 기본 유형(읽기 전용, `복사해서 만들기`)과 내 유형(만들기·고치기·삭제).
-// 입력 검사는 summaries.checkTemplate (코어와 같은 한도·문장). 삭제는 앱 안에서 한 번 더 묻는다. 글자 조합(IME) 중에는 Enter·Esc를 가로채지 않는다.
 import { useCallback, useEffect, useId, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";

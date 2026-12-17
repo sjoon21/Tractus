@@ -35,9 +35,8 @@ describe("사이드바 녹음 단추", () => {
 
 describe("녹음 시계", () => {
   test("기준 뒤로 흐른 만큼 더한다. 일시정지 전후로 기준이 바뀌어도 일시정지한 시간은 세지 않는다", () => {
-    // 12:34(754.2초)에 일시정지 → 10분 뒤 계속(wall 600초 뒤): 기준이 계속한 순간으로 옮겨진다
     expect(clockAt({ t: 754.2, at: 1_000 }, 1_000)).toBe(754.2);
-    expect(clockAt({ t: 754.2, at: 601_000 }, 603_000)).toBeCloseTo(756.2, 5); // 계속한 지 2초 뒤
+    expect(clockAt({ t: 754.2, at: 601_000 }, 603_000)).toBeCloseTo(756.2, 5);
   });
 
   test("화면 시계가 거꾸로 가도 줄지 않는다", () => {
@@ -48,7 +47,7 @@ describe("녹음 시계", () => {
     const now = 1_760_000_600_000;
     const start = resumedStartMs(now, 754.2);
     expect(now - start).toBe(754_200);
-    expect(now + 5_000 - start).toBe(759_200); // 5초 뒤
+    expect(now + 5_000 - start).toBe(759_200);
     expect(resumedStartMs(now, 0)).toBe(now);
   });
 });

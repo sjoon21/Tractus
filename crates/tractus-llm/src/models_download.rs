@@ -1,5 +1,3 @@
-//! Hugging Face · URL · 도우미 모델 다운로더 및 커스텀 변환 엔진 추가 (`src/tractus/models_install.py` 이식).
-
 use crate::client::{ensure_ring_provider, select_cancel, shared_runtime, CancelToken};
 use crate::provider::is_loopback;
 use reqwest::header::{AUTHORIZATION, RANGE};

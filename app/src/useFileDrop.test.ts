@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 파일 끌어다 놓기: 덮개 켜고 끄기, 놓은 파일을 가져오기 줄에 세우기, 글만 있는 노트를 보고 있으면 파일 하나는 그 노트에 추가할지 묻기.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 

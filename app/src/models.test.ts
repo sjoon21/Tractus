@@ -114,7 +114,7 @@ describe("받을 것 계산", () => {
     const eng = (id: string, installed = false) => row(id, { level: "required", level_note: "one_of", installed });
     expect(levelLabel(eng("asr-std"))).toBe("필수 (엔진 중 하나)");
     expect(levelLabel(row("vad", { level: "required" }))).toBe("필수");
-    expect(levelLabel(row("vad", { level: "required", level_note: null }))).toBe("필수"); // 옛 코어
+    expect(levelLabel(row("vad", { level: "required", level_note: null }))).toBe("필수");
     expect(levelLabel(row("aligner", { level: "optional" }))).toBe("선택");
   });
   test("필수 요약 줄: 변환 엔진 중 하나라도 있으면 설치됨, 모두 없으면 안내, 옛 코어는 줄 없음", () => {
@@ -166,7 +166,7 @@ describe("downloadReduce", () => {
       { event: "progress", model: "asr-std", file: "model.safetensors", bytes_done: 1500, bytes_total: 9000, overall_done: 2500, overall_total: 10000 },
     ]);
     expect(s).toMatchObject({ model: "asr-std", done: 1500, total: 9000, finished: ["vad"], running: true });
-    expect(overallFraction(s)).toBeCloseTo(0.25); // 코어가 알린 전체 진행률이 먼저다
+    expect(overallFraction(s)).toBeCloseTo(0.25);
     const end = run([{ event: "model_done", model: "asr-std" }, { event: "done" }, { event: "exit", code: 0 }], s);
     expect(end).toMatchObject({ running: false, completed: true, finished: ["vad", "asr-std"] });
   });
@@ -287,12 +287,11 @@ describe("모델 폴더: 위치 바꾸기·정리", () => {
     expect(unregisteredSummary(null)).toBeNull();
     expect(unregisteredSummary({})).toBeNull();
     expect(unregisteredSummary({ unregistered: [] })).toBeNull();
-    // 읽을 수 없는 항목은 건너뛰고, 크기가 이상하면 0으로 본다
     const s = unregisteredSummary({ unregistered: [{ name: "old-vad", bytes: 1_500_000 }, { name: "x", bytes: -1 }, { bytes: 9 } as never, null as never] });
     expect(s).toEqual({ count: 2, bytes: 1_500_000, names: ["old-vad", "x"] });
     expect(pruneLabel(s!)).toBe("사용하지 않는 폴더 2개 (1.5 MB) 정리");
     expect(pruneDialog(s!).body).toContain("2개(1.5 MB)");
-    expect(pruneDialog(s!).body).toContain("old-vad, x"); // 지울 폴더 이름을 보여 준다
+    expect(pruneDialog(s!).body).toContain("old-vad, x");
     expect(pruneDone(2, 1_500_000)).toBe("2개를 정리했습니다 (1.5 MB 확보).");
   });
   test("옮길 모델: 없는 것(missing)만 뺀다. 일부만 받은 것은 옮긴다", () => {
@@ -312,7 +311,7 @@ describe("default transcription engine", () => {
     expect(engineInUse(all, "custom-buzzasr-korean", "standard")).toBe("custom-buzzasr-korean");
     expect(engineInUse(all, null, "standard")).toBe("asr-std");
     expect(engineInUse(all, null, "lite")).toBe("asr-lite");
-    expect(engineInUse(rows(["asr-std", "custom-x"], ["custom-x"]), "asr-std", "standard")).toBe("custom-x"); // 고른 엔진이 없으면 받아 둔 다른 엔진
+    expect(engineInUse(rows(["asr-std", "custom-x"], ["custom-x"]), "asr-std", "standard")).toBe("custom-x");
     expect(engineInUse(rows(["vad", "asr-std"], ["vad"]), null, "standard")).toBeNull();
   });
   test("repo ids for adding an engine", () => {
@@ -322,7 +321,7 @@ describe("default transcription engine", () => {
 });
 
 describe("구성 단추: 등록 목록에서 만든다 (설계 asr-onnx.md 4.4)", () => {
-  const WIN = ["vad", "asr-std"].map((id) => row(id)); // Windows 미리보기 목록
+  const WIN = ["vad", "asr-std"].map((id) => row(id));
   test("macOS 목록: 단추 셋 그대로, 메모리가 표준을 권하면 표준을 강조", () => {
     expect(visiblePresets(ALL, "standard")).toEqual({ presets: PRESETS, main: "standard" });
     expect(visiblePresets(ALL, "lite")).toEqual({ presets: PRESETS, main: null });
@@ -340,7 +339,7 @@ describe("구성 단추: 등록 목록에서 만든다 (설계 asr-onnx.md 4.4)"
     expect(win.picker).toBe(false);
     expect(win.tableRows.map((m) => m.id)).toEqual(["vad", "asr-std"]);
     const mac = engineLayout(ALL.map((m) => ({ ...m, ...engine(m.id) })));
-    expect(mac.picker).toBe(true); // macOS 목록: 엔진이 둘 이상이라 예전 그대로
+    expect(mac.picker).toBe(true);
     expect(mac.engines.map((m) => m.id)).toEqual(["asr-std", "asr-lite"]);
     expect(mac.tableRows.some((m) => m.engine)).toBe(false);
   });
@@ -348,7 +347,7 @@ describe("구성 단추: 등록 목록에서 만든다 (설계 asr-onnx.md 4.4)"
     expect(visiblePresets(ALL.filter((m) => m.id !== "asr-lite"), "standard").presets.map((p) => p.id)).toEqual(["standard", "required"]);
   });
   test("presetIds는 목록에 없는 ID를 내지 않는다", () => {
-    expect(presetIds("required", WIN, "lite")).toEqual(["vad", "asr-std"]); // 작은 엔진이 목록에 없으면 표준 엔진
+    expect(presetIds("required", WIN, "lite")).toEqual(["vad", "asr-std"]);
     expect(presetIds("standard", WIN, "standard")).toEqual(["vad", "asr-std"]);
     expect(presetIds("lite", WIN, "standard")).toEqual(["vad"]);
     for (const p of ["required", "standard", "lite"] as const) for (const id of presetIds(p, WIN, "lite")) expect(WIN.some((m) => m.id === id)).toBe(true);
@@ -356,7 +355,7 @@ describe("구성 단추: 등록 목록에서 만든다 (설계 asr-onnx.md 4.4)"
   test("메모리 경고는 Windows에서 16 GB 미만일 때만 (막지 않는다)", () => {
     expect(memoryWarned(false, true)).toBe(true);
     expect(memoryWarned(true, true)).toBe(false);
-    expect(memoryWarned(null, true)).toBe(false); // 옛 코어
-    expect(memoryWarned(false, false)).toBe(false); // macOS는 저사양 구성이 대신한다
+    expect(memoryWarned(null, true)).toBe(false);
+    expect(memoryWarned(false, false)).toBe(false);
   });
 });

@@ -1,9 +1,3 @@
-# Windows 설치본 스모크 (docs/windows/README.md W5, 계획 24·25번): scripts/build_windows_bundle.sh 로 NSIS 설치본을 만들고,
-# 러너에 /S 로 설치해 설치된 런타임으로 코어·녹음 프로그램·앱이 도는지, 제거가 앱 데이터(모델·키)를 남기는지 본다.
-# 서명 안 된 .exe·.dll·.pyd 수, 가장 긴 경로, 설치본 크기를 잡 요약에 남긴다. 모델 받기·변환 스모크는 넣지 않는다(측정 워크플로가 따로 있다).
-# ffmpeg.exe 는 ubuntu 에서 직접 빌드한 LGPL-2.1+ 최소 빌드다(scripts/build_ffmpeg_windows.sh, 스크립트 해시로 캐시). 설치된 ffmpeg.exe 로
-# 여러 음성 형식을 코어 함수(audio.decode·encode_opus) 그대로 읽어 본다. 견본은 러너의 시스템 ffmpeg 로 만들며 설치본에 들어가지 않는다.
-# 필수 검사가 아니다: macOS 합치기·릴리스를 막지 않는다. 설치해서 돌려 보는 방식은 Yogurt(MIT) .github/workflows/preview.yml "Install it"을 참고했다(코드는 옮기지 않음).
 name: Windows bundle
 
 on:
@@ -41,7 +35,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist/ffmpeg-windows
-          key: ffmpeg-windows-${{ hashFiles('scripts/build_ffmpeg_windows.sh') }}  # 판·sha256·configure 가 모두 이 스크립트에 있다
+          key: ffmpeg-windows-${{ hashFiles('scripts/build_ffmpeg_windows.sh') }}
       - name: 빌드 (캐시가 없을 때만)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -54,12 +48,12 @@ jobs:
           { echo "## ffmpeg.exe (LGPL-2.1+)"; echo; echo "- 크기: $(du -k dist/ffmpeg-windows/ffmpeg.exe | awk '{printf "%.1f MB", $1/1024}') (캐시: ${{ steps.cache.outputs.cache-hit == 'true' }})"; echo; echo '```'; tail -1 dist/ffmpeg-windows/licenses/BUILD.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ffmpeg-windows  # ffmpeg.exe, licenses/, source/(같은 판 소스 tarball 둘 + 빌드 스크립트)
+          name: ffmpeg-windows
           path: dist/ffmpeg-windows
           retention-days: 30
       - name: 형식 견본 만들기 (시험용, 러너의 시스템 ffmpeg)
         run: |
-          sudo apt-get update -qq  # 캐시가 맞으면 빌드 단계(apt-get update)를 건너뛴다
+          sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg >/dev/null
           mkdir samples && cd samples
           tone() { ffmpeg -nostdin -v error -f lavfi -i "sine=frequency=440:duration=3" "$@"; }
@@ -90,7 +84,7 @@ jobs:
         shell: bash
     env:
       UV_PYTHON_PREFERENCE: only-managed
-      PYTHONUTF8: "1" # 검사용 러너 파이썬의 한국어 출력 (설치본 파이썬은 -I라 이 값을 보지 않는다)
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -131,8 +125,9 @@ jobs:
       - name: 설치 (/S, 사용자별)
         run: |
           setup=$(ls dist/windows/*_x64-setup.exe | head -1)
-          ./"$setup" //S  # Git Bash가 /S를 경로로 바꾸지 않게
-          inst="$(cygpath -w "$LOCALAPPDATA/Tractus")"  # pwsh 단계의 경로 비교가 맞게 역슬래시로
+          # Quirk: Git Bash는 /S를 경로로 바꾼다.
+          ./"$setup" //S
+          inst="$(cygpath -w "$LOCALAPPDATA/Tractus")"
           for i in $(seq 1 60); do [ -f "$inst/runtime/tractus.exe" ] && break; sleep 2; done
           ls "$inst" "$inst/bin" "$inst/runtime"
           test -z "$(find "$inst" \( -name '*.py' -o -name '*.pyc' -o -name 'python*' \))"
@@ -204,8 +199,6 @@ jobs:
           $exe = Get-ChildItem $env:INST -Filter *.exe | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
           Write-Output "앱: $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru
-          # 순수 Rust 앱은 시작 시 임베딩 모델이 설치돼 있을 때만 tractus.exe mcp 를 띄운다 (app/src-tauri/src/lib.rs).
-          # 빈 러너에서는 앱 자체가 20초 동안 살아 있는지 본다 (위 단계에서 runtime\tractus.exe mcp 직접 스모크를 돈다).
           for ($i = 0; $i -lt 20; $i++) { Start-Sleep 1 }
           $alive = -not $p.HasExited
           Get-Process | Where-Object { $_.Path -like "$env:INST*" } | Format-Table Id, ProcessName, Path, WorkingSet64 -AutoSize | Out-String -Width 300 | Write-Output
@@ -250,7 +243,6 @@ jobs:
       - name: 제거 (/S) — 앱 데이터(모델·키)는 남는다
         shell: pwsh
         run: |
-          # 앱 설정 폴더(%APPDATA%, 키·settings.json)와 모델 폴더(%LOCALAPPDATA%\dev.tractus.app\models) 자리에 표시 파일을 둔다
           $cfg = "$env:APPDATA\dev.tractus.app"; $models = "$env:LOCALAPPDATA\dev.tractus.app\models"
           New-Item -ItemType Directory -Force $cfg, $models | Out-Null
           Set-Content "$cfg\keep.marker" "x"; Set-Content "$models\keep.marker" "x"

@@ -1,5 +1,3 @@
-//! 프로세스 내 검색·상태 조회 및 Upstage 임베더 어댑터 (`mcp_server.py` · `embed.py` 대체).
-
 use crate::i18n::t;
 use crate::Settings;
 use serde_json::{json, Value};
@@ -46,8 +44,6 @@ impl CachedMlxEmbedder {
     }
 }
 
-/// 프로세스 내 로컬 임베딩 지연 캐시 (macOS: MLX KURE-v3 / Qwen3, Windows: ONNX KURE-v3).
-/// 첫 벡터 검색·색인 때만 가중치를 올리고, 설정 변경·모델 삭제 시 `clear()`로 즉시 해제한다.
 #[cfg(target_os = "macos")]
 pub struct LocalEmbedCache {
     slot: Mutex<Option<(LocalEmbedKind, PathBuf, CachedMlxEmbedder)>>,
@@ -183,7 +179,6 @@ fn with_embedder<R>(
         }
         let mut adapter = LocalMlxGuardEmbedder { guard };
         let out = f(Some(&mut adapter));
-        // 가중치는 다음 검색을 위해 두고, 계산에 쓴 버퍼 캐시는 앱 프로세스에 남기지 않는다
         let _ = tractus_mlx::clear_cache();
         out
     }
@@ -256,7 +251,6 @@ fn hit_to_json(h: &Hit) -> Value {
     })
 }
 
-/// 프로세스 내 `"status"` · `"search_meetings"` 실행 (`mcp_server.py` JSON-RPC result 형식 1:1 호환).
 pub fn in_process_mcp_call(
     s: &Settings,
     local_cache: &LocalEmbedCache,
@@ -359,7 +353,6 @@ pub fn in_process_mcp_call(
     }
 }
 
-/// 프로세스 내 질의용 색인 근거 검색 (macOS MLX · Windows ONNX 공통 경로).
 #[allow(clippy::too_many_arguments)]
 pub fn ask_indexed_sources(
     idx: &mut Index,
@@ -381,7 +374,6 @@ pub fn ask_indexed_sources(
     })
 }
 
-/// 색인 갱신 실행 (macOS MLX · Windows ONNX · 키워드 전용).
 pub fn refresh_in_process(
     s: &Settings,
     local_cache: &LocalEmbedCache,

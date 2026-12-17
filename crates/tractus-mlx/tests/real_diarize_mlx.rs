@@ -1,11 +1,3 @@
-//! 실제 macOS `Nemotron-3-Diarization` MLX · 실시간 `NemotronSpeakerTrack` · `tractus-diar` 1:1 동등성 검증 (`#[ignore]`):
-//! 1. `NemotronDiarizerMlx` (Offline) vs `tractus.diarize.Diarizer` (2화자 교대 대화) + `0B` 메모리 해제
-//! 2. `NemotronDiarizerMlx` (`Low` 스트리밍 + FIFO 넘침 + AOSC 압축) vs Python `set_streaming_config("low")` + `0B` 메모리 해제
-//! 3. `Live` E2E (`SileroVadMlx` + `Qwen3AsrMlx` + `NemotronSpeakerTrack`) -> `Final.speaker == Some("S1")` + `0B` 메모리 해제
-//! 4. `FluidDiarizer` 실제 `tractus-diar` 바이너리 오프라인 계약 (깨진 모델 시 받지 않고 종료 코드 1)
-//!
-//! 실행: `cargo test --locked -p tractus-mlx --test real_diarize_mlx -- --ignored --nocapture`
-
 #[cfg(target_os = "macos")]
 mod mac {
     use serde::Deserialize;
@@ -93,7 +85,7 @@ mod mac {
         );
         let p_y = read_wav_mono_f32(&y1);
         let p_g = read_wav_mono_f32(&g1);
-        let gap = vec![0.0_f32; SR / 2]; // 0.5초 무음
+        let gap = vec![0.0_f32; SR / 2];
         let mut pcm = Vec::new();
         for _ in 0..repeat_rounds {
             pcm.extend_from_slice(&p_y);
@@ -163,7 +155,7 @@ mod mac {
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
-        let (wav, pcm) = build_two_speaker_dialogue(&tmp, 2); // 약 15~20초 교대 대화
+        let (wav, pcm) = build_two_speaker_dialogue(&tmp, 2);
         let py = run_python_nemotron(&diar_dir, &wav, None);
 
         clear_cache().unwrap();
@@ -223,7 +215,6 @@ mod mac {
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
-        // Low 프리셋: fifo=264, spkcache=264, update_period=222 => 45초+ 대화에서 AOSC 압축 반드시 발동
         let (wav, pcm) = build_two_speaker_dialogue(&tmp, 5);
         assert!(pcm.len() / SR >= 40, "audio too short for AOSC overflow");
         let py = run_python_nemotron(&diar_dir, &wav, Some("low"));
@@ -296,7 +287,7 @@ mod mac {
         );
         let mic = tmp.join("mic.wav");
         fs::copy(&speech48, &mic).unwrap();
-        let silence = vec![0_i16; 96_000]; // 2.0초 48kHz 무음 (Low 1.04s 룩어헤드 + 발화 종료 충분 확보)
+        let silence = vec![0_i16; 96_000];
         let sil_wav = encode_wav_48k_i16(&silence);
         let sil_pcm_bytes = &sil_wav[44..];
 

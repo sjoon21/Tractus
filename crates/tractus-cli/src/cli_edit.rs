@@ -1,5 +1,3 @@
-//! 용어집·화자·다시 그리기·세그먼트 수정·내보내기·Obsidian 서브커맨드.
-
 use crate::cli_notes::read_stdin_json_obj;
 use crate::{doc_words, emit_json_line, fail_cli, msg, sync_keywords_quietly, ResolvedEnv};
 use serde_json::{json, Value};

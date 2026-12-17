@@ -1,5 +1,3 @@
-//! MLX ASR 통합 로더 (`Qwen3-ASR` · `Whisper`, `sensevoice` 제외).
-
 use crate::error::{MlxError, Result};
 use crate::qwen3_asr::Qwen3AsrMlx;
 use crate::whisper::WhisperMlx;
@@ -89,7 +87,6 @@ mod tests {
     }
 
     fn byte_level_vocab(extra_start: u32) -> (Map<String, Value>, u32) {
-        // GPT-2 ByteLevel 256바이트 유니코드 매핑
         let mut bs: Vec<u32> = (33..=126).chain(161..=172).chain(174..=255).collect();
         let mut cs = bs.clone();
         let mut n = 0u32;
@@ -284,7 +281,6 @@ mod tests {
         ];
         if with_lm_head {
             let mut head = vec![0.0_f32; classify_num * 16];
-            // 첫 타임스탬프 bin(1)이 우세하도록 살짝 가중치 설정
             for c in 0..classify_num {
                 head[c * 16] = if c == 2 { 1.0 } else { -0.5 };
             }
@@ -341,7 +337,6 @@ mod tests {
         assert!(out.generation_tokens <= 3);
         assert_eq!(out.language.as_deref(), Some("Korean"));
 
-        // ForcedAligner 테스트
         let align_cfg = json!({
             "model_type": "qwen3_asr",
             "thinker_config": {
@@ -370,7 +365,6 @@ mod tests {
             assert_eq!(ws[0].text, "hello");
         }
 
-        // tokenizer load_tokenizer 재검증
         assert!(load_tokenizer(&dir).is_ok());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -391,7 +385,6 @@ mod tests {
             ("<|notimestamps|>", 262, true),
             ("<|nospeech|>", 263, true),
         ];
-        // timestamp tokens starting at 264
         let ts_strs: Vec<String> = (0..10).map(|i| format!("<|{:.2}|>", i as f64 * 0.02)).collect();
         for (i, s) in ts_strs.iter().enumerate() {
             added.push((s.as_str(), 264 + i as u32, true));
@@ -415,7 +408,6 @@ mod tests {
         fs::write(dir.join("config.json"), serde_json::to_vec(&cfg).unwrap()).unwrap();
 
         let mut emb = vec![-0.1_f32; n_vocab * 16];
-        // Make eot(256) strongly preferred so loop stops cleanly right away
         for c in 0..16 {
             emb[256 * 16 + c] = 5.0;
         }

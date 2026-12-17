@@ -1,5 +1,3 @@
-//! 회의 내보내기: txt, md, srt, vtt, csv, docx, bundle(zip) (`src/tractus/export.py` 1:1 이식).
-
 use crate::docx::{DocxBuilder, DocxError, Run};
 use crate::pytext::parse_iso_dt;
 use crate::store::{

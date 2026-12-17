@@ -1,5 +1,3 @@
-//! `WhisperFeatureExtractor` 호환 log-mel 스펙트로그램 (`src/tractus/asr_onnx.py::log_mel` 및 Whisper `audio.py` 공용).
-
 use rustfft::{num_complex::Complex, Fft, FftPlanner};
 use std::borrow::Cow;
 use std::f64::consts::PI;
@@ -29,7 +27,6 @@ fn mel_to_hz(m: f64) -> f64 {
     }
 }
 
-/// Slaney mel 삼각 필터 `[n_mels, n_fft / 2 + 1]` row-major (`0..sample_rate/2`, Slaney 면적 정규화).
 fn build_slaney_mel_filters(sample_rate: usize, n_fft: usize, n_mels: usize) -> Vec<f64> {
     if n_mels == 0 || n_fft == 0 {
         return Vec::new();
@@ -65,7 +62,6 @@ fn build_slaney_mel_filters(sample_rate: usize, n_fft: usize, n_mels: usize) -> 
     out
 }
 
-/// Slaney mel 삼각 필터 `[n_mels, N_FREQS]` row-major (0–8kHz, Slaney 면적 정규화).
 fn build_mel_filters(n_mels: usize) -> Vec<f64> {
     build_slaney_mel_filters(SR, N_FFT, n_mels)
 }
@@ -79,7 +75,6 @@ fn nemo_fft_plan(n_fft: usize) -> Arc<dyn Fft<f32>> {
     }
 }
 
-/// 대칭 Hann 창 (`mlx_audio.dsp.hanning(win_length, periodic=False)` 동일).
 pub fn nemo_hann_window(win_length: usize) -> Vec<f32> {
     match win_length {
         0 => Vec::new(),
@@ -93,7 +88,6 @@ pub fn nemo_hann_window(win_length: usize) -> Vec<f32> {
     }
 }
 
-/// NeMo용 `[n_mels, n_fft / 2 + 1]` Slaney mel 필터 (`f32`).
 pub fn nemo_slaney_fb(sample_rate: usize, n_fft: usize, n_mels: usize) -> Vec<f32> {
     build_slaney_mel_filters(sample_rate, n_fft, n_mels)
         .into_iter()
@@ -101,8 +95,6 @@ pub fn nemo_slaney_fb(sample_rate: usize, n_fft: usize, n_mels: usize) -> Vec<f3
         .collect()
 }
 
-/// NeMo `MelFeatures` 스트리밍 STFT 파워 스펙트럼 `[count, n_fft / 2 + 1]` row-major (`f32`).
-/// `valid_frames = total_samples / hop_length` 이후 프레임은 `0.0`을 유지한다.
 #[allow(clippy::too_many_arguments)]
 pub fn nemo_stft_power(
     audio: &[f32],
@@ -202,7 +194,6 @@ fn reflect_index(idx: isize, len: usize) -> usize {
     r as usize
 }
 
-/// `[1, n_mels, T]` f32 (`WhisperFeatureExtractor` 동일: 마지막 프레임 제외).
 pub fn log_mel_n(pcm: &[f32], n_mels: usize) -> ([usize; 3], Vec<f32>) {
     if pcm.is_empty() || n_mels == 0 {
         return ([1, n_mels, 0], Vec::new());
@@ -260,12 +251,10 @@ pub fn log_mel_n(pcm: &[f32], n_mels: usize) -> ([usize; 3], Vec<f32>) {
     ([1, n_mels, n_frames], out)
 }
 
-/// `[1, 128, T]` f32 (`WhisperFeatureExtractor(128 bins)` 동일: 30초로 채우지 않고 마지막 프레임 제외).
 pub fn log_mel(pcm: &[f32]) -> ([usize; 3], Vec<f32>) {
     log_mel_n(pcm, N_MELS)
 }
 
-/// Whisper MLX Conv1d 입력 `[n_frames, n_mels]` row-major. 오른쪽에 `padding`개 0.0을 붙인 뒤 계산한다.
 pub fn log_mel_whisper(pcm: &[f32], n_mels: usize, padding: usize) -> (usize, Vec<f32>) {
     let mut buf;
     let input = if padding > 0 {
@@ -286,7 +275,6 @@ pub fn log_mel_whisper(pcm: &[f32], n_mels: usize, padding: usize) -> (usize, Ve
     (n_frames, out)
 }
 
-/// `[total_frames, n_mels]`에서 `[start_frame .. start_frame + seg_frames]`를 잘라 `target_frames`에 맞춰 0 패딩/자른다.
 pub fn pad_or_trim_mel_frames(
     frames: &[f32],
     n_mels: usize,
@@ -403,7 +391,7 @@ mod tests {
         let pcm = synth_mel_pcm(3_200, 0);
         let hop = 160;
         let n_fft = 512;
-        let valid_frames = pcm.len() / hop; // 20
+        let valid_frames = pcm.len() / hop;
         let full = nemo_stft_power(&pcm, 0, valid_frames + 4, 0, pcm.len(), n_fft, hop, 0.97, &w);
         assert_eq!(full.len(), (valid_frames + 4) * 257);
         assert!(full[valid_frames * 257..].iter().all(|&v| v == 0.0));

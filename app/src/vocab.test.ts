@@ -10,17 +10,17 @@ test("오인식 고침은 고친 낱말을 돌려준다 (조사는 뗀다)", () 
 });
 
 test("말투 고침·다른 말로 바꿔 쓰기·긴 수정은 제안하지 않는다", () => {
-  expect(termFromEdit("연결이 안 되있고", "연결이 안 돼 있고")).toBeNull(); // 동사
+  expect(termFromEdit("연결이 안 되있고", "연결이 안 돼 있고")).toBeNull();
   expect(termFromEdit("좋습니다 그렇게 하죠", "괜찮네요 그렇게 하죠")).toBeNull();
   expect(termFromEdit("그 회의 내용을 오늘 정리해서 공유드릴게요", "회의록은 내일 아침까지 메일로 보내겠습니다")).toBeNull();
   expect(termFromEdit("같은 문장", "같은 문장")).toBeNull();
-  expect(termFromEdit("3명이 왔어요", "4명이 왔어요")).toBeNull(); // 숫자
+  expect(termFromEdit("3명이 왔어요", "4명이 왔어요")).toBeNull();
 });
 
 test("조사·문장부호 떼기", () => {
   expect(stem("온톨로지로")).toBe("온톨로지");
   expect(stem("임베딩을,")).toBe("임베딩");
-  expect(stem("VM이")).toBe("VM"); // 영문 뒤 조사도 뗀다
+  expect(stem("VM이")).toBe("VM");
   expect(stem("나는")).toBe("나는");
 });
 

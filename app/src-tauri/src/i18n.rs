@@ -1,7 +1,3 @@
-//! 화면 언어 (docs/desktop.md §3.8). 고른 값은 settings.json `ui_lang`("system" | "ko" | "en"), `system`이면 macOS 첫 선호 언어.
-//! Rust가 화면에 보내는 문장(오류·메뉴 막대)은 `t("한국어")`·`tv("‘{title}’ …", &[("title", x)])`로 쓰고 영어는 `en.json`에 둔다 (화면의 app/src/i18n.ts와 같은 규칙).
-//! 코어(Python)에는 `TRACTUS_LANG`으로 넘긴다 (Settings::child_env).
-
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +10,6 @@ fn dict() -> &'static HashMap<String, Value> {
     D.get_or_init(|| serde_json::from_str(include_str!("en.json")).expect("en.json은 JSON 객체다"))
 }
 
-/// 지금 언어: "en" | "ko"
 pub fn lang() -> &'static str {
     if EN.load(Ordering::Relaxed) { "en" } else { "ko" }
 }
@@ -23,7 +18,6 @@ pub fn set(lang: &str) {
     EN.store(lang == "en", Ordering::Relaxed);
 }
 
-/// 고른 값과 macOS 언어로 정한다. 한국어(`ko…`)면 한국어, 그 밖은 영어, macOS 언어를 모르면 한국어
 pub fn resolve(pref: &str, system: Option<&str>) -> &'static str {
     match pref {
         "ko" => "ko",
@@ -41,7 +35,6 @@ fn pick(ko: &str, n: Option<i64>) -> String {
     if cfg!(windows) { windows_words(&s) } else { s }
 }
 
-/// Windows 화면에서 바꾸는 말 (앞에서부터 차례로). 화면의 app/src/platform.ts `WINDOWS_WORDS`와 같은 표다. macOS는 바꾸지 않는다
 const WINDOWS_WORDS: &[(&str, &str)] = &[
     ("⌥⌘", "Ctrl+Alt+"),
     ("⇧⌘", "Ctrl+Shift+"),
@@ -81,27 +74,22 @@ pub fn t(ko: &str) -> String {
     pick(ko, None)
 }
 
-/// 자리표시자 `{이름}`을 채운다. `n`이 있으면 영어 복수형을 고른다
 pub fn tv(ko: &str, vars: &[(&str, String)]) -> String {
     let n = vars.iter().find(|(k, _)| *k == "n").and_then(|(_, v)| v.parse().ok());
     vars.iter().fold(pick(ko, n), |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
 }
 
-/// `defaults read -g AppleLanguages`의 첫 항목 (예: `ko-KR`). 못 읽으면 None
 #[cfg(target_os = "macos")]
 pub fn system_lang() -> Option<String> {
     let out = std::process::Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLanguages"]).output().ok()?;
     first_language(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// macOS 밖: `LANG`이 있으면 그것, 없으면 None(한국어).
-/// shortcut: Windows 표시 언어(GetUserDefaultLocaleName)는 읽지 않는다, Windows 화면 작업(Stage 1) 때 정한다
 #[cfg(not(target_os = "macos"))]
 pub fn system_lang() -> Option<String> {
     std::env::var("LANG").ok().filter(|l| !l.is_empty())
 }
 
-/// `(\n    "ko-KR",\n    en\n)` 모양에서 첫 항목. 따옴표는 있을 수도 없을 수도 있다
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn first_language(plist: &str) -> Option<String> {
     plist
@@ -111,7 +99,6 @@ fn first_language(plist: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// settings.json의 ui_lang만 바꾼다
 pub fn merge_ui_lang(raw: Option<&str>, pref: &str) -> Result<String, String> {
     if !matches!(pref, "system" | "ko" | "en") {
         return Err(format!("unknown ui_lang: {pref}"));
@@ -198,11 +185,9 @@ mod tests {
         assert_eq!(windows_words("휴지통으로 옮기지 못했습니다"), "휴지통으로 옮기지 못했습니다");
     }
 
-    /// macOS 화면 문구는 그대로다 (Windows 갈래는 cfg!(windows)에서만)
     #[cfg(not(windows))]
     #[test]
     fn mac_text_is_unchanged() {
-        // 사전에 없는 문장이라 다른 시험이 언어를 바꿔도 같다
         assert_eq!(pick("⌘Q · 이 Mac은 · Trash", None), "⌘Q · 이 Mac은 · Trash");
     }
 
@@ -217,7 +202,6 @@ mod tests {
         assert_eq!(resolve("bogus", None), "ko");
     }
 
-    /// 문자열 조각: (내용, 시작 줄, 바로 앞 코드 40자). 주석은 버린다. 테스트 모듈(`#[cfg(test)]`) 아래는 보지 않는다
     fn strings(src: &str) -> Vec<(String, usize, String)> {
         let src = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
         let b: Vec<char> = src.chars().collect();
@@ -229,7 +213,6 @@ mod tests {
                 }
                 continue;
             }
-            // 문자 리터럴('"' 등)은 문자열 시작이 아니다
             if b[i] == '\'' && b.get(i + 2) == Some(&'\'') {
                 code.push_str("'_'");
                 i += 3;
@@ -342,7 +325,6 @@ mod tests {
         }
     }
 
-    /// 권한 창 문구: 두 언어의 .strings가 Info.plist와 같은 키를 갖고, 한국어는 Info.plist 그대로다
     #[test]
     fn info_plist_strings_match() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

@@ -1,4 +1,4 @@
-//! CPython `difflib.SequenceMatcher` 1:1 이식 (`notes::derive_lines` · `align::remap_words` 전용).
+// Source: CPython difflib.SequenceMatcher
 
 use std::collections::HashMap;
 use std::hash::Hash;

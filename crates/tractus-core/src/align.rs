@@ -1,5 +1,3 @@
-//! 단어 시각 정규화·재배치·정렬 후처리 (`src/tractus/align.py` · `ForceAlignProcessor` 1:1 이식).
-
 use crate::difflib::{SequenceMatcher, Tag};
 use crate::pytext::py_split_ws;
 use crate::store::seg_text;
@@ -36,7 +34,6 @@ pub fn clean_token(token: &str) -> String {
     token.chars().filter(|&ch| is_kept_char(ch)).collect()
 }
 
-/// 모델에 보낼 단어: 공백 토큰마다 하나, 문장부호만 있는 토큰 제외 (`align.py::tokenize` 1:1).
 pub fn tokenize(text: &str) -> Vec<String> {
     py_split_ws(text)
         .into_iter()
@@ -45,7 +42,6 @@ pub fn tokenize(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// 최장 비감소 부분수열(LIS) 기반 비단조 타임스탬프 보정 (`ForceAlignProcessor.fix_timestamp` 1:1).
 pub fn fix_timestamp(data: &[i64]) -> Vec<i64> {
     let n = data.len();
     if n == 0 {
@@ -133,7 +129,6 @@ pub fn fix_timestamp(data: &[i64]) -> Vec<i64> {
     result.into_iter().map(|v| v as i64).collect()
 }
 
-/// `Aligner.align` 후처리 (`src/tractus/align.py` 1:1): 문장부호 토큰에 길이 0 구간을 부여하고 `[cur, dur]`로 클램핑.
 pub fn postprocess_aligned_words(
     text: &str,
     dur: f64,
@@ -184,8 +179,6 @@ pub trait WordAligner {
     fn align(&mut self, pcm: &[f32], text: &str) -> Result<Option<Vec<Word>>, String>;
 }
 
-/// 세그먼트 목록의 표시 텍스트를 오디오에 정렬한다 (`src/tractus/align.py::align_segments` 1:1).
-/// 반환: `(새 세그먼트 목록, 성공 수, 실패 수, 추정 수)`.
 pub fn align_segments<A, F>(
     aligner: &mut A,
     pcm: &[f32],
@@ -288,7 +281,6 @@ pub fn is_approximate(words: Option<&[Word]>) -> bool {
     }
 }
 
-/// 텍스트를 고친 뒤 단어 시각을 옮긴다 (`src/tractus/align.py::remap_words` 1:1).
 pub fn remap_words(
     old: Option<&[Word]>,
     new_text: &str,
@@ -363,14 +355,11 @@ mod tests {
     #[test]
     fn fix_timestamp_repairs_short_and_long_anomalies() {
         assert_eq!(fix_timestamp(&[100, 200, 300, 400]), vec![100, 200, 300, 400]);
-        // 단발 이상치: 가장 가까운 정상 이웃(left_val = 200)
         assert_eq!(fix_timestamp(&[100, 200, 50, 400, 500]), vec![100, 200, 200, 400, 500]);
-        // 연속 3개 이상치: 선형 보간 (LIS = [50, 100, 150, 200, 600], 길이 5 > 4)
         assert_eq!(
             fix_timestamp(&[50, 100, 150, 200, 10, 20, 30, 600]),
             vec![50, 100, 150, 200, 300, 400, 500, 600]
         );
-        // 시작 부분 이상치: 오른쪽 이웃 사용
         assert_eq!(fix_timestamp(&[900, 200, 300, 400]), vec![200, 200, 300, 400]);
     }
 

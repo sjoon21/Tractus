@@ -1,4 +1,3 @@
-// 홈의 `이번 주` 띠 (WORDS.md §4.31): 월~일 7칸에 날마다 캘린더 일정·노트 개수, 고른 날의 목록(일정 → 녹음, 노트 → 열기). 규칙은 week.ts
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { AudioLines, CalendarDays, ChevronLeft, ChevronRight, FileText, Mic, SquarePen } from "lucide-react";
 import type { CalendarEvent, MeetingInfo } from "../../api";
@@ -14,20 +13,20 @@ import { addDays, dayNotes, eventAction, groupWeek, preparable, recordable, week
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/components/ui/utils";
 
-const DOTS = 3; // 칸에 찍는 점의 최대 수 (넘으면 숫자)
+const DOTS = 3;
 const hm = (iso: string) => {
   const d = new Date(iso);
   return clock(d.getHours(), d.getMinutes());
 };
 
-export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, recordGate, recording, hero, onTodayEvents }: { notes: readonly MeetingInfo[]; /** 홈 위쪽 곧 시작하는 일정 칸에 이미 녹음 단추가 있는 일정: 그 줄에서는 단추를 빼 같은 동작을 두 번 두지 않는다 */ hero?: CalendarEvent | null; /** 이번 주를 볼 때 이미 읽은 오늘 일정 수 (홈 택트의 사실 줄, 따로 읽지 않는다) */ onTodayEvents?: (n: number) => void; onOpen: (id: string) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; recordGate: Decision; recording: boolean }) {
+export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, recordGate, recording, hero, onTodayEvents }: { notes: readonly MeetingInfo[]; hero?: CalendarEvent | null; onTodayEvents?: (n: number) => void; onOpen: (id: string) => void; onRecordEvent: (ev: CalendarEvent) => void; onPrepareEvent: (ev: CalendarEvent) => void; recordGate: Decision; recording: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(id);
   }, []);
   const today = ymd(now);
-  const [offset, setOffset] = useState(0); // 이번 주에서 몇 주 떨어졌는가
+  const [offset, setOffset] = useState(0);
   const from = ymd(addDays(weekStart(now), offset * 7));
   const days = useMemo(() => weekDays(new Date(`${from}T00:00:00`)), [from]);
   const events = useWeekEvents(from);
@@ -39,7 +38,6 @@ export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, record
   useEffect(() => void (todayEvents !== null && onTodayEvents?.(todayEvents)), [todayEvents, onTodayEvents]);
   const p = dayParts(day);
   const range = `${dayParts(days[0]).day}–${dayParts(days[6]).day}`;
-  /** 다른 주로: 이번 주면 오늘, 아니면 그 주 월요일을 고른다 */
   const move = (to: number) => {
     setOffset(to);
     setPicked(to === 0 ? today : ymd(addDays(weekStart(now), to * 7)));
@@ -110,7 +108,6 @@ export function WeekStrip({ notes, onOpen, onRecordEvent, onPrepareEvent, record
   );
 }
 
-/** 노트 줄. inEvent: 위 일정으로 녹음한 노트 (일정 줄 아래에 들여 쓴다) */
 function NoteLine({ m, onOpen, inEvent = false }: { m: MeetingInfo; onOpen: (id: string) => void; inEvent?: boolean }) {
   return (
     <li>
@@ -123,7 +120,6 @@ function NoteLine({ m, onOpen, inEvent = false }: { m: MeetingInfo; onOpen: (id:
   );
 }
 
-/** 칸의 점: 3개까지는 점, 넘으면 `+n` */
 function Dots({ n, className }: { n: number; className: string }) {
   if (!n) return null;
   return (
@@ -136,7 +132,6 @@ function Dots({ n, className }: { n: number; className: string }) {
   );
 }
 
-/** 일정 줄. 이어진 노트가 없으면 `메모 준비`(끝나지 않은 일정), 녹음 단추는 오늘 일정만. 준비한 메모가 있으면 녹음은 그 노트에 추가된다 (week.eventAction) */
 export function EventRow({ ev, now, gate, recording, noRecord, onRecord, onPrepare }: { ev: DayEvent; now: Date; gate: Decision; recording: boolean; noRecord?: boolean; onRecord: () => void; onPrepare: () => void }) {
   const people = attendeeLine(ev.attendees);
   const act = eventAction(ev, ev.notes);

@@ -1,11 +1,8 @@
-//! 회의 질의 `tractus ask` (docs/roadmap.md §3 6.3): 인수와 stdin JSON, 그리고 보내기 전 안내에 쓸 LLM 설정 읽기.
-
 use crate::i18n::{t, tv};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::Path;
 
-/// stdin의 history 한 항목. 자르기(6개·12k자)는 프론트엔드(ask.ts trimHistory)와 코어가 한다
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct ChatMessage {
     pub role: String,
@@ -17,8 +14,6 @@ fn is_date(d: &str) -> bool {
     b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
 }
 
-/// `tractus ask [--meeting <id> --save] [--from D] [--to D] [--folder <ID|none>] --progress-json` (docs/desktop.md §2.5).
-/// 회의 범위 질문은 늘 chat.json에 남기고(--save), 기간·폴더는 전체 범위에서만 쓴다
 pub fn ask_args(meeting: Option<&str>, from: Option<&str>, to: Option<&str>, folder: Option<&str>) -> Result<Vec<String>, String> {
     let (from, to, folder) = (from.filter(|d| !d.is_empty()), to.filter(|d| !d.is_empty()), folder.filter(|f| !f.is_empty()));
     if meeting.is_some() && (from.is_some() || to.is_some()) {
@@ -42,14 +37,12 @@ pub fn ask_args(meeting: Option<&str>, from: Option<&str>, to: Option<&str>, fol
         }
     }
     if let Some(f) = folder {
-        // 폴더 ID(ULID) 또는 `none`(폴더 없는 노트)만 넘긴다. 이름은 받지 않는다 (같은 이름의 폴더가 여럿일 수 있다)
         args.extend(["--folder".into(), if f == "none" { f } else { crate::organize::folder_id(f)? }.into()]);
     }
     args.push("--progress-json".into());
     Ok(args)
 }
 
-/// stdin JSON 한 객체 {"question": …, "history": […]}. 질문은 인수가 아니라 stdin으로 넘긴다(길이·특수 문자 걱정 없이)
 pub fn ask_input(question: &str, history: &[ChatMessage]) -> Result<String, String> {
     let question = question.trim();
     if question.is_empty() {
@@ -61,20 +54,16 @@ pub fn ask_input(question: &str, history: &[ChatMessage]) -> Result<String, Stri
     Ok(json!({ "question": question, "history": history }).to_string())
 }
 
-/// 보내기 전 안내용. 키는 읽지 않는다
 #[derive(Serialize, Debug, PartialEq)]
 pub struct LlmConfig {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub local_only: bool,
-    /// 요청이 가는 곳의 호스트 (서비스 기본 주소가 아닌 주소를 쓸 때만. 화면은 없으면 서비스 기본 호스트를 쓴다). 주소 전체는 화면에 보내지 않는다
     pub host: Option<String>,
-    /// 셸·.env의 TRACTUS_LLM_BASE_URL 원문. 화면으로는 나가지 않는다 (`host`만)
     #[serde(skip)]
     pub base_url: Option<String>,
 }
 
-/// 코어 env._parse와 같은 규칙: `export` 생략 가능, 따옴표 벗기기, 따옴표 없는 값의 ` #` 뒤는 주석
 fn dotenv_value(text: &str, key: &str) -> Option<String> {
     text.lines().rev().find_map(|line| {
         let line = line.trim_start();
@@ -94,7 +83,6 @@ fn dotenv_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-/// 코어 resolve_provider가 볼 값: 셸(앱 프로세스) > 실행 폴더 .env.local > .env > $TRACTUS_HOME .env.local > .env. 빈 값은 건너뛴다
 pub fn llm_config(dirs: &[&Path], env: impl Fn(&str) -> Option<String>) -> LlmConfig {
     let get = |key: &str| {
         env(key).filter(|v| !v.is_empty()).or_else(|| {
@@ -122,9 +110,8 @@ mod tests {
         assert!(ask_args(Some("--save"), None, None, None).is_err());
         assert!(ask_args(None, Some("2026-1-1"), None, None).is_err());
         assert!(ask_args(None, Some("--meeting x"), None, None).is_err());
-        assert!(ask_args(Some("01ABC"), Some("2026-10-01"), None, None).is_err()); // 코어: 기간은 전체 범위에서만
+        assert!(ask_args(Some("01ABC"), Some("2026-10-01"), None, None).is_err());
         assert!(ask_args(Some("01ABC"), Some(""), Some(""), Some("")).is_ok());
-        // 폴더: ID 또는 none만, 전체 범위에서만
         assert_eq!(ask_args(None, None, None, Some("01ABC")).unwrap(), ["ask", "--folder", "01ABC", "--progress-json"]);
         assert_eq!(ask_args(None, Some("2026-10-01"), None, Some("none")).unwrap(), ["ask", "--from", "2026-10-01", "--folder", "none", "--progress-json"]);
         assert!(ask_args(None, None, None, Some("--meeting")).is_err());
@@ -149,14 +136,13 @@ mod tests {
         fs::create_dir_all(&cwd).unwrap();
         fs::create_dir_all(&home).unwrap();
         fs::write(cwd.join(".env"), "TRACTUS_LLM_PROVIDER=upstage\nTRACTUS_LLM_MODEL=  # 비움\n").unwrap();
-        fs::write(cwd.join(".env.local"), "TRACTUS_LLM_PROVIDER=\nUPSTAGE_API_KEY=secret\n").unwrap(); // 빈 값은 아래 순위를 가리지 않는다
+        fs::write(cwd.join(".env.local"), "TRACTUS_LLM_PROVIDER=\nUPSTAGE_API_KEY=secret\n").unwrap();
         fs::write(home.join(".env.local"), "export TRACTUS_LLM_MODEL=\"solar-x\" \nTRACTUS_LOCAL_ONLY=off # 주석\n").unwrap();
         let none = |_: &str| None;
         assert_eq!(
             llm_config(&[&cwd, &home], none),
             LlmConfig { provider: Some("upstage".into()), model: Some("solar-x".into()), local_only: false, host: None, base_url: None }
         );
-        // 셸 값이 먼저다. 닫힌 쪽으로: 모르는 값도 켜진 것
         let shell = |k: &str| match k {
             "TRACTUS_LLM_PROVIDER" => Some("gemma-local".to_string()),
             "TRACTUS_LOCAL_ONLY" => Some("ture".to_string()),

@@ -1,5 +1,3 @@
-//! 검색·AI 공급자·요약 유형·요약·회의록·질의·스마트 교정 서브커맨드.
-
 mod ask;
 mod polish;
 mod search;

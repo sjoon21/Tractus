@@ -1,4 +1,3 @@
-// 홈의 `이번 주` 띠 (WORDS.md §4.31)
 import type { Dict } from "../i18n";
 
 export default {

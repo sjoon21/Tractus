@@ -1,4 +1,3 @@
-// 눈 모핑(docs/design/tact.md, 개선안 2위): 표정 사이가 바꿔치기 없이 이어지는지, 상태별 표정 표가 지켜지는지
 import { describe, expect, test } from "vitest";
 import { samplePose, sampleBot } from "./engine";
 import { eyeOutline, eyePoints, lerpEye, type EyeSpec } from "./eyes";

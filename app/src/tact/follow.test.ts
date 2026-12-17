@@ -1,4 +1,3 @@
-// 포인터 따라보기(docs/design/tact.md, 개선안 8위): 눈 기준·포화·프레임레이트 무관·NaN·동작 줄이기
 import { describe, expect, test } from "vitest";
 import { sampleBot } from "./engine";
 import { ATTENTION_TAU, EYE_ORIGIN, FOLLOW_REST, GAZE_TAU, MIN_REACH, applyLook, followLook, pointerLook, stepFollow, type Follow } from "./follow";
@@ -16,7 +15,6 @@ describe("포인터 따라보기", () => {
     const far = pointerLook({ x: eye.x + 1e5, y: eye.y + 1e5 }, box)!;
     expect(Math.hypot(far.x, far.y)).toBeLessThanOrEqual(1 + 1e-12);
     expect(Math.hypot(far.x, far.y)).toBeGreaterThan(0.99);
-    // 반경 거리에서 tanh(1)
     expect(pointerLook({ x: eye.x + 192, y: eye.y }, box)!.x).toBeCloseTo(Math.tanh(1), 6);
   });
 

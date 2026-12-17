@@ -1,5 +1,3 @@
-//! 실제 `voyagar/KURE-v3-onnx-int8` ONNX 모델 정확도·배치 일관성 검증 (`-- --ignored` 전용).
-
 use std::path::PathBuf;
 use tractus_onnx::kure_embed::{LazyKureOnnxEmbedder, DIM, MODEL_DIR};
 

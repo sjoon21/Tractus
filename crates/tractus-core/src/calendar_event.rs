@@ -1,5 +1,3 @@
-//! 캘린더 일정 정리·저장 (`src/tractus/calendar_event.py` 1:1 이식).
-
 use crate::fs_compat;
 use crate::store::{json_pretty_1, one_line};
 use chrono::{DateTime, NaiveDate, NaiveDateTime};

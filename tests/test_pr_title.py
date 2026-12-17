@@ -1,5 +1,3 @@
-"""scripts/check_pr_title.sh: the PR title rule in CONTRIBUTING.md."""
-
 import subprocess
 import unittest
 from pathlib import Path
@@ -28,12 +26,12 @@ class PrTitleTest(unittest.TestCase):
 
     def test_rejects(self):
         invalid = [
-            "fix: align track end",  # old conventional form
-            "[Fix] Align track end",  # no scope
-            "[Bugfix] recorder: Align track end",  # unknown type
-            "[Fix] Recorder: Align track end",  # scope must be lowercase
-            "[Fix] recorder: align track end",  # summary starts lowercase
-            "[Fix] recorder: Align track end.",  # trailing period
+            "fix: align track end",
+            "[Fix] Align track end",
+            "[Bugfix] recorder: Align track end",
+            "[Fix] Recorder: Align track end",
+            "[Fix] recorder: align track end",
+            "[Fix] recorder: Align track end.",
             "[Release] 0.7.0",
             "[Fix] recorder: " + "A" * 100,
             "",

@@ -50,9 +50,9 @@ describe("대상 찾기", () => {
 
   it("목록에 있고 글만 있는 노트만 대상이다", () => {
     expect(resolveTarget("01MEMO", notes)).toEqual(T);
-    expect(resolveTarget("01REC", notes)).toBeNull(); // 이미 녹음이 있다
-    expect(resolveTarget("01OLD", notes)).toBeNull(); // kind가 없으면 녹음
-    expect(resolveTarget("01GONE", notes)).toBeNull(); // 지워졌다
+    expect(resolveTarget("01REC", notes)).toBeNull();
+    expect(resolveTarget("01OLD", notes)).toBeNull();
+    expect(resolveTarget("01GONE", notes)).toBeNull();
     expect(resolveTarget(null, notes)).toBeNull();
     expect(resolveTarget(undefined, notes)).toBeNull();
   });

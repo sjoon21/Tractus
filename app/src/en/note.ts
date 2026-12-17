@@ -1,8 +1,6 @@
-// 노트 화면·녹음·참석자: MeetingView·Speakers·RecordView·TranscriptTools·PrintSheet·MemoView·EnhancedNote·recorded·attach·afterRecord·memo
 import type { Dict } from "../i18n";
 
 export default {
-  // MeetingView
   "‘{name}’ 님의 목소리를 등록했습니다 (표본 {n}개)": [
     "Voice registered for “{name}” ({n} sample)",
     "Voice registered for “{name}” ({n} samples)",
@@ -61,7 +59,6 @@ export default {
   수정됨: "Edited",
   "근거 대화로 이동 ({time})": "Go to cited line ({time})",
 
-  // Speakers
   "{time} 대화의 참석자: {name} — 바꾸기": "Speaker at {time}: {name} — change",
   "일정 참석자": "Event attendees",
   "{name} 이름 바꾸기": "Rename {name}",
@@ -95,7 +92,6 @@ export default {
   "‘{name}’ 이름 바꾸기…": "Rename “{name}”…",
   "이름 바꾸기…": "Rename…",
 
-  // recorded
   "변환 준비 중…": "Preparing to transcribe…",
   "변환 대기": "Queued",
   "다시 변환": "Transcribe again",
@@ -122,7 +118,6 @@ export default {
   "‘{title}’ 노트를 텍스트로 변환하지 못했습니다{why}": "Couldn’t transcribe “{title}”{why}",
   "{n} / {total} · ‘{title}’": "{n} / {total} · “{title}”",
 
-  // RecordView
   "녹음 준비 중": "Getting ready",
   "마무리하는 중": "Finishing",
   "녹음 끝": "Recording ended",
@@ -135,7 +130,6 @@ export default {
   꺼짐: "Off",
   "텍스트 변환 완료": "Transcription complete",
 
-  // TranscriptTools
   "대화 내용 수정 (Enter 저장, Esc 취소)": "Edit line (Enter to save, Esc to cancel)",
   "대화 내용에서 찾기": "Find in transcript",
   찾기: "Find",
@@ -150,7 +144,6 @@ export default {
   "다음 녹음부터 이 단어를 더 정확하게 인식합니다": "Recognized more accurately in future recordings",
   "내보내기 형식": "Export format",
 
-  // ExportDialog, exportPick
   "내보낼 내용 고르기": "Choose what to export",
   "{format} 파일 하나에 위에서부터 차례로 담습니다.": "Checked items go into one {format} file, top to bottom.",
   "넣을 내용을 하나 이상 고르세요": "Check at least one item",
@@ -158,12 +151,10 @@ export default {
   "녹음 중 메모": "Memos during recording",
   "인쇄 → PDF로 저장": "Print → Save as PDF",
 
-  // PrintSheet
   "길이 {duration}": "Length {duration}",
   "참석자 {n}명 ({names})": ["{n} speaker ({names})", "{n} speakers ({names})"],
   "요약 · {name}": "Summary · {name}",
 
-  // attach
   "‘{title}’ 노트에 녹음 추가 중": "Adding a recording to “{title}”",
   "‘{title}’ 노트에 추가할 녹음": "Recording to add to “{title}”",
   "파일을 놓으면 ‘{title}’ 노트에 추가합니다": "Drop a file to add it to “{title}”",
@@ -183,7 +174,6 @@ export default {
   "‘{title}’ 노트에 녹음을 추가했습니다 — {file}": "Added a recording to “{title}” — {file}",
   "‘{file}’을(를) 텍스트로 변환하지 못했습니다{why}": "Couldn’t transcribe “{file}”{why}",
 
-  // afterRecord
   "방금 한 녹음을 어떻게 할지 먼저 정해 주세요": "First choose what to do with the recording you just made",
   "녹음을 끝냈습니다": "Recording finished",
   "녹음 길이 {time}. 나중에 변환해도 노트로 저장되어 바로 들어 볼 수 있습니다.": "Length {time}. If you transcribe later, it’s saved as a note you can listen to right away.",
@@ -196,7 +186,6 @@ export default {
   "매번 묻기": "Ask every time",
   "저장만 하고 나중에 변환하기": "Save and transcribe later",
 
-  // MemoView, memo
   "여기에 메모를 쓰세요. 쓰는 대로 자동으로 저장됩니다": "Write your memo here. It saves as you type",
   "메모 내용": "Memo text",
   "제목 수정": "Edit title",
@@ -213,7 +202,6 @@ export default {
   "저장하지 못했습니다": "Couldn’t save",
   저장됨: "Saved",
 
-  // EnhancedNote
   "대화에서 관련 내용을 찾지 못했습니다": "Nothing related was found in the transcript",
   "메모 보기": "Memo view",
   "소리 켜기": "Unmute",
@@ -258,11 +246,9 @@ export default {
   "숫자 확인": "Check number",
   "담당": "Owner",
   "기한": "Due",
-  // 녹음 중 남긴 메모·북마크 (MarkEdit.tsx)
   "메모 고치기": "Edit memo",
   "메모 삭제": "Delete memo",
   "북마크 삭제": "Delete bookmark",
-  // AI 다듬기 (PolishControls.tsx, polish.ts)
   "스마트 교정": "Smart fix",
   "스마트 교정 중… {done}/{total}": "Smart fixing… {done}/{total}",
   "스마트 교정 중…": "Smart fixing…",
@@ -296,7 +282,6 @@ export default {
   "이 교정 제안으로 이동": "Go to this fix suggestion",
   "저장이 끝난 뒤에 교정할 수 있습니다": "You can run Smart fix after saving finishes",
   "교정하지 못했습니다": "Couldn’t fix",
-  // 택트 메뉴 (TactMenu.tsx, tact/actions.ts)
   "무엇을 도와줄까요?": "What can I help with?",
   "이 노트에 대해 물어보세요…": "Ask about this note…",
   "대화 보기": "Open question history",
@@ -311,14 +296,12 @@ export default {
   "회의록 쓰는 중": "Writing minutes", // words-ok: 회의록은 문서 이름
   "노트 완성 중": "Enhancing",
   "택트 · {busy}": "Tact · {busy}",
-  // 도크 자리 (NoteDock.tsx 손잡이)
   "도구 막대 옮기기": "Move toolbar",
   "도구 막대 자리": "Toolbar position",
   "아래 가운데": "Bottom center",
   "아래 왼쪽": "Bottom left",
   "아래 오른쪽": "Bottom right",
   "오른쪽 세로": "Right, vertical",
-  // 택트가 먼저 거는 말 (tact/offer.ts, TactBubble.tsx, WORDS.md §4.33)
   "안녕하세요, 택트예요. 이 노트에 대해 묻거나 요약을 맡겨 주세요.": "Hi, I’m Tact. Ask me about this note, or let me summarize it.",
   "녹음 중 메모가 {n}개 있네요. 노트 완성으로 정리해 볼까요?": ["You left {n} memo while recording. Want me to enhance the note with it?", "You left {n} memos while recording. Want me to enhance the note with them?"],
   "변환 끝났어요. 대화 {n}개, 참석자 {m}명이에요. 요약해 둘까요?": ["Transcription’s done: {n} line, speakers: {m}. Want a summary?", "Transcription’s done: {n} lines, speakers: {m}. Want a summary?"],

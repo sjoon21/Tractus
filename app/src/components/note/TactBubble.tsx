@@ -1,6 +1,3 @@
-// 택트가 먼저 거는 말 (docs/design/tact.md 3.4, 6절 7·8번): Dock 택트 단추 위(세로 Dock이면 왼쪽)에 뜨는 말풍선.
-// Dock은 넘치면 스크롤하는 상자라 안에 두면 잘린다: body에 띄운다 (position: fixed). 초점을 빼앗지 않는다.
-// 10초 뒤 저절로 닫히고, 마우스를 올리거나 초점이 안에 있는 동안은 기다린다(떠나면 다시 10초).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";

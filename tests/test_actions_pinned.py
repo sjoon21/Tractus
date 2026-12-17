@@ -1,9 +1,3 @@
-"""Every GitHub Action in .github/workflows is pinned to a full commit SHA, with its version in a comment.
-
-A tag like `@v7` can be moved to other code by whoever controls the action; a SHA cannot.
-Dependabot (`github-actions`) still updates pinned SHAs and the version comment.
-"""
-
 import re
 import unittest
 from pathlib import Path
@@ -28,7 +22,7 @@ class ActionsPinnedTest(unittest.TestCase):
     def test_rule(self):
         self.assertEqual(unpinned("- uses: actions/checkout@" + "a" * 40 + " # v7.0.1"), [])
         self.assertEqual(len(unpinned("- uses: actions/checkout@v7")), 1)
-        self.assertEqual(len(unpinned("- uses: actions/checkout@" + "a" * 40)), 1)  # no version comment
+        self.assertEqual(len(unpinned("- uses: actions/checkout@" + "a" * 40)), 1)
         self.assertEqual(unpinned("- uses: ./.github/actions/local"), [])
 
     def test_workflows_pin_every_action(self):

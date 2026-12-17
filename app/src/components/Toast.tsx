@@ -1,4 +1,3 @@
-// 알림(토스트) 한 줄 (App에서 옮김, 동작 그대로): 오류가 아니면 일정 시간 뒤 저절로 닫힌다.
 import type { Toast } from "../App";
 import { useEffect, useRef } from "react";
 import { ErrorDetail } from "../ErrorDetail";

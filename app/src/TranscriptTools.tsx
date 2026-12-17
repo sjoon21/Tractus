@@ -1,4 +1,3 @@
-// 전사 편집 도구 (docs/roadmap.md §2, Phase 5): 문장 편집기, 찾기·바꾸기 막대, 내보내기 메뉴.
 import { useLayoutEffect, useRef } from "react";
 import { t } from "./i18n";
 import { EXPORT_FORMATS, isImeKey } from "./lib";
@@ -10,11 +9,6 @@ import { inputClass } from "@/components/ui/input";
 import { checkClass } from "@/components/ui/switch";
 import { cn } from "@/components/ui/utils";
 
-/**
- * 세그먼트 문장 편집기. contentEditable="plaintext-only"라 붙여 넣어도 서식이 따라오지 않는다.
- * Enter(⌘Enter 포함)·포커스 이탈은 저장, Esc는 취소. 한글 조합 중 Enter는 조합만 끝낸다(isImeKey).
- * (fastrepl/anarlog segment.tsx L234-330, MIT 참고)
- */
 export function SegmentEditor({ initial, onDone }: { initial: string; onDone: (raw: string | null, viaKey: boolean) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const composing = useRef(false);
@@ -33,7 +27,7 @@ export function SegmentEditor({ initial, onDone }: { initial: string; onDone: (r
     const sel = window.getSelection();
     sel?.selectAllChildren(el);
     sel?.collapseToEnd();
-  }, []); // 열 때 한 번만 채운다 (입력 중에 다시 채우지 않는다)
+  }, []);
 
   return (
     <span
@@ -67,7 +61,6 @@ export interface FindState {
   glossary: boolean;
 }
 
-/** 찾기·바꾸기 막대 (⌘F). 바꾸기는 편집 묶음 1회, 되돌리기 1그룹 */
 export function FindBar({
   state,
   onChange,
@@ -156,7 +149,6 @@ export function FindBar({
   );
 }
 
-/** 머리말의 '내보내기' 메뉴. 네이티브 popover라 Esc·바깥 클릭으로 닫힌다. PDF는 코어가 아니라 인쇄 대화상자로 만든다 */
 export function ExportMenu({ onPick, onPrint, onObsidian, formats = EXPORT_FORMATS }: { onPick: (f: (typeof EXPORT_FORMATS)[number]) => void; onPrint: () => void; onObsidian: () => void; formats?: typeof EXPORT_FORMATS }) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -183,7 +175,7 @@ export function ExportMenu({ onPick, onPrint, onObsidian, formats = EXPORT_FORMA
           const el = menu.current;
           if (e.newState !== "open" || !a || !el) return;
           el.style.top = `${a.bottom + 6}px`;
-          el.style.right = `${Math.max(12, window.innerWidth - a.right)}px`; // 머리 오른쪽 끝의 단추라 오른쪽을 맞춘다
+          el.style.right = `${Math.max(12, window.innerWidth - a.right)}px`;
         }}
         onToggle={(e) => e.newState === "open" && menu.current?.querySelector<HTMLElement>("button")?.focus()}
       >

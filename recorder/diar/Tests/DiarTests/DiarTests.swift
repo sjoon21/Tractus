@@ -38,10 +38,8 @@ final class DiarCommandTests: XCTestCase {
     }
 }
 
-/// 빌드된 tractus-diar를 실행한다. 실제 모델이 필요한 테스트는 모델이 없으면 건너뛴다.
 final class DiarBinaryTests: XCTestCase {
     var binary: URL { Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("tractus-diar") }
-    /// TRACTUS_DIAR_MODELS, 없으면 <저장소>/models/speaker-diarization
     var models: String {
         ProcessInfo.processInfo.environment["TRACTUS_DIAR_MODELS"]
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../models/speaker-diarization").standardizedFileURL.path
@@ -78,7 +76,6 @@ final class DiarBinaryTests: XCTestCase {
     func testMissingModelsDoesNotDownload() throws {
         let dir = try tempDir()
         let wav = dir.appendingPathComponent("a.wav")
-        // 모델을 여는 데서 먼저 실패하므로 내용은 보지 않는다. 헤더만 있는 빈 WAV.
         try Data("RIFF".utf8 + [36, 0, 0, 0] + "WAVEfmt ".utf8 + [16, 0, 0, 0, 1, 0, 1, 0, 0x80, 0x3E, 0, 0, 0, 0x7D, 0, 0, 2, 0, 16, 0] + "data".utf8 + [0, 0, 0, 0]).write(to: wav)
         let empty = dir.appendingPathComponent("models")
         try assertError(["run", "--audio", wav.path, "--models", empty.path])
@@ -86,7 +83,6 @@ final class DiarBinaryTests: XCTestCase {
         XCTAssertFalse(fetched.contains { $0.hasSuffix(".mlmodelc") }, "offline 모드에서는 받지 않는다")
     }
 
-    /// `say` 한국어 음성 하나로 실제 모델을 돌린다(결과 이벤트 모양만 본다).
     func testRealModelOnSay() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: models + "/Segmentation.mlmodelc"), "모델 없음: tractus-diar download --models \(models)")
         let audio = try tempDir().appendingPathComponent("say.aiff")

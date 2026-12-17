@@ -28,11 +28,11 @@ describe("노트 상태", () => {
     s = noteReduce(s, { type: "pend", edits: e1 });
     s = noteReduce(s, { type: "pend", edits: e2 });
     const shown = viewNote(s)!.segments.map((x) => x.corrected_text ?? x.text);
-    expect(shown).toEqual(["안녕하세요", "."]); // 뒤의 묶음이 이긴다
+    expect(shown).toEqual(["안녕하세요", "."]);
     s = noteReduce(s, { type: "settle", edits: e1 });
-    expect(s.pending).toEqual([e2]); // 같은 객체로 찾아 그 묶음만 걷는다
+    expect(s.pending).toEqual([e2]);
     s = noteReduce(s, { type: "settle", edits: e2 });
-    expect(viewNote(s)).toBe(s.base); // 저장 중인 것이 없으면 base 그대로 (새 객체를 만들지 않는다)
+    expect(viewNote(s)).toBe(s.base);
   });
 
   test("저장이 실패해 걷어도 화면은 base의 원래 문장으로 돌아간다", () => {

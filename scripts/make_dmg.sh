@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tractus.app 을 끌어다 놓는 설치 디스크 이미지(.dmg)로 포장한다: hdiutil(macOS 기본 도구)만 쓴다. 관리자 암호가 필요 없는 가장 단순한 배포 형태다.
-# 앱 만들기는 scripts/build_app_bundle.sh, 안내서는 docs/setup.md "미리 만든 앱 받기".
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -49,7 +47,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/tractus-dmg.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "== 디스크 이미지 준비"
-ditto "$APP" "$WORK/Tractus.app"   # ditto: 서명·실행 권한·링크를 그대로 복사한다
+ditto "$APP" "$WORK/Tractus.app"
 ln -s /Applications "$WORK/Applications"
 cat > "$WORK/설치 안내.txt" <<'TXT'
 Tractus 설치 안내

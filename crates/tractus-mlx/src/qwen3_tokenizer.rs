@@ -1,5 +1,3 @@
-//! HuggingFace `tokenizer.json` 로더 + `vocab.json`/`merges.txt` 폴백 조립기 (`Qwen3-ForcedAligner` 등).
-
 use crate::error::{MlxError, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -29,7 +27,6 @@ struct PartialTokenizerConfig {
     added_tokens_decoder: BTreeMap<String, AddedTokenEntry>,
 }
 
-/// `tokenizer.json`이 있으면 바로 읽고, 없으면 `vocab.json` + `merges.txt` + `tokenizer_config.json`에서 조립한다.
 pub fn load_tokenizer(model_dir: &Path) -> Result<Tokenizer> {
     let tok_json = model_dir.join("tokenizer.json");
     if tok_json.is_file() {

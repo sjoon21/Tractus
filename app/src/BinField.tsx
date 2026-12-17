@@ -6,7 +6,6 @@ import { pickPath } from "./pathFix";
 import { AUTO_BADGE, BIN_LABEL, binView, BROWSE, CHECKING, CUSTOM_BADGE, FULL_PATH_HINT, PICK_CUSTOM, REVERT_AUTO, type BinKind } from "./paths";
 import type { DoctorReport } from "./caps";
 
-/** 실행 파일 경로 한 칸: 자동이면 찾은 경로를 읽기만 하고, 직접 지정이면 입력 + 찾아보기. 저장하는 값은 직접 지정한 것뿐이다 (비면 자동) */
 export function BinField({ kind, value, onChange, report }: { kind: BinKind; value: string; onChange: (v: string) => void; report: DoctorReport | null }) {
   const [editing, setEditing] = useState(false);
   const custom = editing || value !== "";

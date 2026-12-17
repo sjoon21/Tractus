@@ -1,7 +1,3 @@
-// 소개 사이트(site/)의 옆자리 택트. 앱 홈과 같은 TactLiquid(WebGL2 몸 + SVG 얼굴)를 그대로 묶어
-// `pnpm --dir app build:site`로 site/tact.js를 만든다. 그래서 사이트의 택트가 앱의 택트와 어긋나지 않는다.
-// 페이지 섹션의 data-tact-mood(표정)·data-tact-say(한마디, 언어별 HTML에 있다)를 읽어, 화면 가운데에 온 섹션이 바뀌면 바꾼다.
-// 한마디는 6초 보이고 사라진다. 택트를 누르면 앱처럼 반응하고 지금 한마디를 다시 보인다. ×를 누르면 이 탭에서는 다시 나오지 않는다
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TactLiquid } from "@/components/ui/tact-liquid";
@@ -24,7 +20,6 @@ function SideTact({ hideLabel }: { hideLabel: string }) {
   const [nudge, setNudge] = useState(0);
   const [off, setOff] = useState(false);
 
-  // 화면 가운데 띠에 들어온 섹션이 지금 섹션이다
   useEffect(() => {
     const io = new IntersectionObserver(
       (es) => {

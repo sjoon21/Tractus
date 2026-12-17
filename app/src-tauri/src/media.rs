@@ -1,8 +1,4 @@
-//! 회의 오디오 전용 URI 스킴 `media://localhost/<인코딩된 절대 경로>` (프론트엔드: convertFileSrc(path, "media")).
-//!
-//! Tauri asset protocol을 쓰지 않는 이유: asset protocol은 내용으로 MIME을 추정해 Ogg Opus를 `audio/opus`로 보내는데,
-//! WKWebView는 `audio/opus`를 재생하지 못하고(MEDIA_ERR_SRC_NOT_SUPPORTED) `audio/ogg`면 재생한다 (macOS 26.6에서 확인).
-//! 그래서 MIME을 `audio/ogg`로 고정하고 Range 요청(탐색)을 직접 처리한다. 회의 폴더 밖 파일은 열지 않는다.
+// Quirk: Tauri asset protocol은 Ogg Opus를 audio/opus로 보내는데 WKWebView는 audio/ogg여야 재생한다.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -15,7 +11,6 @@ fn status(code: StatusCode) -> Response<Vec<u8>> {
     Response::builder().status(code).body(Vec::new()).unwrap()
 }
 
-/// "bytes=a-b" | "bytes=a-" | "bytes=-n" → [start, end] (포함). 형식이 틀리거나 범위 밖이면 None.
 fn parse_range(h: &str, len: u64) -> Option<(u64, u64)> {
     let (a, b) = h.strip_prefix("bytes=")?.split(',').next()?.trim().split_once('-')?;
     let (start, end) = match (a.parse::<u64>().ok(), b.parse::<u64>().ok()) {

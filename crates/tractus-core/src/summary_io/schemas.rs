@@ -1,5 +1,3 @@
-//! 요약(기본·유형별·직접) LLM 입력·JSON 스키마·근거 ID 검증 및 파일 저장.
-
 use super::{
     canon_id, clean_generic_owners, clean_summary_v1_owners, render_generic_md, summary_paths,
     SummaryWords, DEFAULT_KEY, GUIDE_CLOSE, GUIDE_OPEN, SCHEMA_VERSION_V2,
@@ -18,8 +16,6 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
-
-// ── LLM 입력·스키마·검증 공통 도우미 ─────────────────────────────────────
 
 pub(crate) fn deserialize_segment_ids<'de, D>(d: D) -> Result<Vec<String>, D::Error>
 where
@@ -73,7 +69,6 @@ pub(crate) fn check_ids_list<'a>(
     Ok(())
 }
 
-/// `summarize.build_prompt`: 메모 노트 / 녹음 노트(+ 사용자 메모) 입력 텍스트.
 pub fn build_prompt(transcript: &Value) -> String {
     let title = transcript.get("title").and_then(Value::as_str).unwrap_or("");
     let segs = transcript
@@ -123,8 +118,6 @@ pub fn build_prompt(transcript: &Value) -> String {
     }
     prompt
 }
-
-// ── 기본 요약 (summarize) ───────────────────────────────────────────────
 
 pub fn summarize_system_prompt(transcript: &Value, lang_en: bool) -> String {
     let p = load_prompt("summarize");
@@ -248,8 +241,6 @@ pub fn parse_and_check_summary(raw_json: &str, transcript: &Value) -> Result<Val
     check_summary_segment_ids(&val, transcript)?;
     Ok(clean_summary_v1_owners(&val, Some(transcript)))
 }
-
-// ── 유형별·직접 요약 (summaries) ────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummarySpec {

@@ -1,4 +1,3 @@
-// 녹음 중 남긴 메모·북마크 한 줄 (대화 내용 사이에 끼어 시각 순으로 보인다)
 import { EditableMark } from "../../MarkEdit";
 import { fmtTime, type Memo } from "../../lib";
 import { t } from "../../i18n";

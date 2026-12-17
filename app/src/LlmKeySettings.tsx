@@ -1,5 +1,3 @@
-// 설정 › AI 요약·질문: 서비스(Upstage·OpenAI·Claude·Gemini·직접 입력)마다 주소·API 키·AI 모델을 따로 두고(등록됨/미등록), 연결 테스트와 기본 공급자를 고른다 (docs/desktop.md §2.14).
-// 키는 입력창에서 Rust로 한 번 가고, 화면에 다시 채우지 않는다. 서비스마다 키를 따로 보관한다. 요약·질문은 등록된 서비스 중에서 그때그때 고른다 (LlmServicePicker).
 import { ProviderLogo } from "@/components/ui/provider-logo";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +44,6 @@ const SERVICE =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[13px] font-medium outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:border-ring aria-pressed:bg-ring/8 aria-pressed:ring-1 aria-pressed:ring-ring/40";
 const FIELD = "w-72";
 
-/** searchActions·searchStatus: 설정 화면이 스마트 검색 묶음에 붙이는 `스마트 검색 상태` 단추와 결과 줄 */
 export function LlmKeySection({ searchActions, searchStatus }: { searchActions?: ReactNode; searchStatus?: ReactNode } = {}) {
   const [cfg, setCfg] = useState<LlmSettings | null>(null);
   const [form, setForm] = useState<LlmForm | null>(null);
@@ -54,7 +51,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   const [msg, setMsg] = useState<Msg | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [models, setModels] = useState<string[]>([]); // 서비스에서 불러온 AI 모델 이름 (고르는 목록)
+  const [models, setModels] = useState<string[]>([]);
   const composing = useRef(false);
   const ids = { url: useId(), key: useId(), model: useId() };
   const { refresh: refreshCaps } = useCapabilities();
@@ -63,9 +60,8 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   const load = () =>
     api.llmSettings().then((s) => {
       setCfg(s);
-      setForm((f) => f ?? formOf(s, s.default)); // 입력 중인 내용은 다시 읽어도 지키지 않는다: 처음 한 번만 채운다
+      setForm((f) => f ?? formOf(s, s.default));
     }, fail);
-  // 키·스마트 검색 방식이 바뀌면 기능 점검(스마트 검색)도 다시 한다
   const changed = () => {
     window.dispatchEvent(new Event(KEY_CHANGED));
     void refreshCaps();
@@ -99,7 +95,6 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
   const ready = keyReady(form.provider, urlText || defaultBaseUrl(form.provider), saved);
   const change = (patch: Partial<LlmForm>) => setForm({ ...form, ...patch });
 
-  /** 검사 → 선택(서비스·주소·AI 모델) 저장 → 입력한 키 저장. 성공하면 true. 키를 입력하지 않았으면 저장된 키를 그대로 둔다 */
   const save = async (needModel = true): Promise<boolean> => {
     const problem = formProblem(form, needModel) ?? (key.trim() || !ready ? keyProblem(key) : null);
     if (problem) {
@@ -110,8 +105,8 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     try {
       await api.llmSettingsSave(form.provider, stored.baseUrl, stored.model);
       if (key.trim()) await api.llmKeySave(form.provider, key);
-      if (key.trim() && cfg.registered.length === 0) await api.llmDefaultSave(form.provider); // 처음 등록한 서비스가 기본이 된다
-      setKey(""); // 저장한 키는 화면에 남기지 않는다
+      if (key.trim() && cfg.registered.length === 0) await api.llmDefaultSave(form.provider);
+      setKey("");
       changed();
       await load();
       return true;
@@ -181,12 +176,11 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
     }
   };
 
-  /** 입력한 내용을 저장한 뒤 서비스가 아는 AI 모델 이름을 불러와 고르게 한다 */
   const loadModels = async () => {
     setBusy(true);
     setMsg({ text: t("AI 모델 목록을 불러오는 중…"), detail: null });
     try {
-      if (!(await save(false))) return; // 목록을 보려는 것이니 AI 모델 이름은 없어도 된다
+      if (!(await save(false))) return;
       const r = await api.llmModels(form.provider);
       if (r.models.length > 0) {
         const list = chatModels(r.models);
@@ -282,7 +276,7 @@ export function LlmKeySection({ searchActions, searchStatus }: { searchActions?:
                 onCompositionStart={() => (composing.current = true)}
                 onCompositionEnd={() => (composing.current = false)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && isImeKey(e.nativeEvent, composing.current)) e.preventDefault(); // 한글 조합 중 Enter는 저장이 아니다
+                  if (e.key === "Enter" && isImeKey(e.nativeEvent, composing.current)) e.preventDefault();
                 }}
                 autoComplete="new-password"
                 autoCapitalize="off"

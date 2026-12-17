@@ -5,7 +5,6 @@ import { CONVERT_ALL_LINE, noteLabel } from "../../recorded";
 import { Progress } from "@/components/ui/progress";
 import { JOB_CARD } from "@/components/sidebar";
 
-// 사이드바의 진행 카드 (App에서 옮김, 동작 그대로): 파일 가져오기 · 녹음 변환 · 변환 전 노트 변환 진행.
 export function SidebarJobs({
   importJob,
   importing,
@@ -23,10 +22,8 @@ export function SidebarJobs({
   convTitle,
 }: {
   importJob: JobState;
-  /** 지금 가져오는 파일 경로 */
   importing: string | null;
   importPct: number | null;
-  /** 가져오기 대기 줄 */
   queue: string[];
   transcribeJob: JobState;
   waitList: unknown[];

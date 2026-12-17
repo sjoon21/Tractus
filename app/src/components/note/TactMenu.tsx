@@ -1,5 +1,3 @@
-// 택트 메뉴 (docs/design/tact.md 3.2): 인사 · 질문 입력 · 패널 동작 줄 · 대화 보기 · ⌘J 안내. 줄은 패널로 가는 지름길이다(app/DESIGN.md Dock 예외).
-// 고르면 닫고 onAction을 부른다. 못 하는 줄은 이유를 title로 말하고 잠근다(gated:). 입력칸이 있어 메뉴가 아니라 대화 상자(role="dialog")다
 import { useState } from "react";
 import { MENU_ITEM } from "@/components/menu";
 import { Tact } from "@/components/ui/tact";

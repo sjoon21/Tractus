@@ -1,5 +1,3 @@
-//! AI 다듬기 제안 생성 규칙·조회·수락/거절 정리 (`src/tractus/polish.py` 1:1 이식).
-
 use crate::difflib::{SequenceMatcher, Tag};
 use crate::fs_compat;
 use crate::minutes;
@@ -370,7 +368,6 @@ pub fn write(
     Ok(path)
 }
 
-/// 아직 정하지 않은 제안 중 지금도 맞는 것(`before == 현재 세그먼트 텍스트`).
 pub fn pending(dir: &Path, transcript: &Value) -> Vec<Value> {
     let raw = match fs::read_to_string(dir.join(FILE)) {
         Ok(s) => s,
@@ -418,7 +415,6 @@ pub fn pending(dir: &Path, transcript: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// 받았거나 버린 제안(`ids`)과 더는 맞지 않는 제안을 `polish.json`에서 뺀다. 남은 수를 돌려주고 0개면 파일을 삭제한다.
 pub fn resolve(dir: &Path, transcript: &Value, ids: &HashSet<String>) -> Result<usize, StoreError> {
     let left: Vec<Value> = pending(dir, transcript)
         .into_iter()

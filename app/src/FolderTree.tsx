@@ -1,5 +1,3 @@
-// 사이드바의 폴더 나무: 폴더를 누르면 그 폴더(와 하위 폴더)의 노트만 목록에 보인다. 노트 줄을 폴더에 끌어 놓으면 옮긴다 (같은 일을 줄의 `…` 메뉴 `폴더로 이동`과 노트 머리의 폴더 단추로도 한다).
-// 폴더 만들기·이름 바꾸기는 줄 안 입력창, 삭제는 확인 대화상자다 (노트는 지우지 않고 상위로 올린다).
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FolderPicker } from "./FolderPicker";
@@ -18,15 +16,14 @@ type Edit = { kind: "create"; parent: string | null } | { kind: "rename"; id: st
 export function FolderTree({ expanded, onToggle, onExpand, notes }: { expanded: ReadonlySet<string>; onToggle: (id: string) => void; onExpand: (id: string) => void; notes: readonly { folder?: string | null }[] }) {
   const org = useOrganize();
   const [edit, setEdit] = useState<Edit | null>(null);
-  const over = useDragOver(); // 끌어 온 노트가 올라와 있는 폴더 ("none"은 폴더 없음 줄)
+  const over = useDragOver();
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const [del, setDel] = useState<{ folder: Folder; own: number; kids: number } | null>(null);
-  const [moving, setMoving] = useState<{ folder: Folder; anchor: HTMLElement } | null>(null); // 폴더 위치 고르기
+  const [moving, setMoving] = useState<{ folder: Folder; anchor: HTMLElement } | null>(null);
   const [busy, setBusy] = useState(false);
   const known = new Set(org.folders.map((f) => f.id));
   const loose = notes.filter((n) => folderOf(n, known) === null).length;
 
-  // 노트 줄을 끌어 이 폴더 줄 위에서 놓으면 옮긴다 (noteDrag.ts: 포인터 이벤트)
   useEffect(
     () =>
       onNoteDrop((id, target) => {

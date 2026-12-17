@@ -1,4 +1,3 @@
-// 사이드바 맨 위 검색창: 입력하면 제목이 맞는 노트가 바로 아래에 뜨고(↑↓·Enter로 열기), 목록에서 고르지 않고 Enter를 누르면 내용 검색(스마트 검색)으로 간다.
 import { useId, useMemo, useState, type RefObject } from "react";
 import type { MeetingInfo } from "./api";
 import { t } from "./i18n";
@@ -10,7 +9,7 @@ import { cn } from "@/components/ui/utils";
 export function QuickFind({ notes, inputRef, onOpen, onSearch }: { notes: readonly MeetingInfo[]; inputRef: RefObject<HTMLInputElement | null>; onOpen: (id: string) => void; onSearch: (q: string) => void }) {
   const [q, setQ] = useState("");
   const [focused, setFocused] = useState(false);
-  const [pick, setPick] = useState(-1); // -1: 고른 노트 없음(Enter = 내용 검색)
+  const [pick, setPick] = useState(-1);
   const id = useId();
   const query = q.trim();
   const hits = useMemo(() => quickMatches(notes, query), [notes, query]);
@@ -54,7 +53,7 @@ export function QuickFind({ notes, inputRef, onOpen, onSearch }: { notes: readon
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return; // 글자 조합 중에는 키를 가로채지 않는다
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             if (!show || !hits.length) return;
             e.preventDefault();

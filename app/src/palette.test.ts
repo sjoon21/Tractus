@@ -22,7 +22,7 @@ describe("묶음", () => {
     expect(s.map((x) => x.title)).toEqual(["노트", "찾기"]);
     expect(s[0].items).toHaveLength(2);
     expect(s[1].items).toEqual([{ kind: "search", q: "예산" }]);
-    expect(paletteSections(NOTES, ACTIONS, "메모").map((x) => x.title)).toEqual(["동작", "찾기"]); // 찾기 말로도 맞는다
+    expect(paletteSections(NOTES, ACTIONS, "메모").map((x) => x.title)).toEqual(["동작", "찾기"]);
   });
 
   test("이 노트의 동작은 맨 앞에, 폴더·태그는 입력이 있을 때만 동작 뒤에", () => {
@@ -31,7 +31,7 @@ describe("묶음", () => {
     expect(paletteSections(NOTES, ACTIONS, "", mine, jumps).map((x) => x.title)).toEqual(["이 노트", "최근 노트", "동작"]);
     expect(paletteSections(NOTES, ACTIONS, "예산", mine, jumps).map((x) => x.title)).toEqual(["노트", "폴더·태그", "찾기"]);
     const rare = act("export-srt", "내보내기: SRT 자막", { typed: true });
-    expect(paletteSections(NOTES, ACTIONS, "", [...mine, rare])[0].items).toHaveLength(2); // 찾을 때만 나온다
+    expect(paletteSections(NOTES, ACTIONS, "", [...mine, rare])[0].items).toHaveLength(2);
     expect(paletteSections(NOTES, ACTIONS, "srt", [...mine, rare])[0].items).toHaveLength(1);
     const md = paletteSections(NOTES, ACTIONS, "md", mine, jumps);
     expect(md[0].title).toBe("이 노트");

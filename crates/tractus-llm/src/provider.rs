@@ -1,5 +1,3 @@
-//! AI 공급자 설정 해석·URL 검증·키 마스킹·HTTP 오류 매핑 (`src/tractus/llm.py` 1:1 이식).
-
 use regex::Regex;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -320,7 +318,6 @@ fn parse_dotenv_line(line: &str) -> Option<(&str, String)> {
     Some((key, v.to_string()))
 }
 
-/// `.env` 한 줄 규칙 (`env._parse` / `app/ask.rs` 동일).
 pub fn dotenv_value(text: &str, key: &str) -> Option<String> {
     text.lines().rev().find_map(|line| {
         let (k, val) = parse_dotenv_line(line)?;
@@ -328,7 +325,6 @@ pub fn dotenv_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-/// `.env` 파일의 모든 비어 있지 않은 키-값 쌍을 파싱한다.
 pub fn resolve_all_env(dirs: &[&Path]) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for dir in dirs.iter().rev() {
@@ -372,7 +368,6 @@ const TRACKED_ENV_KEYS: [&str; 17] = [
     "GEMINI_MODEL",
 ];
 
-/// `overrides` > `process_env` > `dirs` 각각의 `.env.local` > `.env` 계층으로 환경 변수를 조회한다.
 pub fn resolve_env_layers(
     overrides: &[(String, String)],
     dirs: &[&Path],
@@ -403,8 +398,6 @@ pub fn resolve_env_layers(
     map
 }
 
-/// 공급자·모델·API 키를 해석한다 (`llm.resolve_provider` 1:1).
-/// 반환값 `(provider, model, api_key)`에서 loopback `custom` 등은 `api_key`가 빈 문자열일 수 있으며 HTTP 전송 시 `"local"`로 채운다.
 pub fn resolve_provider(
     name: Option<&str>,
     model: Option<&str>,
@@ -617,7 +610,6 @@ fn extract_error_fields(body_str: &str) -> (String, Option<String>, Option<Strin
     (body_str.to_string(), None, None)
 }
 
-/// 오류 본문에서 `(message, error_code)`를 뽑는다 (`llm._hint` + `error.code`).
 pub fn extract_hint_and_code(body_str: &str) -> (String, Option<String>) {
     let (msg, code, _) = extract_error_fields(body_str);
     (msg, code)
@@ -631,7 +623,6 @@ fn is_auth_fields(code: Option<&str>, err_type: Option<&str>, raw_msg: &str) -> 
         || AUTH_RE.is_match(raw_msg)
 }
 
-/// 응답 본문이 인증 실패를 나타내는지 판별한다 (구조화된 오류 코드/타입 우선, 좁은 문구 보조).
 pub fn is_auth_error_body(body_str: &str) -> bool {
     let (raw_msg, code, err_type) = extract_error_fields(body_str);
     is_auth_fields(code.as_deref(), err_type.as_deref(), &raw_msg)

@@ -1,5 +1,3 @@
-//! 글만 있는 노트에 녹음 덧붙이기 (`src/tractus/attach.py` 1:1 이식).
-
 use crate::deferred::BUILT_KEYS;
 use crate::fs_compat;
 use crate::notes::derive_lines;
@@ -303,7 +301,6 @@ pub fn remap_generic(
     Ok(())
 }
 
-/// `([ \t]*)\[((?:[0-9A-Z]{26}#)?)(s\d{4})\]` 패턴을 `idmap`에 따라 치환한다.
 fn remap_answer_citations(
     answer: &str,
     meeting_id: &str,

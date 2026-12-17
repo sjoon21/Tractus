@@ -1,5 +1,3 @@
-//! Python `models_registry` · `models_install` · `mcp_server` 결과(`phase1e.json`)와 Rust 구현을 대조한다.
-
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;

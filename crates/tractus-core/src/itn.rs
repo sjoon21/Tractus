@@ -1,6 +1,3 @@
-//! 한국어 숫자 표기 바꾸기(ITN): `src/tractus/itn.py`의 1:1 순수 Rust 이식.
-//! 음성 인식이 한글로 적은 한자어 수를 숫자로 바꾼다 ("삼십 프로" → "30프로", "이천이십육 년" → "2026년").
-
 const DIGITS: &[(&str, u64)] = &[
     ("영", 0),
     ("공", 0),
@@ -18,7 +15,6 @@ const DIGITS: &[(&str, u64)] = &[
 const SMALL: &[(&str, u64)] = &[("십", 10), ("백", 100), ("천", 1000)];
 const BIG: &[(&str, u64)] = &[("만", 10_000), ("억", 100_000_000), ("조", 1_000_000_000_000)];
 
-/// `itn.py`의 `UNITS`를 길이(글자 수) 내림차순으로 정렬한 목록.
 const UNITS: &[&str] = &[
     "퍼센트", "바이트", "페이지", "포인트", "라운드",
     "개월", "년도", "시간", "주년", "주차", "번째", "차례", "회차", "프로", "킬로", "미터", "센티", "밀리", "그램", "리터", "기가", "메가", "테라", "인분", "군데", "종류", "단계", "년생", "학년", "학기", "분기", "시즌", "버전", "레벨",
@@ -62,7 +58,6 @@ fn is_hangul_syllable(c: char) -> bool {
     ('가'..='힣').contains(&c)
 }
 
-/// 한자어 수 → `[(만 미만 값, 큰 단위 글자 또는 '\0')]`. 수의 모양이 아니면 `None`.
 pub fn parse(run: &str) -> Option<Vec<(u64, Option<char>)>> {
     let mut groups: Vec<(u64, Option<char>)> = Vec::new();
     let mut cur: u64 = 0;
@@ -118,10 +113,7 @@ pub fn render(groups: &[(u64, Option<char>)]) -> String {
         .join(" ")
 }
 
-/// `text[pos..]`에서 `_RUN` 정규식과 동일하게 최장 매치를 찾는다.
-/// 반환: `(run_end, space_str, unit_opt, match_end)` (모두 `text`의 바이트 오프셋).
 fn match_run(text: &str, pos: usize) -> Option<(usize, bool, Option<&'static str>, usize)> {
-    // lookbehind: `(?<![가-힣0-9])`
     if let Some(prev) = text[..pos].chars().next_back() {
         if is_hangul_syllable(prev) || prev.is_ascii_digit() {
             return None;
@@ -132,7 +124,6 @@ fn match_run(text: &str, pos: usize) -> Option<(usize, bool, Option<&'static str
         return None;
     }
 
-    // Group 1: `(?:[_N]*[만억조] )*[_N]+` (탐욕 매치)
     let mut end = pos;
     loop {
         while let Some(c) = text[end..].chars().next() {
@@ -142,7 +133,6 @@ fn match_run(text: &str, pos: usize) -> Option<(usize, bool, Option<&'static str
                 break;
             }
         }
-        // 직전 글자가 만|억|조이고 바로 뒤가 " " + [_N] 이면 이어 붙인다.
         let ended_with_big = text[pos..end].chars().next_back().is_some_and(is_big_char);
         if ended_with_big && text[end..].starts_with(' ') {
             if let Some(next_after_space) = text[end + 1..].chars().next() {
@@ -230,7 +220,6 @@ fn replace_match(text: &str, pos: usize, run_end: usize, has_space: bool, unit: 
     }
 }
 
-/// 음성 인식 결과 한 줄의 한자어 수를 숫자로. 한글이 없으면 그대로.
 pub fn korean_numbers(text: &str) -> String {
     if !text.chars().any(is_hangul_syllable) {
         return text.to_string();

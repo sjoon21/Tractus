@@ -11,8 +11,8 @@ describe("시작하기 목록", () => {
     const done = (s = fresh, notes: MeetingInfo[] = [], ok = false) => onboardSteps(s, notes, ok).filter((x) => x.done).map((x) => x.id);
     expect(done()).toEqual([]);
     expect(done(fresh, [], true)).toEqual(["models"]);
-    expect(done(fresh, [note({ sample: true })])).toEqual([]); // 예시 노트는 내 첫 녹음이 아니다
-    expect(done(fresh, [note({ kind: "memo" })])).toEqual([]); // 메모도 녹음이 아니다
+    expect(done(fresh, [note({ sample: true })])).toEqual([]);
+    expect(done(fresh, [note({ kind: "memo" })])).toEqual([]);
     expect(done(fresh, [note({})])).toEqual(["record"]);
     expect(done({ ...fresh, sampleOpened: true, enhancedSeen: true })).toEqual(["sample", "enhance"]);
   });

@@ -1,27 +1,20 @@
-// 택트가 먼저 말 걸기 (docs/design/tact.md 3.4, 6절 7·8번): 변환이 막 끝난 노트에서 이 기기가 이미 아는 사실(개수)만 말하고, AI 일은 제안만 한다.
-// 노트 내용은 사용자가 단추를 눌러야 AI 공급자로 나간다. 같은 노트에 같은 제안은 한 번 (hintDismiss.ts에 기록).
 import { t } from "../i18n";
 
 export type OfferKind = "summary" | "enhance";
 
 export interface OfferInput {
   justConverted: boolean;
-  /** 설정의 `택트가 먼저 말 걸기` (tact/prefs.readTalk) */
   talk: boolean;
   recording: boolean;
-  /** 등록된 AI 공급자가 있다: 없으면 제안하지 않는다(키를 넣으라고 조르지 않는다) */
   hasProvider: boolean;
   segments: number;
   speakers: number;
-  /** 녹음 중 메모 개수 */
   memos: number;
-  /** 이 노트에 이 제안을 이미 했는가 */
   offered: (kind: OfferKind) => boolean;
 }
 
 export const INTRO = t("안녕하세요, 택트예요. 이 노트에 대해 묻거나 요약을 맡겨 주세요.");
 
-/** 녹음 중 메모 개수: 북마크(kind "bookmark")는 세지 않는다 */
 export const recordingMemos = (marks: { kind: string }[]) => marks.filter((m) => m.kind === "memo").length;
 
 export const offerKey = (kind: OfferKind, noteId: string) => `tractus.hint.tact.${kind}.${noteId}`;

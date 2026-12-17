@@ -1,5 +1,3 @@
-// 설정 › 스마트 검색 엔진: 로컬 KURE-v3(기본·추천) 또는 Qwen3-Embedding 0.6B(macOS 경량·다국어).
-// 엔진을 바꾸면 기존 노트의 스마트 검색 정보를 새 엔진으로 다시 만든다: 바꾸기 전에 한 번 확인하고, 조용한 갱신(indexer)을 바로 깨운다.
 import { useId, useState, type ReactNode } from "react";
 import { Row, Section } from "@/components/ui/section";
 import { Select } from "@/components/ui/select";
@@ -20,7 +18,6 @@ import {
   type EmbeddingChoice,
 } from "./llmKey";
 
-/** actions·status: 설정 화면이 붙이는 `스마트 검색 상태` 단추와 결과 줄 */
 export function EmbeddingSection({ cfg, onChanged, actions, status }: { cfg: LlmSettings; onChanged: () => Promise<void>; actions?: ReactNode; status?: ReactNode }) {
   const id = useId();
   const [pending, setPending] = useState<EmbeddingChoice | null>(null);

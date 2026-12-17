@@ -1,4 +1,3 @@
-// ⌘K 빠른 실행 (WORDS.md §4.30)
 import type { Dict } from "../i18n";
 
 export default {

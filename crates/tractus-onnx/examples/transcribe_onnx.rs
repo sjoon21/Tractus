@@ -1,5 +1,3 @@
-//! 실모델 E2E 검증용 CLI 예제: 16kHz 모노 PCM16 WAV를 읽고 VAD + Qwen3-ASR ONNX 추론 결과를 JSON으로 출력한다.
-
 use serde::Serialize;
 use std::env;
 use std::fs::File;

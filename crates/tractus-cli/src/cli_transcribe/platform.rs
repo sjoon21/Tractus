@@ -1,5 +1,3 @@
-//! 플랫폼별 로컬 ML 백엔드 어댑터 (macOS: `tractus-mlx`, 그 외: `tractus-onnx`).
-
 #[cfg(target_os = "macos")]
 mod imp {
     use super::super::*;

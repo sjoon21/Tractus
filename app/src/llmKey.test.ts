@@ -77,7 +77,7 @@ describe("서비스 표", () => {
   it("says where to get each key and what is sent, briefly", () => {
     expect(PROVIDER_NOTE.claude).toContain("console.anthropic.com");
     expect(PRIVACY_NOTE).toContain("노트 내용이 선택한 AI 공급자로 전송됩니다");
-    expect(PRIVACY_NOTE).not.toMatch(/TRACTUS_/); // 환경변수 이름은 화면에 쓰지 않는다
+    expect(PRIVACY_NOTE).not.toMatch(/TRACTUS_/);
   });
 });
 
@@ -109,7 +109,7 @@ describe("loopback and warnings", () => {
     expect(baseUrlWarning("http://127.0.0.1:8080")).toBeNull();
     expect(baseUrlWarning("https://gw.example.com/v1")).toBeNull();
     expect(baseUrlWarning("http://gw.example.com/v1")).toBe(HTTP_WARNING);
-    expect(baseUrlWarning("http://192.168.0.5:8000/v1")).toBe(HTTP_WARNING); // 사내망도 경고한다
+    expect(baseUrlWarning("http://192.168.0.5:8000/v1")).toBe(HTTP_WARNING);
     expect(baseUrlWarning("")).toBeNull();
   });
 });
@@ -130,10 +130,10 @@ describe("formProblem", () => {
     expect(formProblem(f("upstage"))).toBeNull();
     expect(formProblem(f("claude", defaultBaseUrl("claude")))).toBeNull();
     expect(formProblem(f("openai"))).toBe("AI 모델 이름을 입력하세요.");
-    expect(formProblem(f("gemini", "", "  "))).toBeNull(); // gemini-flash-latest가 기본이다
+    expect(formProblem(f("gemini", "", "  "))).toBeNull();
     expect(formProblem(f("openai", "", "  "))).toBe("AI 모델 이름을 입력하세요.");
-    expect(formProblem(f("openai"), false)).toBeNull(); // AI 모델 목록을 불러올 때는 이름이 없어도 된다
-    expect(formProblem(f("custom", "", ""), false)).toBe("공급자 주소를 입력하세요."); // 주소는 그래도 필요하다
+    expect(formProblem(f("openai"), false)).toBeNull();
+    expect(formProblem(f("custom", "", ""), false)).toBe("공급자 주소를 입력하세요.");
     expect(formProblem(f("openai", "", "gpt-x"))).toBeNull();
   });
   it("needs an address and a model for the custom service", () => {
@@ -152,7 +152,7 @@ describe("formProblem", () => {
 describe("saving and showing the form", () => {
   it("stores empty when the address or model equals the service default", () => {
     expect(toStored({ provider: "claude", baseUrl: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5" })).toEqual({ baseUrl: "", model: "" });
-    expect(toStored({ provider: "claude", baseUrl: "https://api.anthropic.com/v1/", model: " claude-x " })).toEqual({ baseUrl: "", model: "claude-x" }); // 끝의 /는 같은 주소
+    expect(toStored({ provider: "claude", baseUrl: "https://api.anthropic.com/v1/", model: " claude-x " })).toEqual({ baseUrl: "", model: "claude-x" });
     expect(toStored({ provider: "openai", baseUrl: "https://gw.example.com/v1/", model: "gpt-x" })).toEqual({ baseUrl: "https://gw.example.com/v1", model: "gpt-x" });
     expect(toStored({ provider: "custom", baseUrl: "http://localhost:11434/v1", model: "llama" })).toEqual({ baseUrl: "http://localhost:11434/v1", model: "llama" });
   });
@@ -175,7 +175,7 @@ describe("keyReady and summaries", () => {
     expect(keyReady("claude", "", true)).toBe(true);
     expect(keyReady("custom", "http://localhost:11434/v1", false)).toBe(true);
     expect(keyReady("custom", "https://gw.example.com/v1", false)).toBe(false);
-    expect(keyReady("openai", "http://localhost:11434/v1", false)).toBe(false); // 직접 입력만 키 없이
+    expect(keyReady("openai", "http://localhost:11434/v1", false)).toBe(false);
   });
   it("words the test result", () => {
     expect(testOkText({ host: "api.anthropic.com", latency_ms: 412 })).toBe("연결되었습니다 (api.anthropic.com, 412ms)");
@@ -236,7 +236,7 @@ describe("providerDisplayName and provider error attribution", () => {
 describe("요약·질문마다 서비스 고르기", () => {
   it("uses the remembered service only while it is still registered, otherwise the default", () => {
     expect(pickService(["upstage", "gemini"], "upstage", "gemini")).toBe("gemini");
-    expect(pickService(["upstage", "gemini"], "upstage", "claude")).toBe("upstage"); // 키를 지운 서비스
+    expect(pickService(["upstage", "gemini"], "upstage", "claude")).toBe("upstage");
     expect(pickService(["upstage", "gemini"], "upstage", null)).toBe("upstage");
   });
   it("shows the dropdown only for two or more registered services, and not when the environment decides", () => {

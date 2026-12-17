@@ -1,22 +1,12 @@
 #!/usr/bin/env bash
-# Windows 설치본에 넣는 최소 LGPL ffmpeg.exe 를 직접 빌드한다 (2026-11-30 소유자 결정, docs/windows/README.md "ffmpeg").
-# Linux(ubuntu)에서 mingw-w64 로 크로스 컴파일한 정적 x86_64 exe 하나다. 결과는 실행하지 않고(호스트가 Linux) 문자열만 검사한다.
-#   - LGPL-2.1+ 만: --enable-gpl·--enable-nonfree·--enable-version3 를 쓰지 않고, exe 안의 configure 문자열로 다시 확인한다.
-#   - 음성 디코더는 손으로 고르지 않는다: libavcodec/allcodecs.c 의 audio·PCM·DPCM·ADPCM 절 전부(외부 라이브러리 절 제외), 디먹서 전부,
-#     음성 코덱 ID 를 하나라도 다루는 파서 전부. 동영상 디코더·인코더, avdevice, swscale, 네트워크, ffplay·ffprobe 는 없다.
-#   - 먹서·필터·인코더는 코어가 쓰는 인수(src/tractus/audio.py)만큼: pcm_f32le(-f f32le)·ogg(audio.ogg, libopus), amix(여러 트랙),
-#     aresample(-ar·-ac, libopus 48kHz)·aformat·anull·atrim(ffmpeg 프로그램이 넣는 것), pcm_f32le·libopus 인코더, file·pipe 프로토콜.
-# 결과(<out>): ffmpeg.exe, licenses/(LGPL-2.1 전문·FFmpeg LICENSE.md·libopus COPYING·BUILD.txt), source/(같은 판 소스 tarball 둘 + 이 스크립트).
-# source/ 는 설치본에 넣지 않고 같은 GitHub 릴리스에 올린다(LGPL 2.1 §6, 릴리스 단계 몫).
-# 판을 올릴 때: 아래 두 판과 sha256 을 공식 사이트(ffmpeg.org/releases 서명 확인, downloads.xiph.org/releases/opus/SHA256SUMS.txt)에서 옮긴다.
 set -euo pipefail
 
 FFMPEG_VER="9.1"
-FFMPEG_SHA256="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"  # ffmpeg-9.1.tar.xz, .asc 서명(FCF986EA…D67658D8) 확인
+FFMPEG_SHA256="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
 OPUS_VER="1.6.1"
-OPUS_SHA256="6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"    # opus-1.6.1.tar.gz, xiph SHA256SUMS.txt
+OPUS_SHA256="6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
 HOST="x86_64-w64-mingw32"
-CC="$HOST-gcc-win32"  # win32 스레드 모델: winpthreads 를 링크하지 않는다 (스레드는 --enable-w32threads)
+CC="$HOST-gcc-win32"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 OUT="$REPO/dist/ffmpeg-windows"
@@ -35,7 +25,7 @@ mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd -P)"
 SRC="$OUT/source"; WORK="$OUT/.build"; PREFIX="$WORK/prefix"
 rm -rf "$WORK" "$OUT/licenses" "$OUT/ffmpeg.exe"; mkdir -p "$SRC" "$WORK" "$OUT/licenses"
 
-fetch() {  # fetch <url> <sha256>: 받아 두었으면 다시 받지 않는다
+fetch() {
   local f="$SRC/$(basename "$1")"
   { [ -f "$f" ] && echo "$2  $f" | sha256sum -c --status; } || curl -sSfL --retry 3 -o "$f" "$1"
   echo "$2  $f" | sha256sum -c --status || { echo "sha256 이 맞지 않습니다: $f" >&2; exit 1; }
@@ -86,7 +76,6 @@ CONFIGURE=(--target-os=mingw32 --arch=x86_64 --cross-prefix="$HOST-" --cc="$CC" 
   --enable-filter=amix,aresample,aformat,anull,atrim --enable-protocol=file,pipe)
 (cd "$WORK/ffmpeg-$FFMPEG_VER" && PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure "${CONFIGURE[@]}" >"$WORK/configure.log" \
    || { tail -30 ffbuild/config.log >&2; exit 1; })
-# configure 는 모르는 구성 요소 이름을 말없이 넘긴다: 코어가 쓰는 것이 실제로 켜졌는지 생성된 목록에서 본다
 for want in libavformat/muxer_list.c:ff_pcm_f32le_muxer libavformat/muxer_list.c:ff_ogg_muxer \
             libavcodec/codec_list.c:ff_pcm_f32le_encoder libavcodec/codec_list.c:ff_libopus_encoder \
             libavfilter/filter_list.c:ff_af_amix libavfilter/filter_list.c:ff_af_aresample libavfilter/filter_list.c:ff_af_aformat \
@@ -98,7 +87,8 @@ cp "$WORK/ffmpeg-$FFMPEG_VER/ffmpeg.exe" "$OUT/"
 "$HOST-strip" "$OUT/ffmpeg.exe"
 
 echo "== LGPL 검사 (exe 안의 configure 문자열, 실행하지 않음)"
-CONF_STR="$(grep -ao -- '--target-os=mingw32[ -~]*' "$OUT/ffmpeg.exe" | sed -n 1p)"  # head 는 grep 을 SIGPIPE 로 끊어 pipefail 에 걸린다
+# Quirk: head는 grep을 SIGPIPE로 끊어 pipefail에 걸린다.
+CONF_STR="$(grep -ao -- '--target-os=mingw32[ -~]*' "$OUT/ffmpeg.exe" | sed -n 1p)"
 [ -n "$CONF_STR" ] || { echo "exe 에서 configure 문자열을 찾지 못했습니다" >&2; exit 1; }
 for bad in --enable-gpl --enable-nonfree --enable-version3; do
   if grep -aq -- "$bad" "$OUT/ffmpeg.exe"; then echo "$bad 빌드입니다. LGPL-2.1+ 만 넣습니다" >&2; exit 1; fi

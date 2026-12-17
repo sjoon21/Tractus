@@ -30,7 +30,6 @@ describe("변환 줄", () => {
   });
 
   test("실패한 노트도 줄은 이어진다: 넘어가는 규칙이 성공과 같다 (실패 알림은 화면이 따로 한다)", () => {
-    // 실패는 상태를 바꾸지 않고 advance만 부른다
     const s = convertAdvance(convertEnqueue(IDLE_CONVERT, ["bad", "good"]));
     expect(s.current).toBe("good");
   });
@@ -45,7 +44,7 @@ describe("변환 줄", () => {
     expect(convertSlot(s, "a", true)).toBe("running");
     expect(convertSlot(s, "a", false)).toBe("queued");
     expect(convertSlot(s, "b", false)).toBe("queued");
-    expect(convertSlot(s, "b", true)).toBe("queued"); // 돌고 있는 것은 a다
+    expect(convertSlot(s, "b", true)).toBe("queued");
     expect(convertSlot(s, "z", true)).toBeNull();
     expect(convertSlot(IDLE_CONVERT, "a", false)).toBeNull();
   });

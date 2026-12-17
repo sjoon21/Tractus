@@ -1,5 +1,3 @@
-//! 변환 작업(`.job.json`·`.chunks.jsonl`) 이어하기 및 `transcript.json` 초기 조립.
-
 use super::{
     is_memo, is_recorded, json_pretty_1, read_transcript, runtime_of, save_transcript, DocWords,
     StoreError, CHUNKS_FILE, JOB_FILE, SCHEMA_VERSION, SR,
@@ -132,7 +130,6 @@ struct ChunkLine {
     repaired: bool,
 }
 
-/// 진행 중인 전사 작업(`.job.json` + `.chunks.jsonl`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Job {
     pub dir: PathBuf,
@@ -227,7 +224,6 @@ impl Job {
             .create(true)
             .append(true)
             .open(self.dir.join(CHUNKS_FILE))?;
-        // 직전 기록이 잘려 줄바꿈 없이 끝났더라도 새 줄에서 시작해 다음 재개 때 살린다.
         writeln!(f, "\n{line}")?;
         f.sync_data()?;
         Ok(())

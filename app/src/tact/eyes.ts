@@ -1,4 +1,3 @@
-// bot-lab에서 옮김 (docs/design/tact.md)
 import { clamp, lerp, noise, r2 } from "./math";
 
 export interface HeadGaze {
@@ -10,13 +9,9 @@ export interface HeadGaze {
 export interface EyeSpec {
   w: number;
   h: number;
-  /** 1 = fully open, 0 = closed */
   open: number;
-  /** 0..1 기쁜 반원(^) 쪽으로 */
   arc: number;
-  /** 0..1 가는 틈(집중) 쪽으로 */
   slit: number;
-  /** 0..1 아래 눈꺼풀을 올려 찡그림(두 눈이 따로 갖는다) */
   squint: number;
   tilt: number;
 }
@@ -44,7 +39,6 @@ function spin(u: Vec3, v: Vec3, angle: number): [Vec3, Vec3] {
   ];
 }
 
-/** Pseudo-3D spherical tangent projection for the two eyes. */
 export function projectEyes(gaze: HeadGaze, scale: number, splitDeg = 16.5): [EyePose, EyePose] {
   let f: Vec3 = [0, 0, 1];
   let right: Vec3 = [1, 0, 0];
@@ -70,17 +64,12 @@ export function projectEyes(gaze: HeadGaze, scale: number, splitDeg = 16.5): [Ey
   return [build(-1), build(1)];
 }
 
-/** seed마다 다른 시계 위상(초). 부품은 시계를 여기서 시작하고, 깜빡임 칸도 여기에 맞춘다(그래서 시작 순간에는 감지 않는다) */
 export const seedPhase = (seed: number): number => noise(seed, -1) * 10;
 
 const BLINK_CELL = 4.2;
 const BLINK_DUR = 0.18;
 const DOUBLE_GAP = 0.3;
 
-/**
- * 눈꺼풀(1 = 뜸, 0 = 감음). 4.2/rate초 칸마다 한 번, 칸 안의 자리는 seed로 정한다.
- * 0.18초 중 45%는 감고 55%는 뜬다. 20%는 0.3초 뒤에 한 번 더 깜빡인다. 칸 앞 0.5초에는 깜빡이지 않는다
- */
 export function blinkAt(seed: number, t: number, rate = 1): number {
   const cell = BLINK_CELL / rate;
   const u = t - seedPhase(seed);
@@ -94,13 +83,10 @@ export function blinkAt(seed: number, t: number, rate = 1): number {
   return 1;
 }
 
-// 눈 모양: 알약·기쁜 반원·가는 틈을 같은 40점(위 가운데에서 시계 방향, 길이로 다시 샘플링)으로 만들어
-// 점마다 섞는다. 그래서 어떤 표정 사이도 바꿔치기 없이 이어진다(개선안 2위)
 const N = 40;
 const DENSE = 48;
 type Pt = [x: number, y: number, mid: number];
 
-/** 가로 반폭 rx, 가운데 선 mid(u), 위아래 반두께 hw(u)(u = x/rx)로 정한 닫힌 모양을 길이 기준 N점으로 */
 function outline(rx: number, mid: (u: number) => number, hw: (u: number) => number): Pt[] {
   const dense: Pt[] = [];
   for (let j = 0; j < DENSE * 4; j++) {
@@ -133,14 +119,9 @@ const slit = (w: number): Pt[] => outline(w * 0.62, () => 0, (u) => w * 0.2 * Ma
 const arc = (w: number, h: number): Pt[] => {
   const rx = w * 0.72;
   const arch = h * 0.38;
-  // 가파른 끝에서도 띠가 가늘어지지 않게 기울기만큼 세로 두께를 늘린다
   return outline(rx, (u) => arch * (u * u - 0.5), (u) => w * 0.17 * Math.sqrt(Math.max(0, 1 - u * u)) * Math.hypot(1, (2 * arch * u) / rx));
 };
 
-/**
- * 눈 윤곽 N점(눈 가운데가 원점). 모양은 arc·slit 비율로 섞고(나머지는 알약), 두께는 가운데 선에서 잰다.
- * squint는 아래 눈꺼풀을 올리고, open(깜빡임 포함)은 가운데 선 쪽으로 감는다. 두께는 minThick(뷰박스 단위)·w*0.22보다 얇아지지 않는다.
- */
 export function eyePoints(spec: Pick<EyeSpec, "arc" | "slit" | "squint">, w: number, h: number, open: number, minThick = 0): [number, number][] {
   let wa = clamp(spec.arc, 0, 1);
   let ws = clamp(spec.slit, 0, 1);
@@ -160,7 +141,6 @@ export function eyePoints(spec: Pick<EyeSpec, "arc" | "slit" | "squint">, w: num
   return pts.map(([x, , m], i) => [x, m + dev[i]! * k]);
 }
 
-/** 점들을 이웃 중점을 잇는 Q 곡선으로 닫는다(점 수가 같아 path 구조가 표정마다 같다) */
 export function eyeOutline(spec: Pick<EyeSpec, "arc" | "slit" | "squint">, w: number, h: number, open: number, minThick = 0): string {
   const p = eyePoints(spec, w, h, open, minThick);
   const mid = (a: [number, number], b: [number, number]) => `${r2((a[0] + b[0]) / 2)} ${r2((a[1] + b[1]) / 2)}`;

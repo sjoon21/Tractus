@@ -1,7 +1,3 @@
-//! 목소리 프로필 (Phase 7.1 + 2-B, docs/desktop.md §2.7).
-//! 등록·삭제·목록 조회는 `tractus-core`·`tractus-onnx`를 프로세스 안에서 직접 호출한다.
-//! 벡터는 `$TRACTUS_HOME/voices.json`(권한 `0o600`)에만 두고 앱 IPC·응답·로그로 내보내지 않는다.
-
 use super::{blocking, is_meeting_id, is_tagged, meetings, AppState, BusyGuard};
 use crate::edits::map_store_err;
 use crate::i18n::{doc_words, model_words, t, tv};
@@ -24,7 +20,6 @@ use tractus_mlx::onnx_mlx::CamppMlxEmbedder as PlatformCamppEmbedder;
 #[cfg(not(target_os = "macos"))]
 use tractus_onnx::campp::CamppEmbedder as PlatformCamppEmbedder;
 
-/// 등록된 사람 한 명. samples는 저장된 목소리 표본 수(최대 5)
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Person {
     pub id: String,
@@ -36,9 +31,7 @@ pub struct Person {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct VoiceList {
     pub people: Vec<Person>,
-    /// voices.json의 임베딩 모델이 지금 모델과 달라 맞춰 보지 않는다 → 다시 등록해야 한다
     pub needs_reenroll: bool,
-    /// 목소리 인식 모델 파일을 지금 쓸 수 있는지
     pub model_present: bool,
 }
 
@@ -243,7 +236,6 @@ pub async fn voices_list(state: State<'_, AppState>) -> Result<VoiceList, String
     blocking(move || list_sync(&home, &models_dir)).await
 }
 
-/// 이름 바꾸기 + 목소리 기억하기 한 번에 (rename까지 처리한다). 고친 회의와 그 사람의 표본 수를 돌려준다
 #[tauri::command]
 pub async fn voices_enroll(
     state: State<'_, AppState>,
@@ -264,7 +256,6 @@ pub async fn voices_enroll(
     .await
 }
 
-/// 지운 사람 수
 #[tauri::command]
 pub async fn voices_forget(state: State<'_, AppState>, id: String) -> Result<u64, String> {
     validate_forget_id(&id)?;
@@ -360,7 +351,6 @@ mod tests {
                 model_present: false,
             }
         );
-        // 앱으로 넘기는 JSON에 생체 벡터(embedding)가 절대 없다
         assert!(!serde_json::to_string(&listed).unwrap().contains("embedding"));
 
         assert_eq!(forget_sync(&home, p1).unwrap(), 1);
@@ -369,7 +359,6 @@ mod tests {
         let tr_after = read_transcript(&m1).unwrap();
         assert!(tr_after["speakers"]["S1"].get("suggested").is_none());
 
-        // 깨진 voices.json은 오류
         fs::write(home.join("voices.json"), "{bad").unwrap();
         assert!(list_sync(&home, &models).is_err());
 

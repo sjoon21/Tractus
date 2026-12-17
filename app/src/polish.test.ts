@@ -79,7 +79,7 @@ describe("nextSuggestion·suggestionMarks", () => {
   it("정한 줄 다음 제안으로 가고, 끝이면 처음으로 돌아간다", () => {
     expect(nextSuggestion(segs, live)).toBe("s0002");
     expect(nextSuggestion(segs, live, "s0002")).toBe("s0004");
-    expect(nextSuggestion(segs, live, "s0003")).toBe("s0004"); // 방금 정해 목록에서 빠진 줄 기준
+    expect(nextSuggestion(segs, live, "s0003")).toBe("s0004");
     expect(nextSuggestion(segs, live, "s0004")).toBe("s0002");
   });
   it("남은 제안이 없으면 undefined", () => {

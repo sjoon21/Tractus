@@ -1,29 +1,19 @@
-//! Python `str` · `re \s` 공백 및 줄바꿈 규칙 복제.
-//! Python 코어와 공존하는 동안 경계 문자(전각 공백, ASCII 제어 구분자 `\x1c`–`\x1f`, `\u{2028}` 등)에서 결과가 어긋나지 않게 맞춘다.
-
-/// Python `str.isspace()` / `re` `\s`와 같은 공백 판정.
-/// Rust `char::is_whitespace()`는 `\x1c`–`\x1f`를 포함하지 않으므로 명시적으로 더한다.
 pub fn is_py_space(c: char) -> bool {
     c.is_whitespace() || ('\u{001c}'..='\u{001f}').contains(&c)
 }
 
-/// Python `str.strip()`
 pub fn py_strip(s: &str) -> &str {
     s.trim_matches(is_py_space)
 }
 
-/// Python `str.split()` (연속 공백을 하나로 보고 빈 조각 제외)
 pub fn py_split_ws(s: &str) -> Vec<&str> {
     s.split(is_py_space).filter(|part| !part.is_empty()).collect()
 }
 
-/// Python `" ".join(s.split())`
 pub fn py_collapse_ws(s: &str) -> String {
     py_split_ws(s).join(" ")
 }
 
-/// Python `str.splitlines()` (끝 줄바꿈 뒤의 빈 조각을 넣지 않는다).
-/// 경계: `\r\n`, `\n`, `\r`, `\x0b`, `\x0c`, `\x1c`, `\x1d`, `\x1e`, `\u{85}`, `\u{2028}`, `\u{2029}`.
 pub fn py_splitlines(s: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -57,8 +47,6 @@ pub fn py_splitlines(s: &str) -> Vec<&str> {
     out
 }
 
-/// Unicode General Category `Cf` (서식 문자) 판정.
-/// 눈에 보이지 않는 문자(폭 없는 공백·BOM 등)를 걸러 태그·폴더 이름 비교에 쓴다.
 pub fn is_unicode_cf(c: char) -> bool {
     matches!(
         c as u32,
@@ -86,14 +74,12 @@ pub fn is_unicode_cf(c: char) -> bool {
     )
 }
 
-/// ZWJ(`\u{200D}`)만 남기고 Unicode `Cf` 서식 문자를 뺀다 (`organize._visible`).
 pub fn strip_cf_keep_zwj(s: &str) -> String {
     s.chars()
         .filter(|&c| c == '\u{200d}' || !is_unicode_cf(c))
         .collect()
 }
 
-/// Python `str.casefold()` 중 `char::to_lowercase()`와 다른 코드포인트 표(정렬 유지).
 const CASEFOLD_DELTA: &[(char, &str)] = &[
     ('\u{b5}', "\u{3bc}"),
     ('\u{df}', "\u{73}\u{73}"),
@@ -222,7 +208,6 @@ const CASEFOLD_DELTA: &[(char, &str)] = &[
     ('\u{fb17}', "\u{574}\u{56d}"),
 ];
 
-/// Python `str.casefold()`.
 pub fn py_casefold(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -248,7 +233,6 @@ pub fn py_casefold(s: &str) -> String {
     out
 }
 
-/// Unicode General Category `P*` 범위표 (Python `unicodedata.category(c).startswith("P")`).
 const UNICODE_PUNCT_RANGES: &[(u32, u32)] = &[
     (0x0021, 0x0023), (0x0025, 0x002a), (0x002c, 0x002f), (0x003a, 0x003b), (0x003f, 0x0040),
     (0x005b, 0x005d), (0x005f, 0x005f), (0x007b, 0x007b), (0x007d, 0x007d), (0x00a1, 0x00a1),
@@ -294,7 +278,6 @@ const UNICODE_PUNCT_RANGES: &[(u32, u32)] = &[
     (0x1e95e, 0x1e95f),
 ];
 
-/// Unicode General Category `Nd` 범위표 (Python `re` `\d`).
 const UNICODE_ND_RANGES: &[(u32, u32)] = &[
     (0x0030, 0x0039), (0x0660, 0x0669), (0x06f0, 0x06f9), (0x07c0, 0x07c9), (0x0966, 0x096f),
     (0x09e6, 0x09ef), (0x0a66, 0x0a6f), (0x0ae6, 0x0aef), (0x0b66, 0x0b6f), (0x0be6, 0x0bef),
@@ -318,18 +301,14 @@ fn in_ranges(code: u32, ranges: &[(u32, u32)]) -> bool {
     idx > 0 && code <= ranges[idx - 1].1
 }
 
-/// Python `unicodedata.category(c).startswith("P")`.
 pub fn is_unicode_punctuation(c: char) -> bool {
     in_ranges(c as u32, UNICODE_PUNCT_RANGES)
 }
 
-/// Python `re` `\d` (Unicode `Nd`).
 pub fn is_unicode_digit(c: char) -> bool {
     c.is_ascii_digit() || in_ranges(c as u32, UNICODE_ND_RANGES)
 }
 
-/// ISO 8601 문자열(예: `2026-10-02T14:00:00+09:00`, `Z`, 공백 구분, naive, `YYYY-MM-DD`)을 해석한다.
-/// 오프셋이 없으면 로컬 타임존으로 붙인다 (`datetime.fromisoformat` + `.strftime`/`.timestamp()` 호환).
 pub fn parse_iso_dt(raw: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     use chrono::{DateTime, FixedOffset, Local, NaiveDate, NaiveDateTime, TimeZone};
 
@@ -370,7 +349,6 @@ pub fn parse_iso_dt(raw: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> 
         let local_dt = Local.from_local_datetime(&ndt).earliest()?;
         return Some(local_dt.fixed_offset());
     }
-    // Check explicit numeric offset like +0900
     if let Ok(dt) = DateTime::<FixedOffset>::parse_from_str(&normalized, "%Y-%m-%dT%H:%M:%S%.f%z") {
         return Some(dt);
     }

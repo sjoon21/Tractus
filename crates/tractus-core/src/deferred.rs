@@ -1,6 +1,3 @@
-//! 녹음과 텍스트 변환 분리 (`src/tractus/deferred.py` 1:1 이식).
-//! `finish_recording`이 끝난 녹음을 변환 전 노트로 저장하고, `finish_convert`가 나중에 제자리에서 변환 완료로 바꾼다.
-
 use crate::audio::{self, AudioError, SR};
 use crate::calendar_event::{load_event, save_event};
 use crate::fs_compat;

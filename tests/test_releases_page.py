@@ -1,5 +1,3 @@
-"""릴리스 노트 파일(docs/releases) 읽기와 release.sh용 글 꺼내기 (scripts/releases_page.py)."""
-
 import importlib.util
 import sys
 import tempfile
@@ -9,7 +7,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("releases_page", REPO / "scripts" / "releases_page.py")
 rp = importlib.util.module_from_spec(spec)
-sys.modules["releases_page"] = rp  # dataclass가 모듈을 찾는다
+sys.modules["releases_page"] = rp
 spec.loader.exec_module(rp)
 
 NOTE = """---

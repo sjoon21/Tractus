@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// 변환 전 노트의 변환 줄: 올리기(한 노트·모두), 시작(목록을 읽은 뒤·지워졌거나 이미 변환한 노트는 건너뜀·같은 노트를 두 번 시작하지 않음),
-// 끝났을 때(알림·열기 단추·줄 넘기기), 새 녹음이 변환을 멈췄을 때의 이어하기. 언제 시작하는지는 useWorkScheduler가 정한다.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Decision } from "./caps";
@@ -77,9 +75,9 @@ describe("줄에 올리기", () => {
   test("줄 안의 위치를 노트마다 알려 준다 (도는 중·기다리는 중)", () => {
     const { result } = setup();
     act(() => result.current.convertAll());
-    expect(result.current.slotOf("a")).toBe("queued"); // 아직 시작하지 않았다
+    expect(result.current.slotOf("a")).toBe("queued");
     store.job = { ...idleJob, running: true };
-    act(() => result.current.convertNote("zz")); // 다시 그리게 한다
+    act(() => result.current.convertNote("zz"));
     expect(result.current.slotOf("a")).toBe("running");
     expect(result.current.slotOf("b")).toBe("queued");
   });
@@ -112,13 +110,13 @@ describe("시작", () => {
   });
 
   test("지워졌거나 이미 변환한 노트는 시작하지 않고 줄을 넘긴다", () => {
-    const { result } = setup({ meetings: [note("b")] }); // a는 목록에 없다
+    const { result } = setup({ meetings: [note("b")] });
     act(() => result.current.convertNote("a"));
     act(() => result.current.convertNote("b"));
     act(() => result.current.tryStart(true, true));
     expect(store.start).not.toHaveBeenCalled();
-    expect(result.current.queue.current).toBe("b"); // a는 건너뛰었다
-    const done = setup({ meetings: [note("c", { state: null })] }); // 이미 변환했다
+    expect(result.current.queue.current).toBe("b");
+    const done = setup({ meetings: [note("c", { state: null })] });
     act(() => done.result.current.convertNote("c"));
     act(() => done.result.current.tryStart(true, true));
     expect(done.result.current.converting).toBe(false);
@@ -206,6 +204,6 @@ describe("새 녹음이 변환을 멈췄을 때", () => {
     expect(notify).not.toHaveBeenCalled();
     expect(result.current.queue.current).toBe("a");
     act(() => result.current.tryStart(true, true));
-    expect(store.start).toHaveBeenCalledTimes(2); // 이어서 시작한다
+    expect(store.start).toHaveBeenCalledTimes(2);
   });
 });

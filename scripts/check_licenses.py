@@ -1,12 +1,3 @@
-"""copyleft 의존성 검사 (AGENTS.md: GPL·LGPL·AGPL 금지). CI와 손으로 같은 명령을 쓴다.
-
-    python3 scripts/check_licenses.py              # npm(app/) + Rust(app/src-tauri, recorder/win)
-    python3 scripts/check_licenses.py --only cargo # 하나만: npm | cargo
-
-라이선스 식에 GPL 계열이 아닌 선택지가 하나라도 있으면(`MIT OR GPL-2.0`) 통과다. MPL-2.0 같은 파일 단위 copyleft는 막지 않는다.
-알려진 예외는 ALLOW에 이유와 함께 적는다. 문제가 있으면 종료 코드 1과 목록.
-"""
-
 import argparse
 import json
 import re
@@ -16,12 +7,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COPYLEFT = re.compile(r"\b(A|L)?GPL|GNU (Affero |Lesser |Library )?General Public", re.IGNORECASE)
-# 이름 → 이유. 라이선스가 아니라 메타데이터가 틀린 경우나 소유자가 결정한 예외만
 ALLOW: dict[str, str] = {}
 
 
 def bad(expr: str) -> bool:
-    """식의 모든 선택지가 GPL 계열이면 True. 빈 식(모름)은 통과시키고 따로 보이지 않는다."""
     alts = [a for a in re.split(r"\s+OR\s+|\s*/\s*|\s*\|\|\s*", expr.strip("() "), flags=re.IGNORECASE) if a.strip()]
     return bool(alts) and all(COPYLEFT.search(a) for a in alts)
 
@@ -32,11 +21,9 @@ def npm_pkgs() -> list[tuple[str, str]]:
 
 
 def cargo_pkgs() -> list[tuple[str, str]]:
-    # 앱(app/src-tauri)과 Windows 녹음 프로그램(recorder/win). cargo metadata는 모든 대상(Windows 의존성 포함)을 낸다
     out = []
     for crate in (ROOT / "app" / "src-tauri", ROOT / "recorder" / "win"):
         raw = subprocess.run(["cargo", "metadata", "--format-version", "1", "--locked"], cwd=crate, check=True, capture_output=True, text=True).stdout
-        # source가 없는 패키지는 이 저장소의 크레이트다(Tractus 자신, AGPL-3.0). 검사 대상은 남의 의존성뿐이다
         out += [(p["name"], p.get("license") or "") for p in json.loads(raw)["packages"] if p.get("source")]
     return out
 

@@ -1,5 +1,3 @@
-# PR 검사 (모든 PR, 쌓인 PR 포함 + main push). 모델이 필요한 테스트(slow)·실제 AI(llm)·내려받기(network)·AI Hub 데이터는 돌리지 않는다.
-# 러너는 Apple Silicon Mac(macos-latest): MLX·Core Audio·EventKit 코드가 macOS 전용이다. 공개 저장소라 표준 러너는 무료다.
 name: CI
 
 on:
@@ -43,6 +41,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check code comments
+        working-directory: .
+        run: |
+          node --test scripts/check_comments.test.mjs
+          node scripts/check_comments.mjs
       - run: pnpm test
       - name: Build frontend (tsc + vite)
         run: pnpm build

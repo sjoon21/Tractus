@@ -1,5 +1,3 @@
-//! ONNX 그래프 26-op `mlx-c` 실행기 (`run_graph`).
-
 use super::host_tensor::{
     broadcast_shapes, host_binary, host_concat, host_equal, host_reduce, host_where, normalize_axis, resolve_reshape,
     resolve_slice_specs, BinOp, DType, HostData, HostTensor,

@@ -1,4 +1,3 @@
-// 사전 화면 (WORDS.md §4.29, §7.2: custom vocabulary)
 import type { Dict } from "../i18n";
 
 export default {

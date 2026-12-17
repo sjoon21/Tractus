@@ -1,4 +1,3 @@
-# macOS 앱 번들 스모크 (Pure Rust CLI + Apple MLX/Metal, Python 미포함)
 name: macOS bundle smoke
 
 on:

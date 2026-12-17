@@ -1,5 +1,3 @@
-// 택트 v4 시안 (개발 서버 전용, `pnpm dev` → /tact-lab.html). 액체 택트(components/ui/tact-liquid.tsx, 몸은 tact/liquid.ts). v1·v2·v3 비교 열은 소유자 결정(2026-12-01)으로 뺐다
-// 상태·시나리오를 16·36·192px, 라이트·다크로 본다. 빌드(index.html)에는 들어가지 않는다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +11,6 @@ const STATES: BotState[] = ["idle", "retrieve", "thinking", "writing", "done", "
 const TACT_SIZES = [16, 20, 24, 36];
 
 type Step = [BotState, number];
-// 질문 흐름은 bot-lab의 질문 시퀀스와 같은 길이다(starting=thinking, actions.ts ASK_FACE)
 const SCENARIOS: Record<string, Step[]> = {
   "빠른 연타 (0.1초)": [["retrieve", 100], ["thinking", 100], ["writing", 2000], ["idle", 0]],
   "질문 흐름 (starting→retrieve→answer→done)": [["thinking", 1100], ["retrieve", 1800], ["writing", 2200], ["done", 1200], ["idle", 0]],
@@ -22,7 +19,7 @@ const SCENARIOS: Record<string, Step[]> = {
 };
 
 function Lab() {
-  const [dark, setDark] = useState(() => new URLSearchParams(location.search).get("theme") === "dark" || (!location.search.includes("theme=") && matchMedia("(prefers-color-scheme: dark)").matches)); // ?theme=light|dark: 스크린샷용
+  const [dark, setDark] = useState(() => new URLSearchParams(location.search).get("theme") === "dark" || (!location.search.includes("theme=") && matchMedia("(prefers-color-scheme: dark)").matches));
   const [state, setState] = useState<BotState>("idle");
   const [scene, setScene] = useState<{ name: string; until: number } | null>(null);
   const [left, setLeft] = useState(0);

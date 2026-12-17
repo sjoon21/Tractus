@@ -1,6 +1,3 @@
-//! 실제 macOS MLX 모델로 `tractus transcribe`, `recording finish -> --into`, `align`, `live` 종단 검증.
-//! 모델이 설치된 macOS 환경에서 `cargo test --locked -p tractus-cli --test real_cli_e2e -- --ignored --nocapture`로 실행한다.
-
 #![cfg(target_os = "macos")]
 
 use serde_json::{json, Value};
@@ -88,7 +85,6 @@ fn real_mac_transcribe_align_into_and_live_e2e() {
         return;
     }
 
-    // 1. tractus transcribe --engine <picked> --language ko --progress-json (VAD + Nemotron/NoDiar + ASR + Align)
     let tr_out = Command::new(bin())
         .args([
             "transcribe",
@@ -135,7 +131,6 @@ fn real_mac_transcribe_align_into_and_live_e2e() {
     assert!(!segs.is_empty(), "segments empty: {tr_doc}");
     eprintln!("real_cli_e2e transcribe 완료: segs={}, 첫 줄={:?}", segs.len(), segs[0]["text"]);
 
-    // 2. aligner 모델이 설치돼 있으면 tractus align --progress-json
     let aligner_ok = find_model("aligner", &models, Platform::Mac, &mw)
         .is_some_and(|m| usable(&m, &models, None));
     if aligner_ok {
@@ -162,7 +157,6 @@ fn real_mac_transcribe_align_into_and_live_e2e() {
         assert!(after_align["segments"][0]["words"].as_array().is_some());
     }
 
-    // 3. recording finish -> transcribe --into
     let rec = home.join("recordings").join("01REC_E2E");
     fs::create_dir_all(&rec).unwrap();
     let wav48 = rec.join("mic.wav");
@@ -180,7 +174,6 @@ fn real_mac_transcribe_align_into_and_live_e2e() {
     )
     .unwrap();
 
-    // 3a. live --recording (0.6B 또는 1.7B 모델이 있으면 실행, 없으면 건너뜀)
     let live_engine = if find_model("asr-lite", &models, Platform::Mac, &mw)
         .is_some_and(|m| usable(&m, &models, None))
     {
@@ -228,7 +221,6 @@ fn real_mac_transcribe_align_into_and_live_e2e() {
         eprintln!("real_cli_e2e live 건너뜀: asr-lite/asr-std 미설치");
     }
 
-    // 3b. recording finish -> transcribe --into
     let fin_out = Command::new(bin())
         .args(["recording", "finish", rec.to_str().unwrap(), "--progress-json"])
         .env("TRACTUS_HOME", &home)

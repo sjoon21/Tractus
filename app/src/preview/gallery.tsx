@@ -1,5 +1,3 @@
-// 부품 갤러리 (개발 서버 전용, `pnpm dev` → /gallery.html). 앱 화면 없이 src/components/ui의 부품과 공용 클래스를 한 페이지에 모아 라이트·다크로 점검한다.
-// 빌드(index.html)에는 들어가지 않는다. 새 부품을 만들면 여기에 한 줄 더한다 (app/DESIGN.md).
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "../theme.css";
 import { useState, type ReactNode } from "react";
@@ -21,7 +19,7 @@ import { TactLiquid } from "@/components/ui/tact-liquid";
 import type { BotState } from "../tact/types";
 import { Textarea } from "@/components/ui/textarea";
 import { MENU, MENU_ITEM } from "@/components/menu";
-import { resolveTheme, type ThemePref } from "../themePref"; // applyTheme은 Tauri 창 API를 불러 브라우저에서 못 쓴다: data-theme만 직접 정한다
+import { resolveTheme, type ThemePref } from "../themePref";
 import { cn } from "@/components/ui/utils";
 import { CallCardView, MiniRecorderView } from "../MiniRecorder";
 import { EMPTY_POPOVER, type PopoverState } from "../TrayPopover";
@@ -51,7 +49,6 @@ const TEXTS: [string, string][] = [
   ["배지·단축키", "text-[11px]"],
 ];
 
-// 이번 주 일정 줄의 네 상태 (지금 = 11월 17일 9:00)
 const ROW_NOW = new Date(2026, 10, 17, 9, 0);
 const at = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m).toISOString();
 const rowEvent = (id: string, title: string, d: number, h: number, notes: MeetingInfo[] = []): DayEvent => ({ id, title, start: at(d, h), end: at(d, h + 1), calendar: "회사", attendees: ["김민수", "이지은"], notes });
@@ -316,5 +313,5 @@ function Gallery() {
 }
 
 applyTheme("system");
-setSwiped(SWIPE_NOTE.id); // 처음부터 밀어 둔 모양을 보인다
+setSwiped(SWIPE_NOTE.id);
 createRoot(document.getElementById("root")!).render(<Gallery />);

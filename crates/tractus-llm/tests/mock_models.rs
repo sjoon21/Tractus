@@ -222,25 +222,21 @@ fn add_custom_registers_qwen3_and_whisper_and_rejects_sensevoice_or_invalid() {
     assert_eq!(spec.revision.as_deref(), Some("rev123"));
     assert!(!spec.files.contains_key("sub/ignored.safetensors"));
 
-    // Updating existing repo keeps same ID
     let spec2 = dl
         .add_custom("owner/qwen-ko", &d, None, &cfg, &words)
         .unwrap();
     assert_eq!(spec2.id, spec.id);
 
-    // SenseVoice excluded
     let err_sv = dl
         .add_custom("owner/sv-repo", &d, None, &cfg, &words)
         .unwrap_err();
     assert_eq!(err_sv.code, "unsupported_engine");
 
-    // Missing tokenizer rejected
     let err_nt = dl
         .add_custom("owner/no-tok", &d, None, &cfg, &words)
         .unwrap_err();
     assert_eq!(err_nt.code, "unsupported_model");
 
-    // 404 -> not_found, 401 -> auth, Windows -> unsupported_platform
     assert_eq!(
         dl.add_custom("owner/missing", &d, None, &cfg, &words)
             .unwrap_err()
@@ -271,7 +267,7 @@ fn add_custom_registers_qwen3_and_whisper_and_rejects_sensevoice_or_invalid() {
 #[test]
 fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     let payload_cfg = br#"{"model_type":"qwen3_asr"}"#;
-    let payload_weights = b"0123456789ABCDEF0123456789abcdef"; // 32 bytes
+    let payload_weights = b"0123456789ABCDEF0123456789abcdef";
     let payload_vocab = b"{}";
     let payload_pre = b"{}";
 
@@ -280,7 +276,6 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
             let loc = "/cdn/weights.bin";
             send_http(stream, "302 Found", &[("Location", loc)], b"");
         } else if req.path == "/cdn/weights.bin" {
-            // Redirected path should strip HF auth if different host; same host here
             if let Some(r) = &req.range {
                 if let Some(off_str) = r.strip_prefix("bytes=").and_then(|s| s.strip_suffix('-')) {
                     if let Ok(off) = off_str.parse::<usize>() {
@@ -304,7 +299,6 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
         } else if req.path == "/owner/m/resolve/rev1/preprocessor_config.json" {
             send_http(stream, "200 OK", &[], payload_pre);
         } else if req.path == "/owner/slow/resolve/rev1/model.safetensors" {
-            // Drip slowly so CancelToken cancels mid-transfer
             let mut head = b"HTTP/1.1 200 OK\r\nContent-Length: 32\r\nConnection: close\r\n\r\n"
                 .to_vec();
             head.extend_from_slice(b"01234567");
@@ -337,7 +331,6 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     )
     .unwrap();
 
-    // Seed partial `.part` for weights (first 10 bytes) so Range resume triggers 206
     let model_dir = d.join(&m.local_dir);
     fs::create_dir_all(&model_dir).unwrap();
     fs::write(model_dir.join("model.safetensors.part"), &payload_weights[..10]).unwrap();
@@ -366,7 +359,6 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     assert!(events.iter().any(|e| matches!(e, DownloadEvent::Progress { .. })));
     assert!(events.iter().any(|e| matches!(e, DownloadEvent::ModelDone { .. })));
 
-    // Already installed -> skipped on second download
     let mut events2 = Vec::new();
     let out2 = dl
         .download(std::slice::from_ref(&m.id), &d, &cfg, &cancel, &words, &mut |ev| {
@@ -376,14 +368,12 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     assert_eq!(out2, DownloadOutcome::Completed(vec![]));
     assert!(events2.is_empty());
 
-    // Corrupt detection on download
     fs::write(model_dir.join("vocab.json"), b"wrong-size").unwrap();
     let corrupt_err = dl
         .download(std::slice::from_ref(&m.id), &d, &cfg, &cancel, &words, &mut |_| {})
         .unwrap_err();
     assert_eq!(corrupt_err.code, "corrupt");
 
-    // Slow model cancelled mid-stream leaves `.part` on disk
     let slow = register_custom_entry(
         "owner/slow",
         "rev1",
@@ -407,7 +397,6 @@ fn hf_download_supports_redirect_range_resume_cancel_and_marker() {
     assert_eq!(slow_out, DownloadOutcome::Cancelled);
     assert!(!d.join(&slow.local_dir).join(MARKER).exists());
 
-    // Silence unused helper warning
     let _ = write_marker;
     let _ = ModelState::Installed;
     let _ = find_model(&m.id, &d, Platform::Mac, &words);
@@ -428,7 +417,6 @@ fn url_download_skips_range_when_part_full_and_deletes_on_sha256_mismatch() {
     let file_name = voices.files.keys().next().unwrap();
     let full_len = *voices.files.get(file_name).unwrap();
     let part_path = vdir.join(format!("{file_name}.part"));
-    // Create full-size `.part` with zero bytes (hash won't match voices.sha256)
     fs::write(&part_path, vec![0u8; full_len as usize]).unwrap();
 
     let mut url_overrides = BTreeMap::new();
@@ -454,7 +442,6 @@ fn url_download_skips_range_when_part_full_and_deletes_on_sha256_mismatch() {
         .unwrap_err();
     assert_eq!(err.code, "hash_mismatch");
     assert!(!part_path.exists());
-    // Must not have made any HTTP request because part was already full-size!
     assert!(server.requests.lock().unwrap().is_empty());
 
     let _ = fs::remove_dir_all(&d);
@@ -498,14 +485,12 @@ fn url_download_resumes_partial_with_range_header_and_helper_maps_errors() {
     let err = dl
         .download(&["voices".into()], &d, &cfg, &CancelToken::new(), &words, &mut |_| {})
         .unwrap_err();
-    // Resumed cleanly from offset 1024 and detected hash mismatch after assembling full file
     assert_eq!(err.code, "hash_mismatch");
     let reqs = server.requests.lock().unwrap();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].method, "GET");
     assert_eq!(reqs[0].range.as_deref(), Some("bytes=1024-"));
 
-    // Helper missing
     let herr = dl
         .download(&["fluid".into()], &d, &cfg, &CancelToken::new(), &words, &mut |_| {})
         .unwrap_err();

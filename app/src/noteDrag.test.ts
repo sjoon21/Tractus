@@ -1,4 +1,3 @@
-// 포인터로 끌기: DOM 없이 window·document를 흉내 내서 시작 문턱·놓기·취소·click 막기를 본다.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { onNoteDrop, startNoteDrag } from "./noteDrag";
 

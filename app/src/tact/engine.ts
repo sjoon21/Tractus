@@ -1,4 +1,3 @@
-// bot-lab에서 옮김 (docs/design/tact.md)
 import { blinkAt, eyeOutline, lerpEye, projectEyes, seedPhase, type EyeSpec, type HeadGaze } from "./eyes";
 import { sampleGear } from "./gear";
 import { applyLook } from "./follow";
@@ -21,7 +20,6 @@ import {
   type SampleOptions,
 } from "./types";
 
-/** 한 순간의 합성 포즈. 섞는 도중에 상태가 또 바뀌면 이것을 얼려 다음 섞기의 출발점으로 쓴다 */
 export interface StatePose {
   sil: Silhouette;
   offX: number;
@@ -30,30 +28,22 @@ export interface StatePose {
   split: number;
   eyes: [EyeSpec, EyeSpec];
   allowBlink: boolean;
-  /** 전환이 강제로 감긴 눈꺼풀 상한(1 = 강제 없음) */
   lid: number;
 }
 
-/** 크기별 단계: 작음 ≤20px(몸·귀·헤드셋·눈·깜빡임만), 보통 24–64px, 큼 ≥96px */
 export type Lod = "small" | "medium" | "large";
 export const lodFor = (size: number): Lod => (size <= 20 ? "small" : size >= 96 ? "large" : "medium");
 export const LOD_FPS: Record<Lod, number> = { small: 30, medium: 30, large: 60 };
-/** 작은 단계의 눈 배율. 기본(1.8)보다 살짝 크게 그려 16·20px에서도 표정이 읽히고, 어떤 상태에서도 몸 밖으로 나가지 않는다(lod.test.ts) */
 export const SMALL_EYE_BOOST = 1.9;
 
-/** 상태 전환 섞기 길이(초) */
 export const BLEND_SEC = 0.42;
 
 export interface Palette {
   fill: string;
-  /** 검은기 없는 따뜻한 음영·귀 사이 골짜기 */
   shade: string;
   eyeFill: string;
-  /** 헤드셋 */
   gear: string;
-  /** 귀덮개 상태 불빛 */
   led: string;
-  /** 귀 구분선(shade와 동일) */
   line: string;
 }
 
@@ -65,19 +55,15 @@ export interface SvgLayerIds {
 
 const BASE_EYE: EyeSpec = { w: 0.165, h: 0.34, open: 1, arc: 0, slit: 0, squint: 0, tilt: 0 };
 
-/** 작은 크기(16~20px)에서도 눈이 사라지지 않게 지키는 최소 두께(px) */
 const MIN_EYE_PX = 1.2;
 
-/** 몸 가로 늘임(동그라미 대비) */
 const BODY_WIDE = 1.1;
 
-/** 상태별 깜빡임 빠르기(생각할 때는 느리게, 쓸 때는 빠르게) */
 const BLINK_RATE: Partial<Record<BotState, number>> = { thinking: 0.7, writing: 1.3 };
 
 const WANDER_CELL = 1.9;
 const SACCADE = 0.16;
 
-/** idle 시선 배회: 1.9초마다 새 목표(40%는 정면), 0.16초 만에 옮긴다. 칸은 seed 위상에 맞춘다 */
 function wander(seed: number, t: number): { yaw: number; pitch: number } {
   const u = t - seedPhase(seed);
   const c = Math.floor(u / WANDER_CELL);
@@ -91,10 +77,6 @@ function wander(seed: number, t: number): { yaw: number; pitch: number } {
 const NOD_DELAY = 0.12;
 const NOD_PRESS = 0.3;
 
-/**
- * done의 한 번 끄덕임(상태에 들어간 뒤 age초): sy−1. 뛰지 않는다(답마다 나오므로 짧고 조용히, 리서치 2026-12-01).
- * 0.3초 동안 sy −3%로 한 번 눌렸다가 +1% 넘침 한 번으로 0.7초 안에 멈춘다
- */
 export function nod(age: number): number {
   const d = age - NOD_DELAY;
   if (!(d >= 0 && d < 0.7)) return 0;
@@ -103,7 +85,6 @@ export function nod(age: number): number {
   return 0.01 * Math.exp(-10 * e) * Math.sin((Math.PI * e) / 0.15);
 }
 
-/** done 눈: ^^가 0.27–0.45초에 생겨 0.86–1.06초에 풀린다(깜빡임 없이 모양만). 동작 줄이기에서는 ^^ 그대로 */
 export function doneArc(age: number, reduced: boolean): number {
   if (reduced) return 0.85;
   return 0.85 * smoothstep(0.27, 0.45, age) * (1 - smoothstep(0.86, 1.06, age));
@@ -111,19 +92,15 @@ export function doneArc(age: number, reduced: boolean): number {
 
 const POKE_SEC = 0.6;
 
-/** 눌렀을 때 한 번 통 튀는 높이(몸 반지름 단위): sin² 한 봉우리, 0.6초 뒤 0 */
 export function poke(age: number | undefined): number {
   if (age === undefined || !(age >= 0 && age < POKE_SEC)) return 0;
   return 0.07 * Math.sin((Math.PI * age) / POKE_SEC) ** 2;
 }
 
-// 섞기(0.42초)가 거의 끝나고 가운데 깜빡임(0.11–0.31초)이 지난 뒤 움찔해야 묽어지지도 가려지지도 않고, 섞는 시선 이동과 겹쳐 튀지도 않는다
 const FLINCH_DELAY = 0.36;
 
-/** error의 한 번 움찔: 들어간 뒤 0.43초에 가장 크게 물러섰다가 돌아온다 */
 export function flinch(age: number): number {
   const x = (age - FLINCH_DELAY) / 0.07;
-  // x²·e^(2−2x): 0에서 속도 0으로 출발해 섞기가 끝난 뒤에도 한 프레임에 튀지 않는다
   return x >= 0 && x < 20 ? x * x * Math.exp(2 - 2 * x) * 0.07 : 0;
 }
 
@@ -139,14 +116,11 @@ function buildBase(
 ): Omit<StatePose, "lid"> {
   const mt = reducedMotion ? 0 : t;
   const w = reducedMotion ? 0 : wobble;
-  // 조용할 때 남는 움직임(숨쉬기는 w 그대로)
   const sway = w * (1 - clamp(quiet, 0, 1));
   const prof = baseProfile(shape);
 
   switch (state) {
     case "idle": {
-      // 꿀렁이는 숨(가로 ±2.4%·세로 ∓2.2%, 3초)과 들썩임에 seed 시선 배회를 얹는다.
-      // 흔들림 주기(yaw 6.1·pitch 4.7·roll 5.3초 + 짝)는 서로 나누어떨어지지 않아 반복이 보이지 않는다
       const breath = Math.sin(mt * 2.1);
       const look = wander(seed, mt);
       const radii = applyWave(prof, mt * 1.6, 0.01 * w, 3);
@@ -202,11 +176,9 @@ function buildBase(
         gaze: {
           yaw: -8 + Math.sin(mt * 1.3) * 10 * w,
           pitch: 12 + Math.cos(mt * 1.9) * 5 * w,
-          // 고개 기울기는 표정이라 동작 줄이기에서도 남긴다
           roll: -5,
         },
         split: 16.0,
-        // 두 눈을 다르게 찡그린다
         eyes: [
           { ...BASE_EYE, h: 0.3, open: 0.85, squint: 0.22, tilt: -4 },
           { ...BASE_EYE, h: 0.3, open: 0.85, squint: 0.32 + Math.sin(mt * 1.7) * 0.06 * w, tilt: 4 },
@@ -226,7 +198,6 @@ function buildBase(
         offY: -Math.abs(beat) * 0.055 * w,
         gaze: {
           yaw: Math.sin(mt * 4.2) * 12 * w,
-          // 0.6초마다 아래쪽(쓰는 줄)을 훑는다
           pitch: -7 - Math.sin((mt * Math.PI) / 0.6) ** 2 * 5 * w,
           roll: Math.sin(mt * 2.6) * 4 * w,
         },
@@ -240,7 +211,6 @@ function buildBase(
     }
 
     case "done": {
-      // 한 번 끄덕이고(바닥 기준) ^^로 웃었다가 풀린다
       const breath = Math.sin((TAU * mt) / (3.9 * 1.25)) * w;
       const sq = nod(age);
       const sy = 1 + sq + 0.012 * breath;
@@ -256,13 +226,11 @@ function buildBase(
         gaze: { yaw: 0, pitch: 4, roll: 0 },
         split: 17.5,
         eyes: [{ ...eye }, { ...eye }],
-        // 풀린 뒤 1.5초는 깜빡이지 않는다(웃음 직후 깜빡임이 겹치지 않게)
         allowBlink: reducedMotion || age > 2.56,
       };
     }
 
     case "error": {
-      // 한 번 움찔한 뒤 가만히 있다(깜빡임만 남는다)
       return {
         sil: makeSilhouette(prof, {
           sx: 1.04,
@@ -274,7 +242,6 @@ function buildBase(
         gaze: { yaw: -6, pitch: -8, roll: -12 },
         split: 16.0,
         eyes: [
-          // 가로세로비를 1.7 넘게 두어야 처진 기울기가 읽힌다
           { ...BASE_EYE, w: 0.2, h: 0.24, open: 0.45, tilt: 14 },
           { ...BASE_EYE, w: 0.2, h: 0.24, open: 0.45, tilt: -14 },
         ],
@@ -302,12 +269,10 @@ function blendPose(a: StatePose, b: StatePose, t: number): StatePose {
 }
 
 function buildPose(state: BotState, shape: BlobShape, t: number, wobble: number, reduced: boolean, seed: number, age = Infinity, quiet = 0): StatePose {
-  // 동작 줄이기에서는 사건이 없다: 늘 다 지나간 뒤의 모습
   const a = reduced ? Infinity : age;
   return { ...buildBase(state, shape, t, wobble, reduced, seed, a, quiet), lid: 1 };
 }
 
-// 눈 모양이 크게 바뀌는 전환(→done·error·thinking과 그 반대)은 섞는 중간에 0.2초 깜빡여 가린다. 가는 틈(slit)은 작은 변화라 세지 않는다
 function bigEyeChange(a: StatePose, b: StatePose): boolean {
   return [0, 1].some((i) => {
     const x = a.eyes[i]!;
@@ -322,13 +287,8 @@ function blinkIn(blend: number): number {
   return u < 0.45 ? 1 - u / 0.45 : (u - 0.45) / 0.55;
 }
 
-/** `prevStateAge`: 앞 상태가 시작된 뒤 지난 초(섞는 동안 앞 상태의 사건을 이어 그린다) */
 type PoseOptions = SampleOptions & { from?: StatePose; prevStateAge?: number };
 
-/**
- * 상태 포즈를 섞은 결과(look 적용 전). `from`이 있으면 `prevState` 대신 그 얼린 포즈에서 섞는다.
- * `blend`는 0..1 진행이고 smoothstep으로 고른다(튀는 효과는 상태 안의 일이다).
- */
 export function samplePose(opts: PoseOptions): StatePose {
   const style = { ...DEFAULT_STYLE, ...opts.style };
   const reduced = Boolean(opts.reducedMotion);
@@ -342,7 +302,6 @@ export function samplePose(opts: PoseOptions): StatePose {
   return pose;
 }
 
-/** 전환 추적: 지금 상태, 앞 상태, 섞기 시작 시각(초)과 앞 상태가 시작된 시각, 섞는 도중에 바뀌었으면 얼린 출발 포즈 */
 export interface Track {
   state: BotState;
   prev: BotState;
@@ -351,7 +310,6 @@ export interface Track {
   from?: StatePose;
 }
 
-// 처음 그린 상태는 이미 지나간 것으로 본다(사건 없이 쉬는 모습)
 export const startTrack = (state: BotState): Track => ({ state, prev: state, at: -Infinity, prevAt: -Infinity });
 
 export const trackOptions = (tr: Track, time: number): Pick<PoseOptions, "state" | "prevState" | "blend" | "from" | "stateAge" | "prevStateAge"> => {
@@ -360,7 +318,6 @@ export const trackOptions = (tr: Track, time: number): Pick<PoseOptions, "state"
   return blend < 1 ? { state: tr.state, prevState: tr.prev, blend, from: tr.from, stateAge, prevStateAge: time - tr.prevAt } : { state: tr.state, stateAge };
 };
 
-/** 상태를 바꾼다. 섞는 도중이면 지금 보이는 합성 포즈를 얼려 출발점으로 삼아, 화면이 앞 상태의 완성 모습으로 튀지 않게 한다 */
 export function retarget(tr: Track, next: BotState, time: number, base: Omit<SampleOptions, "state" | "time"> = {}): Track {
   if (next === tr.state) return tr;
   const o = trackOptions(tr, time);
@@ -369,14 +326,12 @@ export function retarget(tr: Track, next: BotState, time: number, base: Omit<Sam
 }
 
 
-/** Samples a deterministic metaball slime frame for a given state and timestamp. */
 export function sampleBot(opts: PoseOptions): BotFrame {
   const style = { ...DEFAULT_STYLE, ...opts.style };
   const scale = opts.scale ?? 56;
   const reduced = Boolean(opts.reducedMotion);
   const pose = samplePose(opts);
 
-  // 포인터 따라보기(follow.ts): 동작 줄이기에서는 쓰지 않는다. 몸이 기운 만큼 몸·눈·장식이 함께 옮겨 간다
   const looked = applyLook(opts.state, pose.gaze, reduced ? null : opts.look);
   const gaze: HeadGaze = looked.gaze;
   pose.offX += looked.leanX;
@@ -384,7 +339,6 @@ export function sampleBot(opts: PoseOptions): BotFrame {
 
   const offX = pose.sil.cx + pose.offX;
   const offY = pose.sil.cy + pose.offY;
-  // 몸은 동그라미보다 양옆으로 조금 넓다(2026-12-03 소유자). 귀·헤드셋·꼬리는 이 윤곽에서 자리를 잡는다
   const shiftedSil: Silhouette = {
     ...pose.sil,
     sx: pose.sil.sx * BODY_WIDE,
@@ -453,10 +407,8 @@ export function renderPlushBodyMarkup(
   return `<g filter="url(#${gooFilterId})"><path d="${frame.bodyPath}" style="fill:${pal.fill}" />${orbs}</g><path d="${frame.bodyPath}" fill="url(#${glossGradId})" opacity="0.85" />`;
 }
 
-/** 작은 단계(≤20px)의 몸: goo 필터·광택·꼬리 없이 몸 path와 귀 원만(16px에서 꼬리 원은 0.4px로 뭉개진다) */
 export function renderBodyMarkup(frame: BotFrame, pal: Palette, line = 0): string {
   const shapes = (style: string) => `<path d="${frame.bodyPath}" style="${style}" />${frame.gear.ears.map((e) => `<circle cx="${r2(e.x)}" cy="${r2(e.y)}" r="${r2(e.r)}" style="${style}" />`).join("")}`;
-  // 윤곽선: 모든 조각을 굵은 선으로 먼저 그리고 그 위에 채우면 겹친 안쪽 선은 가려지고 바깥 윤곽만 남는다
   return (line > 0 ? `<g stroke-width="${r2(line * 2)}" stroke-linejoin="round">${shapes(`fill:${pal.line};stroke:${pal.line}`)}</g>` : "") + shapes(`fill:${pal.fill}`);
 }
 

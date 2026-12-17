@@ -1,7 +1,6 @@
 import Foundation
 import XCTest
 
-/// 빌드된 tractus-rec를 --fake로 실행하는 E2E 테스트(권한 불필요).
 final class FakeModeTests: XCTestCase {
     var binary: URL { Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("tractus-rec") }
 
@@ -52,7 +51,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(levels.count, 6, "250ms마다")
         let ts = levels.compactMap { $0["t"] as? Double }
         XCTAssertEqual(ts, ts.sorted())
-        // 440 Hz, 진폭 0.3 → 약 -13.5 dBFS
         for l in levels { XCTAssertEqual(l["mic"] as? Double ?? 0, -13.5, accuracy: 0.5) }
         XCTAssertTrue(levels.contains { $0["system"] as? Double == -100 }, "시스템 트랙의 무음 구간(1.0~1.5초)")
         XCTAssertTrue(levels.contains { ($0["system"] as? Double ?? -100) > -20 })
@@ -66,7 +64,6 @@ final class FakeModeTests: XCTestCase {
         let stopped = try XCTUnwrap(r.events.last)
         XCTAssertEqual(stopped["event"] as? String, "stopped")
         let duration = try XCTUnwrap(stopped["duration"] as? Double)
-        // 프로세스 기동 시간이 들쭉날쭉하므로 북마크와 stop 사이 간격(1.4초)으로 확인한다.
         XCTAssertEqual(duration - (marks[0]["t"] as? Double ?? 0), 1.4, accuracy: 0.2)
 
         for name in ["mic.wav", "system.wav"] {
@@ -127,7 +124,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertNotNil(info["duration"] as? Double)
     }
 
-    /// --fake는 AVAudioEngine을 쓰지 않으므로 --echo-cancel을 받아도 경고 없이 echo_cancel false로 녹음한다.
     func testFakeIgnoresEchoCancel() throws {
         let r = try run(["--echo-cancel"]) { _, stdin in
             Thread.sleep(forTimeInterval: 0.6)
@@ -143,7 +139,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual(info["echo_cancel"] as? Bool, false)
     }
 
-    /// 부모 앱이 죽어 stdin이 닫히면 stop과 같이 마무리한다.
     func testStdinEOFStopsGracefully() throws {
         let r = try run([]) { _, stdin in
             Thread.sleep(forTimeInterval: 0.6)
@@ -154,8 +149,6 @@ final class FakeModeTests: XCTestCase {
         let h = try WavHeader(r.dir.appendingPathComponent("mic.wav"))
         XCTAssertEqual(Int(h.dataBytes), h.fileBytes - 44)
     }
-
-    // MARK: - 일시정지
 
     func events(_ r: Run, _ name: String) -> [[String: Any]] { r.events.filter { $0["event"] as? String == name } }
 
@@ -169,7 +162,6 @@ final class FakeModeTests: XCTestCase {
         return Double(h.dataBytes) / 96_000
     }
 
-    /// 마이크(440 Hz 사인파)에 0이 길게 이어지는 구간이 없어야 한다(일시정지를 0으로 메우지 않음).
     func longestZeroRun(_ url: URL) throws -> Int {
         let d = try Data(contentsOf: url).dropFirst(44)
         var longest = 0, run = 0
@@ -187,7 +179,7 @@ final class FakeModeTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.7)
             stdin.write(Data("pause\n".utf8))
             Thread.sleep(forTimeInterval: 0.3)
-            stdin.write(Data("bookmark\nmemo 정지 중 메모\n".utf8))  // 일시정지 중에도 받고, 멈춘 오디오 시각을 찍는다
+            stdin.write(Data("bookmark\nmemo 정지 중 메모\n".utf8))
             Thread.sleep(forTimeInterval: 1.2)
             stdin.write(Data("resume\n".utf8))
             Thread.sleep(forTimeInterval: 0.7)
@@ -203,7 +195,6 @@ final class FakeModeTests: XCTestCase {
         let p = try XCTUnwrap(paused["elapsed"] as? Double)
         XCTAssertEqual(resumed["elapsed"] as? Double ?? -1, p, accuracy: 0.03, "계속 시각 = 멈춘 오디오 시각")
 
-        // paused ~ resumed 사이에는 level 이벤트가 없고, 그 뒤 t는 멈춘 시각에서 이어진다.
         let pi = try XCTUnwrap(r.events.firstIndex { $0["event"] as? String == "paused" })
         let ri = try XCTUnwrap(r.events.firstIndex { $0["event"] as? String == "resumed" })
         XCTAssertFalse(r.events[pi..<ri].contains { $0["event"] as? String == "level" }, "일시정지 중 level 없음")
@@ -212,7 +203,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(after.first!, p - 0.01)
         XCTAssertLessThan(after.first!, p + 0.5, "벽시계(1.2초 점프)가 아니라 오디오 시계")
 
-        // 일시정지 중 북마크·메모는 멈춘 오디오 시각에 찍힌다.
         let marks = events(r, "mark")
         XCTAssertEqual(marks.map { $0["kind"] as? String }, ["bookmark", "memo"])
         for m in marks { XCTAssertEqual(m["t"] as? Double ?? -1, p, accuracy: 0.011) }
@@ -222,13 +212,11 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual(duration, p + 0.7, accuracy: 0.25, "duration은 일시정지(1.5초)를 뺀 오디오 시계")
         XCTAssertLessThan(duration, p + 1.2, "일시정지 시간이 들어가지 않는다")
 
-        // 두 트랙 모두 같은 길이(= duration)이고 일시정지를 0으로 메우지 않았다.
         let mic = try seconds("mic.wav", in: r), system = try seconds("system.wav", in: r)
         XCTAssertEqual(mic, duration, accuracy: 0.05)
         XCTAssertEqual(system, duration, accuracy: 0.05)
         XCTAssertEqual(mic, system, accuracy: 0.03, "트랙 정렬")
-        // 일시정지(1.5초 = 72,000표본)를 0으로 메웠다면 잡힌다. 재개·늦은 트랙 정렬로 메우는 몇 ms는 정상이다 (CI 러너에서 137표본)
-        XCTAssertLessThan(try longestZeroRun(r.dir.appendingPathComponent("mic.wav")), 4_800)  // 0.1초 (48kHz)
+        XCTAssertLessThan(try longestZeroRun(r.dir.appendingPathComponent("mic.wav")), 4_800)
 
         let json = try info(r)
         XCTAssertEqual(json["duration"] as? Double, duration)
@@ -246,11 +234,11 @@ final class FakeModeTests: XCTestCase {
     func testRedundantPauseAndResumeAreIgnored() throws {
         let r = try run(["--no-system"]) { _, stdin in
             Thread.sleep(forTimeInterval: 0.4)
-            stdin.write(Data("resume\n".utf8))  // 일시정지 중이 아님
+            stdin.write(Data("resume\n".utf8))
             Thread.sleep(forTimeInterval: 0.2)
             stdin.write(Data("pause\n".utf8))
             Thread.sleep(forTimeInterval: 0.2)
-            stdin.write(Data("pause\n".utf8))  // 이미 일시정지
+            stdin.write(Data("pause\n".utf8))
             Thread.sleep(forTimeInterval: 0.3)
             stdin.write(Data("resume\nresume\n".utf8))
             Thread.sleep(forTimeInterval: 0.3)
@@ -296,7 +284,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual(((try info(r))["pauses"] as? [[String: Any]])?.count, 1)
     }
 
-    /// 첫 표본이 오기 전(녹음 시작 직후)에 일시정지해도 타임라인이 맞는다.
     func testPauseRightAfterStart() throws {
         let r = try run(["--no-system"]) { _, stdin in
             stdin.write(Data("pause\n".utf8))
@@ -314,9 +301,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertLessThan(try longestZeroRun(r.dir.appendingPathComponent("mic.wav")), 100)
     }
 
-    // MARK: - 마이크 끄기
-
-    /// 마이크를 끈 동안 마이크 트랙은 0(같은 길이)이고 시스템 오디오·시계는 그대로다. 일시정지·계속을 지나도 꺼진 채다.
     func testMuteSilencesOnlyTheMicAndSurvivesPause() throws {
         let r = try run([]) { _, stdin in
             Thread.sleep(forTimeInterval: 0.6)
@@ -326,7 +310,7 @@ final class FakeModeTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
             stdin.write(Data("resume\n".utf8))
             Thread.sleep(forTimeInterval: 0.3)
-            stdin.write(Data("mute\nunmute\nunmute\n".utf8))  // 이미 꺼짐 / 켜기 / 이미 켜짐
+            stdin.write(Data("mute\nunmute\nunmute\n".utf8))
             Thread.sleep(forTimeInterval: 0.5)
             stdin.write(Data("stop\n".utf8))
         }
@@ -337,7 +321,6 @@ final class FakeModeTests: XCTestCase {
         let u = try XCTUnwrap(events(r, "unmuted").first?["elapsed"] as? Double)
         XCTAssertEqual(u - m, 0.6, accuracy: 0.2, "끈 구간은 오디오 시계(일시정지 0.3초는 빠진다)")
 
-        // 끈 동안의 level: 마이크는 -100, 시스템 오디오는 계속 들린다
         let mi = try XCTUnwrap(r.events.firstIndex { $0["event"] as? String == "muted" })
         let ui = try XCTUnwrap(r.events.firstIndex { $0["event"] as? String == "unmuted" })
         let during = r.events[mi..<ui].filter { $0["event"] as? String == "level" }
@@ -347,7 +330,6 @@ final class FakeModeTests: XCTestCase {
         let after = r.events[ui...].filter { $0["event"] as? String == "level" }.dropFirst()
         XCTAssertTrue(after.contains { ($0["mic"] as? Double ?? -100) > -20 }, "켜면 다시 들린다")
 
-        // 두 트랙 길이 = duration, 마이크의 0 구간 ≈ 끈 길이
         let duration = try XCTUnwrap(r.events.last?["duration"] as? Double)
         XCTAssertEqual(try seconds("mic.wav", in: r), duration, accuracy: 0.05)
         XCTAssertEqual(try seconds("system.wav", in: r), duration, accuracy: 0.05)
@@ -361,7 +343,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual((json["pauses"] as? [[String: Any]])?.count, 1)
     }
 
-    /// 끈 채로 끝내면 종료 시각에서 닫는다. 마이크 트랙이 없으면 끄기는 아무 일도 없다.
     func testMuteClosesAtStopAndNeedsAMic() throws {
         let r = try run(["--no-system"]) { _, stdin in
             Thread.sleep(forTimeInterval: 0.4)
@@ -388,9 +369,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual(((try info(n))["mutes"] as? [Any])?.count, 0)
     }
 
-    // MARK: - 시작 때 마이크 실패
-
-    /// 시스템 오디오가 돌면 시작 때 못 연 마이크를 빼지 않고 다시 연다. 열린 뒤의 마이크는 시스템 트랙과 시각이 맞는다(앞은 무음).
     func testMicThatFailsAtStartIsRetriedAndAligned() throws {
         let r = try run([], env: ["TRACTUS_REC_TEST_MIC_FAIL_UNTIL": "0.5"]) { _, stdin in
             Thread.sleep(forTimeInterval: 3.5)
@@ -404,12 +382,8 @@ final class FakeModeTests: XCTestCase {
 
         let duration = try XCTUnwrap(r.events.last?["duration"] as? Double)
         let mic = try seconds("mic.wav", in: r), system = try seconds("system.wav", in: r)
-        // 종료 때 늦게 오던 마지막 버퍼는 버리고 끝을 0으로 메우므로 두 트랙 모두 정확히 duration이다(기기가 느려도)
-        // 남는 오차: FlakyFakeMic은 실제 장치처럼 sink로 보내므로 표본을 만든 시각(clock)과 쓰는 시각(ingest의 elapsed)이 q 한 번 건너는 만큼 다르다.
-        // 다시 연 첫 버퍼 앞을 그만큼 더 메워 마이크가 그만큼 길어질 수 있다(보통 1 ms 미만).
         XCTAssertEqual(system, duration, accuracy: 0.01)
         XCTAssertEqual(mic, duration, accuracy: 0.01, "트랙 정렬")
-        // 첫 재시도는 watchdog(2초 끊김) 뒤라 앞 2초 넘게 무음이고, 그 뒤로는 440 Hz가 이어진다
         let samples = try Data(contentsOf: r.dir.appendingPathComponent("mic.wav")).dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
         let firstSound = try XCTUnwrap(samples.firstIndex { $0 != 0 })
         XCTAssertGreaterThan(Double(firstSound) / 48_000, 1.9)
@@ -418,10 +392,9 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual(try info(r)["tracks"] as? [String: String], ["mic": "mic.wav", "system": "system.wav"])
     }
 
-    /// 끝내 못 연 마이크: 재시도가 실패해도 경고는 한 번이고, 마이크 트랙은 빈 WAV로 남으며 녹음은 정상 종료한다.
     func testMicThatNeverOpensStaysAnEmptyTrack() throws {
         let r = try run([], env: ["TRACTUS_REC_TEST_MIC_FAIL_UNTIL": "60"]) { _, stdin in
-            Thread.sleep(forTimeInterval: 4.5)  // watchdog 재시도가 적어도 한 번 실패한다
+            Thread.sleep(forTimeInterval: 4.5)
             stdin.write(Data("stop\n".utf8))
         }
         XCTAssertEqual(r.status, 0)
@@ -430,7 +403,6 @@ final class FakeModeTests: XCTestCase {
         XCTAssertEqual(try info(r)["tracks"] as? [String: String], ["mic": "mic.wav", "system": "system.wav"])
     }
 
-    /// 마이크만 녹음할 때(대면 녹음) 마이크를 못 열면 예전처럼 녹음하지 않는다.
     func testMicOnlyRecordingStillFailsWhenMicFailsAtStart() throws {
         let r = try run(["--no-system"], env: ["TRACTUS_REC_TEST_MIC_FAIL_UNTIL": "60"]) { _, _ in }
         XCTAssertEqual(r.status, 1)

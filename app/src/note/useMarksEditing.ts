@@ -1,4 +1,3 @@
-// 녹음 중 남긴 메모·북마크 고치기·지우기 (marks.ts, `tractus marks save`): 낙관적으로 바꾸고 줄에 세워 저장한다. 실패하면 코어가 확인한 목록으로 되돌린다.
 import { useCallback } from "react";
 import { api, errDetail, errText } from "../api";
 import type { Notify } from "../App";

@@ -19,7 +19,7 @@ describe("EditQueue", () => {
     });
     const b = q.run("n1", async () => void log.push("b"));
     await Promise.resolve();
-    expect(log).toEqual(["a:start"]); // b는 a가 끝나길 기다린다
+    expect(log).toEqual(["a:start"]);
     g.open();
     await Promise.all([a, b]);
     expect(log).toEqual(["a:start", "a:end", "b"]);
@@ -53,10 +53,10 @@ describe("EditQueue", () => {
     const del = q.exclusive("n1", async () => void log.push("delete"));
     expect(q.isBlocked("n1")).toBe(true);
     let ran = false;
-    expect(await q.run("n1", async () => void (ran = true))).toBeUndefined(); // 막힌 뒤의 수정은 돌지 않는다
+    expect(await q.run("n1", async () => void (ran = true))).toBeUndefined();
     expect(ran).toBe(false);
     await Promise.resolve();
-    expect(log).toEqual([]); // 저장 중인 수정이 끝나기 전에는 삭제가 시작하지 않는다
+    expect(log).toEqual([]);
     g.open();
     await Promise.all([edit, del]);
     expect(log).toEqual(["edit", "delete"]);

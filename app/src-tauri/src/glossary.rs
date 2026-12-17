@@ -1,13 +1,9 @@
-//! 사전 (WORDS.md §4.29, 코드 이름 glossary): `tractus-core` 직접 호출(Python 코어와 같은 규칙·같은 `.glossary.lock`).
-
 use super::{blocking, meetings, AppState};
 use crate::i18n::{t, tv};
 use serde_json::{json, Value};
 use tauri::State;
 use tractus_core::glossary::{self, RenameError};
 
-/// 사전 단어 입력 검사. 중복·한도·없는 단어는 코어가 가린다.
-/// 여기서는 빈 값과 줄바꿈(한 줄에 한 단어인 파일 형식을 깬다)만 막는다.
 fn clean_terms(verb: &str, terms: &[String]) -> Result<Vec<String>, String> {
     let terms: Vec<String> = terms
         .iter()
@@ -26,7 +22,6 @@ fn clean_terms(verb: &str, terms: &[String]) -> Result<Vec<String>, String> {
     Ok(terms)
 }
 
-/// 사전에 단어 더하기 → {"added": N, "skipped": M} (skipped: 40자 초과·사전이 가득 참)
 #[tauri::command]
 pub async fn glossary_add(state: State<'_, AppState>, terms: Vec<String>) -> Result<Value, String> {
     let terms = clean_terms("add", &terms)?;
@@ -40,7 +35,6 @@ pub async fn glossary_add(state: State<'_, AppState>, terms: Vec<String>) -> Res
     .await
 }
 
-/// 사전 단어 지우기 → {"removed": N}
 #[tauri::command]
 pub async fn glossary_remove(state: State<'_, AppState>, terms: Vec<String>) -> Result<Value, String> {
     let terms = clean_terms("remove", &terms)?;
@@ -53,7 +47,6 @@ pub async fn glossary_remove(state: State<'_, AppState>, terms: Vec<String>) -> 
     .await
 }
 
-/// 사전 단어 하나 고치기 → {"changed": bool}. 새 단어가 이미 있으면 옛 단어만 지운다
 #[tauri::command]
 pub async fn glossary_rename(state: State<'_, AppState>, old: String, new: String) -> Result<Value, String> {
     let terms = clean_terms("rename", &[old, new])?;
@@ -69,7 +62,6 @@ pub async fn glossary_rename(state: State<'_, AppState>, old: String, new: Strin
     .await
 }
 
-/// 사전 단어 목록 → {"terms": [최근에 더한 것부터], "max": 변환이 쓰는 개수}
 #[tauri::command]
 pub async fn glossary_list(state: State<'_, AppState>) -> Result<Value, String> {
     let path = state.settings().home().join(glossary::FILE);
@@ -82,7 +74,6 @@ pub async fn glossary_list(state: State<'_, AppState>) -> Result<Value, String> 
     .await
 }
 
-/// 사전 제안의 재료: 녹음 노트에서 사람이 고친 문장 쌍 [원문, 고친 문장] (meetings::corrections)
 #[tauri::command]
 pub async fn glossary_corrections(state: State<'_, AppState>) -> Result<Vec<(String, String)>, String> {
     let home = state.settings().home();
@@ -102,7 +93,6 @@ mod tests {
         assert_eq!(c("remove", &["-WTO"]).unwrap(), ["-WTO"]);
         assert!(c("add", &["  "]).is_err());
         assert!(c("add", &["a\nb"]).is_err());
-        // 고치기는 옛 단어·새 단어 정확히 둘: 새 단어가 비면 거절 (코어가 1~40자를 본다)
         assert_eq!(c("rename", &["쿠버", " 쿠버네티스 "]).unwrap(), ["쿠버", "쿠버네티스"]);
         assert!(c("rename", &["쿠버", " "]).is_err());
         assert!(c("rename", &["a", "b\nc"]).is_err());

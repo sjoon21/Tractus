@@ -1,8 +1,3 @@
-// 녹음 미니 창 (mini.rs, 창 `mini`): 녹음 중 다른 앱을 쓰는 동안 화면 구석에 떠 있는 작은 녹음 막대.
-// 통화 감지(calls.rs)의 카드도 같은 창에 뜬다 (`CallCardView`).
-// 녹음 점·녹음 시각·소리 크기 | 북마크·일시정지·마이크 끄기·종료, 왼쪽 위 모서리 ⓧ(이번 녹음 동안 숨기기, mini.rs `mini_hide`). 빈 곳을 끌면 창이 움직이고, 시각을 누르면 Tractus 창이 열린다.
-// 상태와 단추는 메뉴 막대 팝오버와 같은 길이다 (`tray_popover_state`·`tray-popover` 이벤트·`tray_popover_action`).
-// 시각은 화면 타이머로 센다: 이 창은 보일 때만 돌고, 보이는 창의 타이머는 늦지 않는다 (숨은 메인 창과 다르다)
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -23,7 +18,6 @@ export const callHeadline = (c: NonNullable<PopoverState["call"]>): string =>
   c.kind === "end" ? t("통화가 끝났습니다") : c.title || t("{app} 통화가 시작됐습니다", { app: c.app });
 export const callQuestion = (c: NonNullable<PopoverState["call"]>): string => (c.kind === "end" ? t("녹음을 끝낼까요?") : t("녹음할까요?"));
 
-/** 통화 감지 카드: 통화가 시작되면 `녹음`·닫기, 통화로 시작한 녹음의 통화가 끝나면 `녹음 종료`·`계속` (calls.rs `call_action`) */
 export function CallCardView({ call, onCall }: { call: NonNullable<PopoverState["call"]>; onCall: (action: string) => void }) {
   const start = call.kind === "start";
   const pill = "h-7 shrink-0 rounded-full px-3 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
@@ -62,11 +56,9 @@ export function CallCardView({ call, onCall }: { call: NonNullable<PopoverState[
   );
 }
 
-/** 두 트랙 중 큰 소리 (0..1). 소리가 없거나 일시정지면 0 */
 export const miniLevel = (mic: number | null, system: number | null): number => Math.max(levelFraction(mic), levelFraction(system));
 
 const BARS = 5;
-/** 가운데가 높은 막대 다섯 개: 소리 크기에 막대마다 다른 비율을 곱한다 */
 const SHAPE = [0.55, 0.8, 1, 0.8, 0.55];
 
 export function MiniRecorderView({ state, nowMs, level, onAction, onHide }: { state: PopoverState; nowMs: number; level: number; onAction: (id: string) => void; onHide: () => void }) {
@@ -78,7 +70,6 @@ export function MiniRecorderView({ state, nowMs, level, onAction, onHide }: { st
   const quiet = cn(round, "text-foreground hover:bg-accent");
   return (
     <div data-tauri-drag-region className="relative flex h-11 items-center gap-1 rounded-full border border-border bg-popover pr-1.5 pl-3 text-popover-foreground shadow-pop">
-      {/* 늘 보인다: 초점 없는 창(mini.rs `focused(false)`)에서는 마우스를 올려도 hover가 안 먹을 수 있다 */}
       <button
         type="button"
         className="absolute -top-1 -left-1 grid size-[18px] place-items-center rounded-full border border-border bg-popover text-muted-foreground shadow-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-2.5"
@@ -98,7 +89,6 @@ export function MiniRecorderView({ state, nowMs, level, onAction, onHide }: { st
         <span className={cn("size-2 shrink-0 rounded-full bg-rec", paused ? "opacity-40" : "animate-rec-pulse")} aria-hidden />
         <span className={paused ? "text-muted-foreground" : undefined}>{clock(sec ?? 0)}</span>
       </button>
-      {/* 소리 크기: 마이크가 듣고 있다는 신호. 끌기 영역에 속한다 */}
       <span data-tauri-drag-region className="mx-1.5 flex h-5 flex-1 items-center justify-center gap-[3px]" aria-hidden>
         {Array.from({ length: BARS }, (_, i) => (
           <span key={i} className="h-5 w-[3px] rounded-full bg-muted-foreground/70 transition-transform duration-200" style={{ transform: `scaleY(${Math.max(3, Math.round(20 * (paused ? 0 : level) * SHAPE[i])) / 20})` }} />
@@ -118,7 +108,6 @@ export function MiniRecorderView({ state, nowMs, level, onAction, onHide }: { st
   );
 }
 
-/** 미니 창 전체: 상태·소리 크기를 받고 1초마다 시각을 고친다 */
 export function MiniRecorder() {
   const [state, setState] = useState<PopoverState>(EMPTY_POPOVER);
   const [now, setNow] = useState(() => Date.now());
@@ -128,7 +117,7 @@ export function MiniRecorder() {
     void invoke<PopoverState>("tray_popover_state").then(setState, () => {});
     const un = listen<PopoverState>("tray-popover", (e) => {
       setState(e.payload);
-      applyTheme(readTheme()); // 다시 보일 때마다 설정의 테마를 따른다
+      applyTheme(readTheme());
     });
     const unRec = listen<RecEvent>("rec", ({ payload: ev }) => {
       if (ev.event === "level") setLevel(miniLevel(ev.mic, ev.system));
@@ -143,7 +132,6 @@ export function MiniRecorder() {
   }, []);
 
   return (
-    // 카드 그림자가 잘리지 않게 창 가장자리에 여백을 둔다 (창 크기는 mini.rs)
     <div data-tauri-drag-region className="p-1.5">
       {state.call ? (
         <CallCardView call={state.call} onCall={(action) => void invoke("call_action", { action })} />

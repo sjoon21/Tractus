@@ -1,5 +1,3 @@
-// 메모 본문 편집기와 노트 제목 편집기 (MeetingView가 쓴다). 메모 노트는 화면 가운데(page), 녹음 노트는 오른쪽 패널의 메모 탭(rail)에 같은 편집기를 둔다.
-// 순수 로직(자동 저장·제목 검사·줄 위치)은 memo.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errDetail, errText, type MeetingDetail } from "./api";
 import type { Notify } from "./App";
@@ -13,11 +11,9 @@ import { Pencil } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 import { forOs, isMod, isOtherMod } from "./platform";
 
-/** 노트 제목 (보기·입력 모두 같은 크기, DESIGN.md §2) */
 const TITLE = "m-0 text-[22px] font-semibold leading-tight tracking-tight";
 
 export interface MemoTarget {
-  /** 고를 줄. null이면 줄을 고르지 않고 본문 끝에 초점만 둔다 (탭을 눌러 연 경우) */
   segId: string | null;
   nonce: number;
 }
@@ -35,19 +31,14 @@ export function MemoEditor({
   locked = null,
 }: {
   id: string;
-  /** 처음 디스크에 있던 본문 */
   initial: string;
-  /** 코어가 마지막으로 확인한 본문과 줄 (인용 줄 위치 계산용) */
   savedBody: string;
   segments: Segment[];
-  /** 검색·인용·요약 칩이 가리키는 줄: 그 줄을 골라 둔다 */
   target: MemoTarget | null;
   notify: Notify;
   onSaved: (m: MeetingDetail) => void;
   onState: (s: SaveState) => void;
-  /** page: 메모 노트의 본문(처음 열 때 초점을 둔다). rail: 녹음 노트의 메모 탭(탭 키보드가 초점을 가지므로 줄을 가리킬 때만 초점을 옮긴다) */
   variant?: "page" | "rail";
-  /** 값이 있으면 읽기 전용이고 상태 줄에 이 문장을 보인다 (녹음 추가 중, attach.LOCK_NOTICE) */
   locked?: string | null;
 }) {
   const [text, setText] = useState(initial);
@@ -57,7 +48,6 @@ export function MemoEditor({
   textRef.current = text;
   const live = useRef({ notify, onSaved, onState });
   live.current = { notify, onSaved, onState };
-  // 저장 실패를 알린 뒤에는 성공할 때까지 다시 알리지 않는다 (입력할 때마다 다시 시도하므로)
   const settled = useRef<SaveState["status"]>("saved");
 
   const auto = useRef<Autosave | null>(null);
@@ -66,7 +56,6 @@ export function MemoEditor({
       initial,
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-      // 노트마다 한 줄(editQueue)에 세운다: 제목 바꾸기·내보내기·삭제와 순서가 맞는다. 삭제를 기다리는 중이면 저장하지 않고 실패로 둔다
       save: async (body) => {
         const r = await editQueue.run(id, () => api.noteSave(id, body));
         if (!r) throw new Error(EDIT_BLOCKED);
@@ -82,7 +71,6 @@ export function MemoEditor({
   }
   const a = auto.current;
 
-  // 화면을 옮기거나 창을 닫기 전에 저장을 마칠 수 있게 등록한다. 떠날 때(언마운트)에도 남은 글을 저장한다
   useEffect(() => registerMemo(id, { flush: () => a.flush(), drop: () => a.dispose() }), [id, a]);
   useEffect(() => () => void a.flush(), [a]);
   useEffect(() => {
@@ -91,7 +79,6 @@ export function MemoEditor({
     return () => document.removeEventListener("visibilitychange", hide);
   }, [a]);
 
-  // 처음 열 때 본문에 초점을 둔다. 줄을 가리키면(target) 그 줄을 고른다 (focus가 고른 곳이 보이게 스크롤한다)
   const place = useCallback(() => {
     const el = box.current;
     if (!el) return;
@@ -105,12 +92,11 @@ export function MemoEditor({
     const key = target?.nonce ?? 0;
     if (placed.current === key) return;
     placed.current = key;
-    if (variant === "rail" && !target) return; // 탭 키보드(←→)로 지나가는 중이면 초점을 빼앗지 않는다
+    if (variant === "rail" && !target) return;
     place();
   }, [target, place, variant]);
 
   const flushSoon = () => void a.flush();
-  // 편집 도움(memoEdit.ts)의 결과를 넣는다: 바뀐 부분만 insertText로 넣어 ⌘Z가 그대로 되게 한다 (못 하면 값을 바로 바꾼다)
   const apply = (el: HTMLTextAreaElement, e: Edit) => {
     const old = el.value;
     let p = 0;
@@ -121,18 +107,17 @@ export function MemoEditor({
     const inserted = e.text.slice(p, e.text.length - s);
     const ok = inserted ? document.execCommand("insertText", false, inserted) : document.execCommand("delete");
     if (ok && el.value === e.text) {
-      el.setSelectionRange(e.start, e.end); // 값이 이미 바뀌었다: 바로 고른다 (다음 화면까지 기다리면 그사이 친 글자 뒤로 캐럿이 돌아간다)
+      el.setSelectionRange(e.start, e.end);
       return;
     }
     setText(e.text);
     a.change(e.text);
-    requestAnimationFrame(() => el.setSelectionRange(e.start, e.end)); // 값을 React가 다시 그린 뒤에
+    requestAnimationFrame(() => el.setSelectionRange(e.start, e.end));
   };
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", variant === "rail" ? "pb-2" : "max-w-[46rem] pb-7")}>
       <textarea
         ref={box}
-        // 종이 위에 바로 쓰는 글상자: 테두리·초점 상자 없이 캐럿이 초점을 보인다
         className={cn(
           "w-full flex-1 resize-none border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-subtle-foreground read-only:text-muted-foreground",
           variant === "rail" ? "min-h-[50vh] text-[14px] leading-6" : "min-h-[55vh] text-[15px] leading-7",
@@ -150,11 +135,10 @@ export function MemoEditor({
         onClick={(e) => {
           const el = e.currentTarget;
           if (locked || el.selectionStart !== el.selectionEnd) return;
-          const r = checkAtClick(el.value, el.selectionStart); // [ ] 안을 누르면 체크
+          const r = checkAtClick(el.value, el.selectionStart);
           if (r) apply(el, r);
         }}
         onKeyDown={(e) => {
-          // 한글 조합 중에는 아무것도 하지 않는다 (lib.isImeKey)
           if (isImeKey(e.nativeEvent) || locked) return;
           const el = e.currentTarget;
           const { selectionStart: s, selectionEnd: end, value } = el;
@@ -166,13 +150,12 @@ export function MemoEditor({
           let r: Edit | null = null;
           if (e.key === "Enter" && !e.shiftKey && !e.altKey && !isOtherMod(e)) r = isMod(e) ? toggleCheck(value, s, end) : continueList(value, s, end);
           else if (isMod(e) && !e.shiftKey && !e.altKey && (e.code === "KeyB" || e.code === "KeyI")) r = wrapSelection(value, s, end, e.code === "KeyB" ? "**" : "*");
-          if (!r) return; // ⌘B에 고른 글이 없으면 노트 목록 접기로 간다
+          if (!r) return;
           e.preventDefault();
           e.stopPropagation();
           apply(el, r);
         }}
       />
-      {/* 메모 노트(page)는 보통 상태(저장됨·저장 중…)를 머리 줄(MeetingView)이 보인다: 본문 아래 멀리 떠 있지 않게. 실패·잠김만 여기서 */}
       {(variant === "rail" || locked || state.status === "failed") && (
         <p className={cn("sticky bottom-0 m-0 bg-background pt-2 text-xs", state.status === "failed" ? "text-destructive" : "text-subtle-foreground")} role="status">
           {locked ?? SAVE_STATUS[state.status]}
@@ -182,16 +165,12 @@ export function MemoEditor({
   );
 }
 
-/**
- * 노트 제목. 제목이나 `제목 수정` 단추를 누르면 입력창이 된다. Enter 저장, Esc 취소, 입력창을 벗어나면 저장.
- * 한글 조합 중 Enter·Esc는 조합만 끝낸다 (lib.isImeKey). 빈 제목·너무 긴 제목은 저장하지 않고 이유를 보인다.
- */
 export function TitleEditor({ title, onSave, onReject }: { title: string; onSave: (title: string) => void; onReject: (error: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const composing = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  const done = useRef(false); // Esc·Enter 뒤에 따라오는 blur가 다시 저장하지 않게
+  const done = useRef(false);
 
   const start = () => {
     done.current = false;
@@ -202,7 +181,6 @@ export function TitleEditor({ title, onSave, onReject }: { title: string; onSave
     if (draft !== null && !done.current) input.current?.select();
   }, [draft === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** 저장을 시도한다. 고칠 수 있는 오류면 입력창에 남고(Enter), 벗어나는 중(blur)이면 원래 제목으로 돌아가며 알린다 */
   const commit = (leaving: boolean) => {
     if (draft === null || done.current) return;
     const c = checkTitle(draft);
@@ -235,7 +213,7 @@ export function TitleEditor({ title, onSave, onReject }: { title: string; onSave
           ref={input}
           className="-mx-1.5 -my-0.5 w-[calc(100%+0.75rem)] rounded-md border-0 bg-foreground/[0.05] px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-[3px] aria-invalid:ring-destructive/30"
           value={draft}
-          maxLength={TITLE_MAX + 40} // 붙여 넣은 긴 글을 잘라 버리지 않고 문장으로 알린다
+          maxLength={TITLE_MAX + 40}
           autoFocus
           aria-label={t("노트 제목 (Enter 저장, Esc 취소)")}
           aria-invalid={!!error}

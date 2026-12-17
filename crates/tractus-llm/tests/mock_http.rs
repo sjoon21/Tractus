@@ -371,7 +371,6 @@ fn http_errors_key_redaction_redirects_and_dripping_timeout() {
     assert_eq!(edrip.code, "llm_conn");
     assert!(edrip.message.contains("오래 걸렸습니다"));
 
-    // Verify safe_hint parity rule on long tokens vs model IDs
     let sample = "use gemini-3.8-flash-preview-image-generation not Ab3dE5gH7jK9mN1pQ3sT5vX7zB9dF1";
     let h = safe_hint(sample, "");
     assert!(h.contains("gemini-3.8-flash-preview-image-generation"));
@@ -467,7 +466,7 @@ fn complete_json_retries_503_and_retries_validation_once() {
             &words,
         )
         .unwrap();
-    assert_eq!(res["topics"][0]["segment_ids"][0], "s0001"); // canon_id normalized s1 -> s0001
+    assert_eq!(res["topics"][0]["segment_ids"][0], "s0001");
 
     {
         let reqs = srv.requests.lock().unwrap();
@@ -481,7 +480,6 @@ fn complete_json_retries_503_and_retries_validation_once() {
             .contains("응답이 검증에 실패했습니다"));
     }
 
-    // 2x validation failure -> llm_invalid
     for _ in 0..2 {
         srv.push(ScriptReply::Json {
             status: 200,
@@ -571,7 +569,6 @@ fn stream_chat_parses_split_sse_chunks_and_skips_empty_choices() {
 
 #[test]
 fn polish_suggest_runs_windows_in_parallel_and_sorts_by_segment_order() {
-    // 2 segments totaling > 5000 chars so windows() produces 2 windows
     let big = "가나다라마바사아자차카타파하 ".repeat(200);
     let transcript = json!({
         "meeting_id": "01POL",
@@ -623,7 +620,6 @@ fn polish_suggest_runs_windows_in_parallel_and_sorts_by_segment_order() {
     assert_eq!(out[0]["id"], "s0001");
     assert_eq!(out[1]["id"], "s0002");
 
-    // Also test resolve_provider loopback custom without key
     let p_loop = resolve_provider(
         Some("custom"),
         Some("llama"),

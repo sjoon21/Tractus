@@ -36,6 +36,7 @@ Run the checks that cover your change. CI runs the same ones.
 | Recorder | `(cd recorder && swift build -c release && swift test)` |
 | Windows code | `cargo check --locked -p tractus-core -p tractus-onnx --tests --target x86_64-pc-windows-msvc` |
 | Scripts, plugin, release notes | `python3 -m unittest discover -s tests -v` |
+| Any source file | `node scripts/check_comments.mjs` |
 | User-facing text | `scripts/check_words.sh` prints nothing |
 | Dependencies | `python3 scripts/check_licenses.py` |
 
@@ -49,12 +50,12 @@ Only these are allowed:
 
 - Directives a tool reads: `#[allow]`, `@ts-expect-error`, `words-ok`, `i18n-ok`, shebangs, version comments on pinned actions.
 - `// SAFETY:` on `unsafe` code.
-- Source and license notices on ported code.
-- One line for an operating system, driver or model quirk that the code cannot show.
+- `// Source:` with the origin and license of ported code.
+- `// Quirk:` with one line about an operating system, driver or model behaviour that the code cannot show.
 
 Even these never contain dates, Tractus release versions, issue numbers or the history of a change.
 
-This covers application code, tests, scripts, styles and workflows.
+This covers application code, tests, scripts, styles and workflows. `node scripts/check_comments.mjs` checks it in CI, and `--fix` removes what is not allowed.
 
 ## Tests
 

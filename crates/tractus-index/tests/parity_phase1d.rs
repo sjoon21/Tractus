@@ -1,5 +1,3 @@
-//! `phase1d.json` 골든 픽스처 대비 `tractus-core::ask` 및 `tractus-index::ask_search` 1:1 동등성 검증.
-
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
@@ -110,7 +108,6 @@ fn ask_rules_and_search_retrieval_match_python_golden_fixture() {
         );
     }
 
-    // Eval meetings 복사 + 동일 변경 후 search / recap / global_sources / build_messages 대조
     let eval = &doc["eval"];
     let budget_id = eval["budget_id"].as_str().unwrap();
     let mobile_id = eval["mobile_id"].as_str().unwrap();
@@ -241,7 +238,6 @@ fn ask_rules_and_search_retrieval_match_python_golden_fixture() {
     .unwrap();
     assert_eq!(json!(src_empty), eval["global_sources_empty"]);
 
-    // recap_sources: DAON summary 삭제 + MOBILE summary에 없는 s0999 설정
     fs::remove_file(daon_dir.join("summary.json")).unwrap();
     let mut mob_sum: Value =
         serde_json::from_str(&fs::read_to_string(mobile_dir.join("summary.json")).unwrap())

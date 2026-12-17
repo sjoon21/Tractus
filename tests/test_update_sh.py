@@ -1,5 +1,3 @@
-"""scripts/update.sh의 git 논리를 임시 저장소(로컬 bare 원격)로 확인한다."""
-
 import shutil
 import subprocess
 import sys
@@ -29,7 +27,6 @@ def commit(repo: Path, name: str, text: str = "x") -> None:
 
 
 def make_repos(tmp_path: Path) -> tuple[Path, Path]:
-    """(user, dev): 같은 원격을 쓰는 두 복제본. user는 update.sh가 든 저장소다."""
     git(tmp_path, "init", "-q", "--bare", "-b", "main", "remote.git")
     dev = tmp_path / "dev"
     git(tmp_path, "clone", "-q", "remote.git", "dev")

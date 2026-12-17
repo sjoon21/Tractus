@@ -1,5 +1,3 @@
-//! 화자 분리 후처리 · 청크 분할 · `tractus-diar`(FluidAudio) 래퍼 (`src/tractus/diarize.py` 1:1 이식).
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Reverse;
@@ -56,7 +54,6 @@ pub struct LabeledChunk {
     pub speaker: Option<String>,
 }
 
-/// 화자 분리 백엔드 공통 인터페이스 (`NemotronDiarizerMlx` · `FluidDiarizer`).
 pub trait DiarizerBackend {
     fn diarize(&mut self, pcm: &[f32], max_speakers: Option<usize>) -> Result<Vec<Turn>, String>;
     fn info(&self) -> DiarizationInfo;
@@ -95,7 +92,6 @@ fn round_sample(sec: f64) -> usize {
     (sec * (SR as f64)).round_ties_even().max(0.0) as usize
 }
 
-/// 같은 화자 turn 사이 무음이 `gap` 이하이면 잇고, 겹친 경우 앞 turn 끝을 줄이지 않는다.
 pub fn fill_runs<K: Eq + Clone>(runs: &[(f64, f64, K)], gap: f64) -> Vec<(f64, f64, K)> {
     let mut out: Vec<(f64, f64, K)> = Vec::new();
     for (s, e, k) in runs {
@@ -112,7 +108,6 @@ pub fn fill_runs<K: Eq + Clone>(runs: &[(f64, f64, K)], gap: f64) -> Vec<(f64, f
     out
 }
 
-/// 정렬된 run 목록에서 짧은 gap 메움 → `MIN_TURN_S` 미만 제거 → 다시 메움 후 처음 등장 순서대로 `S1`, `S2`, ... 라벨 부여.
 pub fn tidy_runs<K: Eq + std::hash::Hash + Clone>(runs: &[(f64, f64, K)]) -> Vec<Turn> {
     let filled_once = fill_runs(runs, FILL_GAP_S);
     let long_enough: Vec<(f64, f64, K)> = filled_once
@@ -135,7 +130,6 @@ pub fn tidy_runs<K: Eq + std::hash::Hash + Clone>(runs: &[(f64, f64, K)]) -> Vec
     out
 }
 
-/// 프레임별 화자 확률 `[n_frames, n_speakers]` row-major → 겹치지 않는 turn 목록.
 pub fn smooth(
     probs: &[f32],
     n_frames: usize,
@@ -187,7 +181,6 @@ pub fn smooth(
         }
     }
 
-    // 이진 median 창 k=11: [t-5 ..= t+5] 구간 합이 > 5인 첫 채널을 선택 (활성 채널 없음 = -1).
     let half = MEDIAN_FRAMES / 2;
     let mut frame = vec![-1_isize; n_frames];
     let mut prefix = vec![0_usize; (n_frames + 1) * n_speakers];
@@ -228,7 +221,6 @@ pub fn smooth(
     tidy_runs(&runs)
 }
 
-/// VAD 청크(표본 단위)를 화자가 바뀌는 지점에서 나눈다 (`diarize.py::split_chunks`).
 pub fn split_chunks(chunks: &[(usize, usize)], turns: &[Turn]) -> Vec<LabeledChunk> {
     let mut ts: Vec<(usize, usize, String)> = turns
         .iter()
@@ -298,7 +290,6 @@ pub fn fluid_models_ok(model_dir: &Path) -> bool {
     FLUID_FILES.iter().all(|f| model_dir.join(f).exists())
 }
 
-/// `TRACTUS_DIAR_BIN` → 번들 `bin/` → 저장소 `recorder/diar/.build/release/tractus-diar` 순서로 찾는다.
 pub fn resolve_fluid_bin(
     env_override: Option<&Path>,
     bundle_bin_dir: Option<&Path>,
@@ -334,7 +325,6 @@ pub fn resolve_fluid_bin(
         .unwrap_or_else(|| PathBuf::from(repo_rel))
 }
 
-/// 16kHz mono float32 (`[-1.0, 1.0]` 클립) → 16-bit PCM WAV 바이트.
 pub fn encode_wav_16k_i16(pcm: &[f32]) -> Vec<u8> {
     let i16s: Vec<i16> = pcm
         .iter()
@@ -343,7 +333,6 @@ pub fn encode_wav_16k_i16(pcm: &[f32]) -> Vec<u8> {
     crate::live::encode_mono_wav_i16(&i16s, SR as u32)
 }
 
-/// JSON Lines stdout에서 마지막 `result`와 `error` 이벤트를 뽑는다 (비-JSON 줄 무시).
 pub fn parse_fluid_events(stdout: &str) -> (Option<Value>, Option<String>) {
     let mut result = None;
     let mut error = None;
@@ -367,7 +356,6 @@ pub fn parse_fluid_events(stdout: &str) -> (Option<Value>, Option<String>) {
     (result, error)
 }
 
-/// `result["turns"]` 배열을 `[start, end, speaker]` 목록으로 파싱·정렬하고 `end > start`만 남긴다.
 pub fn parse_fluid_turns(raw: &Value) -> Result<Vec<(f64, f64, String)>, String> {
     let arr = raw.as_array().ok_or_else(|| {
         "tractus-diar 결과 형식이 잘못됐습니다: turns가 배열이 아닙니다".to_string()
@@ -434,7 +422,6 @@ impl Drop for TempDirGuard {
     }
 }
 
-/// Swift CoreML 오프라인 화자 분리 헬퍼(`tractus-diar`) 래퍼 (`diarize.py::FluidDiarizer`).
 #[derive(Debug, Clone)]
 pub struct FluidDiarizer {
     pub binary: PathBuf,
@@ -465,7 +452,6 @@ impl FluidDiarizer {
     }
 }
 
-/// 헬퍼 바이너리와 CoreML 모델 폴더가 모두 준비돼 있을 때만 `FluidDiarizer`를 만든다.
 pub fn load_fluid(binary: &Path, models_dir: &Path) -> Option<FluidDiarizer> {
     let model_dir = models_dir.join(FLUID_DIR);
     if !is_executable(binary) || !fluid_models_ok(&model_dir) {
@@ -750,7 +736,6 @@ mod tests {
             ]
         );
 
-        // 300회 무작위 속성 검증 (`test_split_properties_on_random_inputs` 동일).
         struct Rng(u64);
         impl Rng {
             fn next_u64(&mut self) -> u64 {

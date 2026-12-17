@@ -1,5 +1,3 @@
-//! 소리 크기(250ms 창의 RMS → dBFS)와 시스템 오디오 권한 징후 (Swift `RecorderKit/Meter.swift`와 같다)
-
 pub const FLOOR: f64 = -100.0;
 
 #[derive(Default)]
@@ -14,7 +12,6 @@ impl LevelMeter {
         self.count += samples.len();
     }
 
-    /// 모은 값의 dBFS (소수 첫째 자리)를 내고 비운다. 정확히 0이거나 표본이 없으면 FLOOR
     pub fn take(&mut self) -> f64 {
         let (s, n) = (self.sum_squares, self.count);
         self.sum_squares = 0.0;
@@ -27,8 +24,6 @@ impl LevelMeter {
     }
 }
 
-/// 표본이 정확히 0으로만 threshold개 이어지면 한 번 알린다 (권한이 없는 시스템 오디오의 증상).
-/// 0이 아닌 표본이 한 번이라도 오면 그 뒤로는 보지 않는다 (통화 중 무음을 권한 문제로 보지 않게)
 pub struct ZeroDetector {
     threshold: usize,
     run: usize,
@@ -58,8 +53,7 @@ impl ZeroDetector {
     }
 }
 
-/// 1분마다 트랙별 가장 큰 소리를 진단 로그(stderr) 한 줄로 낸다. "통화 상대 목소리가 녹음되지 않았다"는 신고 때
-/// 시스템 오디오가 무엇이라도 들었는지 보려는 것이다: 소리 크기만 남고 내용은 남지 않는다 (Yogurt 8833360, #35)
+// Source: Yogurt (FrigadeHQ/yogurt, MIT)
 #[derive(Default)]
 pub struct LevelLog {
     since: Option<f64>,
@@ -69,10 +63,8 @@ pub struct LevelLog {
 
 impl LevelLog {
     const EVERY: f64 = 60.0;
-    /// 이보다 조용하면 상대 소리가 없었다고 적는다 (Yogurt의 -60..0 dB 눈금 0.05)
     const QUIET: f64 = -57.0;
 
-    /// `t`: 오디오 시각(초). 트랙이 없으면 None. 1분이 차면 로그 줄을 돌려주고 다시 센다
     pub fn feed(&mut self, t: f64, mic: Option<f64>, system: Option<f64>) -> Option<String> {
         let since = *self.since.get_or_insert(t);
         let louder = |a: Option<f64>, b: Option<f64>| match (a, b) {
@@ -92,7 +84,6 @@ impl LevelLog {
     }
 }
 
-/// WASAPI의 float(-1..1)을 16-bit로 (넘치면 자른다)
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn to_i16(samples: &[f32]) -> Vec<i16> {
     samples.iter().map(|&x| (x.clamp(-1.0, 1.0) * 32767.0).round() as i16).collect()

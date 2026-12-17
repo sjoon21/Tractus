@@ -1,17 +1,12 @@
-// 깜빡이는 점 격자 배경 (Magic UI FlickeringGrid의 동작을 옮긴 것, 의존성 없음).
-// 색은 CSS 변수에서 읽어 테마가 바뀌면 따라가고, 화면 밖이거나 '동작 줄이기'면 그리기만 하고 움직이지 않는다
+// Source: Magic UI FlickeringGrid (MIT)
 import { useEffect, useRef } from "react";
 import { cn } from "./utils";
 
 type Props = {
   className?: string;
-  /** 점 한 변(px) */
   squareSize?: number;
-  /** 점 사이(px) */
   gridGap?: number;
-  /** 초당 한 점이 바뀔 확률 */
   flickerChance?: number;
-  /** 점 색을 읽을 CSS 변수 */
   colorVar?: string;
   maxOpacity?: number;
 };
@@ -90,7 +85,6 @@ export function FlickeringGrid({ className, squareSize = 3, gridGap = 6, flicker
       run();
     });
     seen.observe(cv);
-    // 테마(themePref.ts의 data-theme)가 바뀌면 색을 다시 읽는다
     const theme = new MutationObserver(() => {
       color = readColor();
       draw();

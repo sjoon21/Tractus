@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# macOS Tractus.app 번들을 만든다 (Pure Rust CLI + Apple MLX/Metal, Python 미포함).
-# 쓰는 곳: --out 폴더(기본 dist/bundle.noindex), app/src-tauri/target, app/dist.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"

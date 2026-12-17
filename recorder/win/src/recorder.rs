@@ -1,5 +1,3 @@
-//! 녹음 한 번의 상태 (Swift `tractus-rec/Recorder.swift`와 같은 규칙). 모든 상태 변경은 `run`의 한 스레드에서만 한다:
-//! 오디오 스레드·stdin·타이머는 `Msg`를 채널로 보낸다. 운영체제와 상관없고, 실제 장치는 `Opener`가 연다 (Windows: win.rs).
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
@@ -33,18 +31,15 @@ impl Track {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))] // 실제 장치(Windows)만 보낸다
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Msg {
     Samples(Track, Vec<i16>),
     Cmd(String),
     Eof,
-    /// 20ms마다: 가짜 신호를 만들고, 250ms마다 소리 크기를 낸다
     Tick,
-    /// 장치가 끊겼거나 기본 장치가 바뀌었다: 알림이 멎고 `SETTLE` 뒤에 한 번 다시 연다
     Restart(Track, &'static str),
 }
 
-/// 실제 장치 하나. 멈추면 표본을 그만 보낸다
 pub trait Source {
     fn stop(&mut self);
 }
@@ -52,17 +47,14 @@ pub trait Source {
 #[derive(Debug)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub enum OpenError {
-    /// 개인정보 설정에서 마이크가 꺼져 있다
     Denied,
     Failed(String),
 }
 
-/// 트랙의 장치를 연다. 표본은 `Msg::Samples`로 보낸다
 pub type Opener = Box<dyn FnMut(Track, Sender<Msg>) -> Result<Box<dyn Source>, OpenError>>;
 
-/// 표본이 이만큼 안 오면 끊긴 것으로 보고 다시 연다
 const STALL: f64 = 2.0;
-/// 장치 바뀜 알림은 몰려 온다(역할마다 하나, 블루투스 핸즈프리 전환). 마지막 알림 뒤 이만큼 조용하면 한 번만 다시 연다 (Yogurt record.rs SETTLE, #152)
+// Source: Yogurt (FrigadeHQ/yogurt, MIT) record.rs
 const SETTLE: Duration = Duration::from_millis(300);
 
 pub struct Recorder {
@@ -74,20 +66,17 @@ pub struct Recorder {
     paused_total: Duration,
     pause_wall_start: chrono::DateTime<chrono::Local>,
     pause_at: f64,
-    /// 마이크를 끈 오디오 시각. None이면 켜져 있다
     muted_at: Option<f64>,
     info: Option<RecordingInfo>,
     writers: HashMap<Track, WavWriter>,
     meters: HashMap<Track, LevelMeter>,
     zero: ZeroDetector,
-    /// Windows에는 시스템 오디오 권한이 없어 0만 오는 것은 권한 징후가 아니다 (아무것도 재생하지 않을 뿐)
     watch_zero: bool,
     fakes: HashMap<Track, FakeSource>,
     sources: HashMap<Track, Box<dyn Source>>,
     last_sample_at: HashMap<Track, f64>,
     realign: HashSet<Track>,
     failing: HashSet<Track>,
-    /// 다시 열 트랙과 그 시각 (`SETTLE`로 묶은 알림)
     settling: HashMap<Track, (Instant, &'static str)>,
     last_level: Instant,
     level_log: LevelLog,
@@ -95,7 +84,6 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// opener가 None이면 `--fake`
     pub fn new(dir: PathBuf, tx: Sender<Msg>, opener: Option<Opener>) -> Recorder {
         Recorder {
             dir,
@@ -124,12 +112,10 @@ impl Recorder {
         }
     }
 
-    /// 오디오 시계 (초). 일시정지 시간을 뺀다
     fn elapsed(&self) -> f64 {
         (self.paused_since.unwrap_or_else(Instant::now) - self.t0 - self.paused_total).as_secs_f64()
     }
 
-    /// 실패한 트랙은 경고 후 빼고, 남은 트랙이 없으면 종료 코드 1
     pub fn start(&mut self, requested: &[Track], echo_cancel: bool) {
         if let Err(e) = std::fs::create_dir_all(&self.dir) {
             fatal(&format!("폴더를 만들지 못했습니다: {e}"));
@@ -164,16 +150,14 @@ impl Recorder {
         }
         for (track, writer, e) in failed {
             match e {
-                // 화상회의 앱이 마이크를 잡는 중이면 시작에 실패할 수 있다. 다른 트랙이 돌면 마이크를 빼지 않고 감시가 2초마다 다시 연다
-                // (열리면 첫 버퍼 앞을 0으로 메운다). 시스템 오디오 실패·권한 거절은 다시 열어도 나아지지 않아 뺀다. Swift판과 같다
                 OpenError::Failed(m) if track == Track::Mic && !active.is_empty() => {
                     self.writers.insert(track, writer);
                     self.meters.insert(track, LevelMeter::default());
                     self.sources.insert(track, Box::new(Closed));
                     let now = self.elapsed();
                     self.last_sample_at.insert(track, now);
-                    self.failing.insert(track); // restart가 같은 경고를 또 내지 않게
-                    active.insert(0, track); // 요청 순서(마이크가 먼저) 그대로
+                    self.failing.insert(track);
+                    active.insert(0, track);
                     warning("mic_failed", &format!("마이크 녹음을 시작하지 못했습니다. 계속 다시 연결을 시도합니다: {m}"));
                 }
                 e => {
@@ -189,7 +173,6 @@ impl Recorder {
         if active.is_empty() {
             fatal("녹음할 수 있는 트랙이 없습니다");
         }
-        // macOS 음성 처리(에코 제거)에 해당하는 것이 아직 없다: 받기만 하고 끈다 (실제 장치일 때만 알린다, 가짜는 Swift처럼 조용히 끈다)
         let echo = false;
         if echo_cancel && self.opener.is_some() && active.contains(&Track::Mic) {
             warning("echo_cancel_failed", "이 운영체제에서는 에코 제거를 아직 쓸 수 없어 끄고 녹음합니다");
@@ -222,7 +205,6 @@ impl Recorder {
         Ok(())
     }
 
-    /// 메시지를 받아 처리한다. stop이 프로세스를 끝낸다
     pub fn run(&mut self, rx: Receiver<Msg>) -> ! {
         while let Ok(msg) = rx.recv() {
             match msg {
@@ -251,7 +233,6 @@ impl Recorder {
         }
     }
 
-    /// 가짜 신호를 오디오 시각 `now`까지 만들고 같은 시각으로 쓴다
     fn flush_fakes(&mut self, now: f64) {
         let tracks: Vec<Track> = self.fakes.keys().copied().collect();
         for t in tracks {
@@ -260,13 +241,10 @@ impl Recorder {
         }
     }
 
-    /// `now`: 이 버퍼의 마지막 표본의 오디오 시각
     fn write(&mut self, track: Track, samples: &[i16], now: f64) {
-        // 일시정지 중에는 두 트랙 모두 표본을 버린다. 타임라인에 무음도 남기지 않는다
         if self.paused_since.is_some() || samples.is_empty() {
             return;
         }
-        // 마이크를 끈 동안은 같은 길이의 0을 쓴다: 두 트랙 길이·시각이 그대로 맞는다. Swift판과 같다
         let silence;
         let samples = if track == Track::Mic && self.muted_at.is_some() {
             silence = vec![0; samples.len()];
@@ -291,7 +269,7 @@ impl Recorder {
 
     fn emit_level(&mut self) {
         if self.paused_since.is_some() {
-            return; // 일시정지 중에는 level을 내지 않는다
+            return;
         }
         self.watchdog();
         let mut level = |t: Track| self.meters.get_mut(&t).map(LevelMeter::take);
@@ -302,12 +280,10 @@ impl Recorder {
         emit(json!({ "event": "level", "t": round2(self.elapsed()), "mic": mic, "system": system }));
     }
 
-    /// 다시 열기를 마지막 알림에서 `SETTLE` 뒤로 미룬다
     fn settle(&mut self, track: Track, reason: &'static str, now: Instant) {
         self.settling.insert(track, (now + SETTLE, reason));
     }
 
-    /// 알림이 `SETTLE` 동안 멎은 트랙만 다시 연다
     fn restart_settled(&mut self, now: Instant) {
         let due: Vec<(Track, &'static str)> = self.settling.iter().filter(|(_, (at, _))| *at <= now).map(|(t, (_, r))| (*t, *r)).collect();
         for (t, reason) in due {
@@ -318,14 +294,12 @@ impl Recorder {
 
     fn watchdog(&mut self) {
         let now = self.elapsed();
-        // 장치 알림으로 다시 열기를 기다리는 트랙은 그쪽이 연다 (두 번 열지 않게)
         let stalled: Vec<Track> = self.sources.keys().copied().filter(|t| !self.settling.contains_key(t) && now - self.last_sample_at.get(t).copied().unwrap_or(0.0) > STALL).collect();
         for t in stalled {
             self.restart(t, "입력이 2초 넘게 끊겼습니다");
         }
     }
 
-    /// 장치를 다시 연다. 끊긴 구간은 다음 첫 버퍼에서 0으로 메워 두 트랙 시각을 맞춘다
     fn restart(&mut self, track: Track, reason: &str) {
         if self.stopping {
             return;
@@ -336,7 +310,7 @@ impl Recorder {
             self.realign.insert(track);
         }
         let now = self.elapsed();
-        self.last_sample_at.insert(track, now); // 실패해도 STALL 뒤에 다시 시도한다
+        self.last_sample_at.insert(track, now);
         let opened = match self.opener.as_mut() {
             Some(open) => open(track, self.tx.clone()),
             None => return,
@@ -349,7 +323,6 @@ impl Recorder {
             }
             Err(e) => {
                 log(&format!("{} 재연결 실패: {e:?}", track.label()));
-                // 다시 시도할 수 있게 자리를 남긴다: 다음 감시 때 같은 길로 연다
                 self.sources.insert(track, Box::new(Closed));
                 if self.failing.insert(track) {
                     warning(&format!("{}_failed", track.name()), &format!("{} 입력이 끊겼고 다시 연결하지 못했습니다. 계속 재시도합니다: {e:?}", track.label()));
@@ -390,13 +363,12 @@ impl Recorder {
         }
     }
 
-    /// 이미 일시정지 중이면 아무 일도 없다
     fn pause(&mut self) {
         if self.stopping || self.info.is_none() || self.paused_since.is_some() {
             return;
         }
         let at = self.elapsed();
-        self.flush_fakes(at); // 가짜 신호: 일시정지 시각까지 쓴다
+        self.flush_fakes(at);
         for w in self.writers.values_mut() {
             if let Err(e) = w.update_header() {
                 log(&e.to_string());
@@ -405,13 +377,12 @@ impl Recorder {
         for m in self.meters.values_mut() {
             m.take();
         }
-        self.paused_since = Some(self.t0 + self.paused_total + Duration::from_secs_f64(at)); // 시계를 at에서 정확히 멈춘다. Swift판과 같다
+        self.paused_since = Some(self.t0 + self.paused_total + Duration::from_secs_f64(at));
         self.pause_wall_start = chrono::Local::now();
         self.pause_at = at;
         emit(json!({ "event": "paused", "elapsed": round2(at) }));
     }
 
-    /// 일시정지 중이 아니면 아무 일도 없다. 멈춘 시각 그대로 이어 붙인다
     fn resume(&mut self) {
         if self.stopping || self.paused_since.is_none() {
             return;
@@ -430,32 +401,29 @@ impl Recorder {
         self.save_info();
     }
 
-    /// 이미 꺼져 있거나 마이크 트랙이 없으면 아무 일도 없다. 일시정지·계속과 상관없이 유지된다
     fn mute(&mut self) {
         if self.stopping || self.info.is_none() || !self.writers.contains_key(&Track::Mic) || self.muted_at.is_some() {
             return;
         }
         let at = self.elapsed();
-        self.flush_fakes(at); // 가짜 신호: 끈 시각까지는 소리를 쓴다
+        self.flush_fakes(at);
         if let Some(m) = self.meters.get_mut(&Track::Mic) {
-            m.take(); // 다음 level부터 -100
+            m.take();
         }
         self.muted_at = Some(at);
         emit(json!({ "event": "muted", "elapsed": round2(at) }));
     }
 
-    /// 꺼져 있지 않으면 아무 일도 없다
     fn unmute(&mut self) {
         if self.stopping || self.muted_at.is_none() {
             return;
         }
         let at = self.elapsed();
-        self.flush_fakes(at); // 가짜 신호: 켠 시각까지는 0을 쓴다
+        self.flush_fakes(at);
         self.end_mute(at);
         emit(json!({ "event": "unmuted", "elapsed": round2(at) }));
     }
 
-    /// 진행 중인 마이크 끄기를 닫고 recording.json에 기록한다 (켜기·종료 공용)
     fn end_mute(&mut self, at: f64) {
         let Some(since) = self.muted_at.take() else { return };
         if let Some(info) = self.info.as_mut() {
@@ -476,7 +444,6 @@ impl Recorder {
         emit(ev);
     }
 
-    /// 바뀌면 recording.json에 쓰고, 바뀌지 않아도 전체 목록을 `marks`로 다시 보낸다 (앱이 어긋난 화면을 바로잡게)
     fn change_marks(&mut self, change: impl FnOnce(&mut Vec<Mark>) -> bool) {
         if self.stopping {
             return;
@@ -491,11 +458,9 @@ impl Recorder {
         emit(json!({ "event": "marks", "marks": marks }));
     }
 
-    /// stop·stdin EOF·쓰기 실패가 모두 여기로 온다. 파일을 닫고 프로세스를 끝낸다
     pub fn stop(&mut self, error: Option<String>) -> ! {
         if !self.stopping {
             self.stopping = true;
-            // 종료 시각은 맨 먼저 한 번 읽는다: 소스를 닫는 시간이 duration에 들어가지 않게. 일시정지 중이면 멈춘 시각 그대로다
             let end = self.elapsed();
             self.flush_fakes(end);
             self.end_pause();
@@ -504,8 +469,6 @@ impl Recorder {
                 s.stop();
             }
             for w in self.writers.values_mut() {
-                // 아직 오는 중이던 마지막 버퍼는 버려지므로 끝을 0으로 메워 WAV 길이 = duration을 지킨다. 한 번도 열리지 않은 트랙(빈 WAV)은 그대로.
-                // 메우기가 실패해도 헤더 크기를 고치도록 close는 늘 한다. Swift판과 같다
                 if w.frames > 0 {
                     if let Err(e) = w.append_at(&[], (end * SAMPLE_RATE as f64) as usize, true) {
                         log(&e);
@@ -538,7 +501,6 @@ impl Recorder {
     }
 }
 
-/// 다시 열지 못한 트랙의 자리 (감시가 계속 다시 연다)
 struct Closed;
 
 impl Source for Closed {
@@ -556,7 +518,6 @@ mod tests {
         fn stop(&mut self) {}
     }
 
-    /// 시스템 오디오가 돌면 시작 때 못 연 마이크를 트랙으로 남기고, 다시 열리면 이어 쓴다
     #[test]
     fn mic_that_fails_at_start_is_kept_and_retried() {
         let dir = std::env::temp_dir().join(format!("tractus-rec-test-{}-micretry", std::process::id()));
@@ -579,7 +540,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 몰려 온 장치 바뀜 알림은 마지막 알림에서 SETTLE이 지난 뒤 한 번만 다시 연다
     #[test]
     fn device_change_bursts_reopen_once_after_they_settle() {
         let dir = std::env::temp_dir().join(format!("tractus-rec-test-{}-settle", std::process::id()));
@@ -602,7 +562,7 @@ mod tests {
             r.restart_settled(at);
         }
         assert_eq!(opens.get(), 2, "알림이 이어지는 동안은 다시 열지 않는다");
-        r.last_sample_at.insert(Track::System, -10.0); // 표본도 끊겼다
+        r.last_sample_at.insert(Track::System, -10.0);
         r.last_sample_at.insert(Track::Mic, r.elapsed());
         r.watchdog();
         assert_eq!(opens.get(), 2, "다시 열기를 기다리는 트랙은 감시가 따로 열지 않는다");

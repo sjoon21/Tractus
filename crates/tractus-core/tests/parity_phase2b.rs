@@ -1,5 +1,3 @@
-//! Python `voices.py` (Kaldi fbank · clips · match · profiles) 및 `store` 목소리 제안·삭제(`phase2b.json`) 동등성 검증.
-
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -231,7 +229,6 @@ fn voices_clips_match_store_and_profiles_match_python_fixture() {
         fx.profiles.enrolled_rounded_embedding
     );
 
-    // 동일 이름 7회 연속 등록 -> ID 유지 + 최신 5개만 보관
     let first_id = p_new.id.clone();
     for i in 2..=7 {
         let (next, updated) = enroll(&enrolled_fresh, "김영희", &fx.profiles.sample_emb, &format!("m{i}"));

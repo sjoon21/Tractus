@@ -1,5 +1,3 @@
-//! 요약·완성된 노트·회의록의 파일 입출력 및 결정적 Markdown 렌더링.
-
 mod enhance;
 mod minutes_md;
 mod schemas;
@@ -305,7 +303,6 @@ pub fn pick_summary(dir: &Path, key: Option<&str>, default_name: &str) -> Option
     }
 }
 
-/// 문서 맨 앞 YAML frontmatter(`---\n...\n---\n+`)만 제거한다.
 pub fn strip_frontmatter(md: &str) -> &str {
     let Some(rest) = md.strip_prefix("---\n") else {
         return md;
@@ -322,7 +319,6 @@ pub fn strip_frontmatter(md: &str) -> &str {
     md
 }
 
-/// 맨 앞 `# 제목` 줄까지 제거한다 (`obsidian._body_of`).
 pub fn strip_frontmatter_and_h1(md: &str) -> &str {
     let s = strip_frontmatter(md);
     if let Some(after_hash) = s.strip_prefix("# ") {
@@ -334,7 +330,6 @@ pub fn strip_frontmatter_and_h1(md: &str) -> &str {
     s
 }
 
-/// `obsidian._body_of`처럼 저장된 요약 md에서 frontmatter·`# 제목`을 빼고 제목 단계(`#` 1~5개)를 하나 내린다.
 pub fn demote_summary_body(md: &str) -> Vec<String> {
     let stripped = strip_frontmatter_and_h1(md);
     if stripped.is_empty() {
@@ -402,7 +397,6 @@ fn contains_seg_id_token(s: &str) -> bool {
     false
 }
 
-/// `summarize._NOT_OWNER`: 자동 화자 라벨(`S1`·`참석자 1`·`speaker 1`·`화자`·`발언자`)·세그먼트 ID(`s0001`) 여부.
 pub fn is_not_owner(owner: &str, suggested_only_set: &HashSet<String>) -> bool {
     let t = crate::pytext::py_strip(owner);
     if suggested_only_set.contains(t) || contains_seg_id_token(owner) {
@@ -523,7 +517,6 @@ fn str_ids(val: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `summarize.clean_owners`: 자동 이름·제안 이름을 `null`로 정리한다.
 pub fn clean_summary_v1_owners(summary: &Value, transcript: Option<&Value>) -> Value {
     let bad = suggested_only(transcript);
     let mut out = summary.clone();
@@ -673,7 +666,6 @@ pub fn write_summary(
     Ok(())
 }
 
-/// `summaries.render_md`: 스키마 v2 요약 dict → Markdown (`summaries/<key>.md`).
 pub fn render_generic_md(data: &Value, transcript: &Value, words: &SummaryWords) -> String {
     let mid = data.get("meeting_id").and_then(Value::as_str).unwrap_or("");
     let template = data.get("template").and_then(Value::as_str).unwrap_or("");
@@ -761,7 +753,6 @@ pub fn render_generic_md(data: &Value, transcript: &Value, words: &SummaryWords)
     format!("{}\n", joined.trim_end_matches('\n'))
 }
 
-/// Generic summary(v2) 항목의 owner 정리.
 pub fn clean_generic_owners(summary: &Value, transcript: Option<&Value>) -> Value {
     let bad = suggested_only(transcript);
     let mut out = summary.clone();

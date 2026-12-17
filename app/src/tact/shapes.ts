@@ -1,4 +1,3 @@
-// bot-lab에서 옮김 (docs/design/tact.md)
 import { TAU, lerp, r2 } from "./math";
 import type { BlobShape } from "./types";
 
@@ -22,10 +21,6 @@ const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => (i / PROFILE_SA
 const COS = ANGLES.map(Math.cos);
 const SIN = ANGLES.map(Math.sin);
 
-/**
- * Generates radial distances r(theta) for simple slime/blob silhouettes.
- * Angle 0 = right (+x), PI/2 = down (+y), -PI/2 = up (-y).
- */
 export function baseProfile(shape: BlobShape): number[] {
   return ANGLES.map((theta) => {
     const c = Math.cos(theta);
@@ -34,7 +29,6 @@ export function baseProfile(shape: BlobShape): number[] {
       case "round":
         return 1;
       case "soft-drop": {
-        // Slightly tapered top dome (s < 0), wider cozy slime base (s > 0)
         const baseBulge = 0.085 * s;
         const shoulder = -0.045 * Math.cos(2 * theta);
         const flatBottom = s > 0 ? 0.03 * (1 - c * c) : 0;
@@ -88,7 +82,6 @@ export function blendSilhouette(a: Silhouette, b: Silhouette, t: number): Silhou
   };
 }
 
-/** Adds harmonic organic wobble onto a radial profile. */
 export function applyWave(
   radii: number[],
   t: number,
@@ -121,7 +114,6 @@ export function projectSilhouette(s: Silhouette, scale: number): Point[] {
   return pts;
 }
 
-/** Converts closed point loop into smooth Catmull-Rom cubic Bezier SVG path. */
 export function closedPath(pts: Point[], tension = 1 / 6): string {
   const n = pts.length;
   if (n < 3) return "";

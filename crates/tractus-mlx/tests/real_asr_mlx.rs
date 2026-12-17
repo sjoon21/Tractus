@@ -1,11 +1,3 @@
-//! 실제 macOS MLX ASR · ForcedAligner · Live 1:1 동등성 검증 (`#[ignore]`):
-//! 1. `Qwen3-ASR 1.7B-ko-8bit` (`qwen3-asr-1.7b-ko-8bit`) vs `tractus.asr.Transcriber` + `0B` 메모리 해제
-//! 2. `Qwen3-ForcedAligner-0.6B-8bit` (`qwen3-forcedaligner-0.6b-8bit`) 토큰 ID · 단어 타임스탬프 vs `tractus.align` + `0B`
-//! 3. `Live` E2E (`WavTail` + `Mixer` + `Resampler` + `Segmenter` + `SileroVadMlx` + `Qwen3AsrMlx`) + `0B`
-//! 4. `Whisper` (`buzzasr-korean-mlx-8bit` 설치 시) vs `tractus.asr.Transcriber` + `0B`
-//!
-//! 실행: `cargo test --locked -p tractus-mlx --test real_asr_mlx -- --ignored --nocapture`
-
 #[cfg(target_os = "macos")]
 mod mac {
     use serde::Deserialize;
@@ -206,7 +198,6 @@ mod mac {
         let align_dir = default_models_dir().join(ALIGN_DIR);
         assert!(align_dir.join("model.safetensors").is_file(), "missing {}", align_dir.display());
 
-        // tokenizer.json 없이 vocab.json + merges.txt + tokenizer_config.json 조립 골든 토큰 검증
         let tok = load_tokenizer(&align_dir).expect("load ForcedAligner tokenizer");
         let sample = "<|audio_start|><|audio_pad|><|audio_pad|><|audio_end|>안녕하세요<timestamp><timestamp>테스트<timestamp><timestamp>API<timestamp><timestamp>";
         let enc = tok.encode(sample, false).expect("encode golden sample");
@@ -278,7 +269,6 @@ mod mac {
         say_wav("Yuna", 48000, "실시간 자막 스트리밍 테스트를 지금 진행합니다.", &speech48);
         let mic = tmp.join("mic.wav");
         std::fs::copy(&speech48, &mic).unwrap();
-        // 헤더의 chunk 크기를 건드리지 않고 실제 트랙처럼 뒤에 무음 0.8s를 점진 append
         let silence = vec![0_i16; 48000];
         let sil_wav = encode_wav_48k_i16(&silence);
         let sil_pcm_bytes = &sil_wav[44..];

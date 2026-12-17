@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "./utils";
 
-// macOS 시스템 설정처럼 묶은 목록: 제목 + 둥근 카드 안의 행들
-
 export function Section({ title, icon, description, actions, children, className, id, tabIndex }: { title?: ReactNode; icon?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; id?: string; tabIndex?: number }) {
   return (
     <section id={id} tabIndex={tabIndex} className={cn("flex scroll-mt-24 flex-col gap-2", className)} aria-label={typeof title === "string" ? title : undefined}>
@@ -25,7 +23,6 @@ export function Section({ title, icon, description, actions, children, className
   );
 }
 
-/** 한 행: 왼쪽 이름·설명, 오른쪽 조작. 아래로 늘어나는 내용(children 아래)은 below */
 export function Row({ label, hint, control, below, className, htmlFor }: { label: ReactNode; hint?: ReactNode; control?: ReactNode; below?: ReactNode; className?: string; htmlFor?: string }) {
   const Label = htmlFor ? "label" : "div";
   return (

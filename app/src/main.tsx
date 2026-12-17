@@ -1,5 +1,3 @@
-// 언어를 먼저 정하고 나머지를 불러온다: 모듈 상수의 문구(t())가 그 언어로 만들어지게 (i18n.ts)
-// Pretendard (SIL OFL 1.1). node_modules에서 번들에 포함한다 — CDN을 쓰지 않는다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./theme.css";
 import { invoke } from "@tauri-apps/api/core";

@@ -1,4 +1,3 @@
-// CDP 화면 녹화: 프레임(JPEG)과 시각을 남기고, 끝에 ffmpeg concat 목록을 쓴다
 import fs from "node:fs";
 import path from "node:path";
 export async function startCast(page, dir) {

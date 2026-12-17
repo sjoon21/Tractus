@@ -1,12 +1,3 @@
-// 액체 택트(홈의 큰 택트): 엔진(app/src/tact) 프레임 위에 몸 연기와 재질을 얹는다. 리서치는 docs/design/tact.md "액체 택트"(2026-12-01).
-// - 몸: WebGL2 레이마칭(tact/liquid.ts). 실패하면 SVG 재질(깊이 그라디언트, 시선 반사광, 테두리 빛, 바닥 빛)
-// - 털 인형 재질(2026-12-03): goo 필터 뒤 feTurbulence + feDisplacementMap으로 윤곽을 잘게 흩는다(SVG 몸·tact.tsx 같음)
-// - 출렁임: 놀라면 Rayleigh 2차 모드(감쇠 진동) 한 번(상태 전환에는 걸지 않는다: 진동은 하나만)
-// - done은 엔진 그대로(끄덕임 + ^^). error: 바닥 쪽으로 녹아 퍼지고 방울이 떨어진다. 놀람: 눈이 1.5배로 튀어 커진다
-// - Vector식 시선: 눈이 옮겨 가는 동안만 세로로 눌리고(최대 0.75) 오른쪽 눈이 늦게 따라온다(2차 동역학 f 9 vs 6). 위를 보면 ×1.05, 아래는 ×0.9.
-//   큰 시선 이동에는 40% 확률로 깜빡임을 겹친다(gaze–blink coupling)
-// - 2차 동역학(t3ssel8r: k1 = ζ/πf, k2 = 1/(2πf)², k3 = rζ/2πf, 수식만)으로 몸 자세·방울 뒤따라오기를 움직인다. retrieve·thinking 들어가기 전 0.16초 멈칫
-// - 눈꺼풀(pycozmo식 수치): 위·아래 눈꺼풀의 높이·각도·휘어짐으로 표정을 만든다. 눈 모양 안에서만 보이게 자른다
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FOLLOW_REST, followLook, pointerLook, stepFollow } from "@/tact/follow";
 import { SMALL_EYE_BOOST, getPalette, lodFor, retarget, sampleBot, startTrack, trackOptions } from "@/tact/engine";
@@ -20,7 +11,6 @@ const SCALE = 70;
 const TAU = Math.PI * 2;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** 2차 동역학(t3ssel8r): f 빠르기(Hz), z 감쇠, r 반응(<0이면 예비동작, >1이면 앞서 나감). semi-implicit Euler, k2 하한으로 dt가 튀어도 안정 */
 class Sod {
   k1 = 0;
   k2 = 0;
@@ -48,7 +38,6 @@ class Sod {
   }
 }
 
-// 상태별 몸 자세(세로 늘임)와 2차 동역학 값
 const POSE: Record<BotState, { sy: number; f: number; z: number; r: number }> = {
   idle: { sy: 1, f: 2, z: 0.7, r: 0 },
   retrieve: { sy: 0.97, f: 3, z: 0.8, r: 0 },
@@ -58,7 +47,6 @@ const POSE: Record<BotState, { sy: number; f: number; z: number; r: number }> = 
   error: { sy: 0.9, f: 2.2, z: 0.55, r: -1.2 },
 };
 
-// 눈꺼풀: [왼눈, 오른눈] 위(높이 0..1·각도°·휘어짐), 아래(높이·휘어짐). 각도는 +면 안쪽 끝이 내려간다(집중), −면 안쪽이 올라간다(처짐)
 type Lid = import("@/tact/react").Lid;
 const L = (up = 0, ang = 0, bend = 0, low = 0, lowBend = 0): Lid => ({ up, ang, bend, low, lowBend });
 const LIDS: Record<BotState, [Lid, Lid]> = {
@@ -66,7 +54,7 @@ const LIDS: Record<BotState, [Lid, Lid]> = {
   retrieve: [L(0.24, 9), L(0.24, 9)],
   thinking: [L(0.36, -6, 0.1), L(0.12, 4)],
   writing: [L(0.34, 0, 0.25), L(0.34, 0, 0.25)],
-  done: [L(), L()], // ^^에 아래 눈꺼풀을 더하면 초승달·비웃는 눈이 된다
+  done: [L(), L()],
   error: [L(0.3, -13), L(0.3, -13)],
 };
 const LID_KEYS = ["up", "ang", "bend", "low", "lowBend"] as const;
@@ -86,7 +74,6 @@ const translateOf = (m: string) => {
   const n = nums(m);
   return [n[4] ?? 0, n[5] ?? 0] as const;
 };
-/** 눈 path 상자 [x0, x1, y0, y1] */
 function bbox(d: string) {
   const n = nums(d);
   const xs = n.filter((_, i) => i % 2 === 0);
@@ -94,7 +81,6 @@ function bbox(d: string) {
   return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const;
 }
 
-/** 눈 하나의 눈꺼풀 path(눈 좌표). gear.renderEye가 마스크로 깎는다 */
 function lids(d: string, lid: Lid, side: number) {
   const [x0, x1, y0, y1] = bbox(d);
   const w = x1 - x0;
@@ -132,7 +118,6 @@ type Anim = {
   fol: typeof FOLLOW_REST;
   ptr: { x: number; y: number } | null;
   pokeAt: number;
-  /** 누르는 중(몸이 말랑하게 눌린다)·마지막 반응과 그 시각·최근에 누른 시각들(react.ts) */
   pressed: boolean;
   react: Reaction | null;
   reactAt: number;
@@ -155,7 +140,6 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
 
   const eyeK = a.eye.x;
 
-  // 눈: 엔진 path + 크기 스프링 + Vector식 시선 + 눈꺼풀
   const blink = (() => {
     const u = (a.clock - a.blinkAt) / 0.16;
     return u < 0 || u > 1 ? 0 : 1 - Math.abs(2 * u - 1);
@@ -173,7 +157,6 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
       const q = Math.min(1, speed / 160);
       const ky = eyeK * vert * (1 - 0.25 * q);
       const kx = eyeK * vert * (1 + 0.1 * q);
-      // 좌우는 눈 인덱스로 고정(시선이 크게 돌아도 기울기가 뒤집히지 않는다)
       const side = i === 0 ? 1 : -1;
       const lid = eyeK > 1.14 ? L() : a.lid[i]!;
       const shut = { ...lid, up: Math.max(lid.up, blink * 1.05) };
@@ -182,18 +165,14 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
       return cheek + renderEye(e.d, tf, e.alpha, pal.eyeFill, lids(e.d, shut, side), `${ids.uid}-e${i}`);
     })
     .join("");
-  // 헤드셋은 몸·귀 위, 눈 아래에 같은 변형으로 그린다
   const headset = renderHeadsetMarkup(f.gear, pal.gear, pal.led, 250 / cssSize, !small, `${ids.uid}-h`, pal.shade);
-  // 두 폼폼 귀 사이 골짜기 음영(먹선 대신 따뜻한 코랄 음영)
   const eyesG = `<g>${small ? "" : renderSeamMarkup(f.gear, pal.shade, gl ? 145 / cssSize : 1.2)}${headset}${eyes}</g>`;
 
   if (small) return `<g transform="${outer}"><path d="${f.bodyPath}" style="fill:${pal.fill}"/>${f.gear.ears.map((e) => `<circle cx="${r2(e.x)}" cy="${r2(e.y)}" r="${r2(e.r)}" style="fill:${pal.fill}"/>`).join("")}${eyesG}</g>`;
 
-  // 몸에 붙는 것은 귀·꼬리뿐이다. 털·goo로 몸과 함께 그린다
   const orbs = [...f.gear.ears, ...f.gear.tail];
 
   if (gl) {
-    // 몸 path 상자 → 타원, 바깥 변형(출렁임·자세·간지럼 흔들림)을 점에 직접 적용해 셰이더로 넘긴다
     const [x0, x1, y0, y1] = bbox(f.bodyPath);
     const tx = (x: number) => cx + jx + (x - cx) * sx;
     const ty = (y: number) => footY + (y - footY) * sy;
@@ -225,18 +204,10 @@ function markup(f: BotFrame, a: Anim, ids: { goo: string; uid: string }, small: 
   return `<defs>${defs}</defs><g transform="${outer}">${body}${lit}${eyesG}</g>`;
 }
 
-// 느린 기기 안전장치: 액체로 그린 처음 90프레임의 rAF 간격 중앙값이 이보다 길면(약 40fps 미만) SVG로 90프레임 재 보고,
-// SVG가 뚜렷이 빠를 때만(0.8배 미만) SVG로 남는다. 저전력 모드·자동화 브라우저처럼 화면 자체가 30fps인 곳에서 액체를 잘못 끄지 않게
 const SLOW_GAP_MS = 25;
 const PROBE_FRAMES = 90;
 const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[xs.length >> 1]!;
 
-/**
- * 액체 택트(홈의 큰 택트, docs/design/tact.md "액체 택트"). 96px 이상에서 쓴다(작은 크기는 tact.tsx).
- * gl이면 몸을 WebGL2로 그리고(tact/liquid.ts), 만들지 못하거나 컨텍스트를 잃거나 느리면 SVG 재질로 그린다. 눈·눈꺼풀은 늘 SVG다.
- * animate가 아니거나 숨은 창·화면 밖이면 멈추고, '동작 줄이기'에서는 사건 없는 멈춘 얼굴이다. follow: 포인터를 따라보고 누르면 한 번 통 튄다.
- * surprise: 값이 바뀔 때마다 놀람 한 번. className: 상자 크기를 CSS로 바꿀 때(size는 캔버스 해상도의 기준이라 가장 큰 크기로 준다)
- */
 export function TactLiquid({ state, size, animate = true, follow = false, surprise = 0, gl = true, label, className }: { state: BotState; size: number; animate?: boolean; follow?: boolean; surprise?: number; gl?: boolean; label?: string; className?: string }) {
   const uid = useId().replace(/:/g, "");
   const ids = useMemo(() => ({ goo: `tl-goo-${uid}`, uid: `tl-${uid}` }), [uid]);
@@ -288,7 +259,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
   useEffect(() => {
     const s = a.current;
     if ((s.pending?.state ?? s.state) === state) return;
-    // 찾기·생각에 들어가기 전에 0.16초 멈칫한다(숨을 들이쉬듯 살짝 움츠림)
     const wait = state === "retrieve" || state === "thinking" ? 0.16 : 0;
     s.pending = { state, at: s.clock + wait };
   }, [state]);
@@ -303,7 +273,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
 
   useEffect(() => {
     const s = a.current;
-    /** dt초만큼 움직이고 그린다. dt 0이면 움직이지 않고 지금 모습만 그린다 */
     const frame = (dt: number, reduced: boolean) => {
       if (s.pending && (reduced || s.clock >= s.pending.at)) {
         const next = s.pending.state;
@@ -315,7 +284,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
       }
       if (dt > 0) {
         s.clock += dt;
-        // 누르는 동안 말랑하게 눌리고, 떼면 2차 동역학이 넘쳐 통 돌아온다. 뾰로통하면 조금 움츠린다
         const age = s.clock - s.reactAt;
         s.body.step(dt, s.pressed ? 0.84 : s.pending ? 0.95 : s.react === "pout" && age < REACT_SEC.pout ? 0.93 : POSE[s.state].sy);
         const k = 1 - Math.exp(-dt * (s.react === "wink" ? 22 : 10));
@@ -324,7 +292,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
         const el = svg.current;
         if (follow && lodFor(size) === "large" && el) s.fol = stepFollow(s.fol, pointerLook(s.ptr, el.getBoundingClientRect()), dt);
       } else if (reduced) {
-        // 동작 줄이기: 처진 몸·자세는 끝난 모습 그대로, 포인터 시선은 쓰지 않는다
         s.body = new Sod(1, 1, 0, POSE[s.state].sy);
         LIDS[s.state].forEach((want, i) => (s.lid[i] = { ...want }));
         s.fol = FOLLOW_REST;
@@ -332,7 +299,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
       const cssSize = svg.current?.clientWidth || size;
       const f = sampleBot({ ...trackOptions(s.track, s.clock), time: s.clock, seed, look: followLook(s.fol), pokeAge: s.clock - s.pokeAt, boingAge: s.clock - s.reactAt, reducedMotion: reduced, scale: SCALE, size: cssSize, ...(small ? { style: { eyeScale: SMALL_EYE_BOOST } } : {}) });
       if (s.g0 === null && f.eyes.length) s.g0 = (f.eyes.reduce((t, e) => t + translateOf(e.matrix)[1], 0) / f.eyes.length - f.offY) / SCALE;
-      // 두 눈: 오른눈이 늦게 따라온다. 빠르게 옮겨 가면 가끔 깜빡임을 겹친다
       if (s.eyes.length !== f.eyes.length) s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));
       if (dt > 0) {
         let fast = 0;
@@ -345,10 +311,9 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
         if (fast > 220 && s.clock - s.blinkAt > 1) {
           s.saccades += 1;
           if ((s.saccades * 0.618) % 1 < 0.4) s.blinkAt = s.clock;
-          else s.blinkAt = s.clock - 0.9; // 이번 이동은 건너뛰되 곧바로 다시 세지 않게
+          else s.blinkAt = s.clock - 0.9;
         }
       } else {
-        // 멈춘 그림: 따라오는 눈을 제자리에 둔다
         s.eyes = f.eyes.map((e, i) => translateOf(e.matrix).map((v) => new Sod(i ? 6 : 9, 0.8, 0, v)));
       }
       if (g.current) g.current.innerHTML = markup(f, s, ids, small, cssSize, Boolean(liquid.current));
@@ -412,7 +377,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
     };
   }, [animate, follow, ids, seed, size, small, glOn]);
 
-  // 누르면 눌리고, 떼면(창 어디서든) 반응 하나(react.ts). 놀람은 눈 크기 스프링, 통 튀기는 엔진 poke를 쓴다
   const press = () => {
     const s = a.current;
     s.pressed = true;
@@ -435,7 +399,6 @@ export function TactLiquid({ state, size, animate = true, follow = false, surpri
     window.addEventListener("pointercancel", up);
   };
 
-  // 캔버스는 상자보다 1.5배 크게(방울이 상자 밖으로 나간다), 뷰박스 −150..150
   return (
     <div className={cn("relative shrink-0", className)} style={className ? undefined : { width: size, height: size }} onPointerDown={follow ? press : undefined}>
       {glOn && <canvas ref={canvas} aria-hidden className="pointer-events-none absolute -top-1/4 -left-1/4 size-[150%]" />}

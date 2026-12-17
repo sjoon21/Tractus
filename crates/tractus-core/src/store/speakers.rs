@@ -1,5 +1,3 @@
-//! 화자 이름·제안·편집(`apply_speaker_edit`, `apply_suggestions`, `forget_person`) 및 텍스트 편집(`apply_text_edits`).
-
 use super::{StoreError, SCHEMA_VERSION};
 use crate::align::{remap_words, Word};
 use crate::pytext::{py_collapse_ws, py_split_ws, py_strip};
@@ -11,7 +9,6 @@ fn is_c0_or_c1_ctrl(c: char) -> bool {
     ('\u{0000}'..='\u{001f}').contains(&c) || ('\u{007f}'..='\u{009f}').contains(&c)
 }
 
-/// 공백·줄바꿈을 한 칸으로 줄이고 제어 문자(C0·C1)를 뺀다 (`store.one_line`).
 pub fn one_line(s: &str) -> String {
     let collapsed = py_collapse_ws(s);
     collapsed
@@ -310,8 +307,6 @@ pub fn apply_speaker_edit(t: &Value, edit: SpeakerEdit<'_>) -> Result<Value, Sto
     Ok(new)
 }
 
-/// 이름이 없는 화자의 목소리 제안을 `suggestions`로 바꾼 새 전사 (`store.py::apply_suggestions` 1:1 이식).
-/// 이름이 확정된 화자는 건드리지 않고, 거절(`dismissed`)한 사람이나 `suggestions`에 없는 화자의 옛 제안은 지운다.
 pub fn apply_suggestions(t: &Value, suggestions: &BTreeMap<String, Value>) -> Value {
     let mut new = t.clone();
     let Some(root) = new.as_object_mut() else {
@@ -359,8 +354,6 @@ pub fn apply_suggestions(t: &Value, suggestions: &BTreeMap<String, Value>) -> Va
     new
 }
 
-/// 등록을 지운 사람(`person_id` in `gone`)을 가리키는 목소리 제안·거절 기록을 지운 새 전사 (`store.py::forget_person` 1:1 이식).
-/// 확정한 이름은 그대로 두고, 해당 기록이 없으면 원본 모양(예: `speakers`가 없는 옛 노트)을 그대로 돌려준다.
 pub fn forget_person(t: &Value, gone: &HashSet<String>) -> Value {
     let Some(old_speakers) = t.get("speakers").and_then(Value::as_object) else {
         return t.clone();
