@@ -62,13 +62,6 @@ Qwen3-ASR에 회의 용어를 넣으면 용어 재현율이 71.6%에서 84.2%로
 
 ## 직접 재 보기
 
-측정 코드는 [`bench/`](../bench)에 있습니다. 전체 표는 [`bench/results/REPORT.md`](../bench/results/REPORT.md)에 있습니다.
+측정에 쓴 Python 코드는 순수 Rust로 옮기며 저장소에서 지웠습니다. 당시 코드와 전체 표는 [v0.6.6의 `bench/`](https://github.com/sjoon21/Tractus/tree/v0.6.6/bench)에 있습니다.
 
-```bash
-cd bench && uv sync
-./setup.sh --phase0          # 모델·공개 데이터 받기 (AI Hub는 승인 후 직접 받아 data/aihub-meeting/에 둠)
-./run_all.sh && ./run_extra.sh
-uv run python rescore.py && uv run python report.py > results/REPORT.md
-```
-
-설계 결정과 판정 기준은 [ARCHITECTURE.md §8 "Phase 0 결과"](../ARCHITECTURE.md)에 있습니다.
+설계 결정과 판정 기준은 [초기 설계 기록 §8 "Phase 0 결과"](history/architecture-decisions.md)에 있습니다.

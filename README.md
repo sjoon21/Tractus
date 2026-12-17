@@ -262,7 +262,7 @@ User guides are available in English and Korean; developer and architecture docs
 | [Models and licenses](docs/models.md) (Korean) | Model registry (`macOS` & `Windows`), presets, sizes, and licenses |
 | [CLI](docs/cli.md) (Korean) | `tractus` terminal commands (transcribe, summarize, ask, index, search, export, mcp) |
 | [Speech recognition benchmark](docs/benchmark.md) (Korean) | Qwen3-ASR vs Whisper vs Nemotron benchmarks on Korean & English meetings |
-| [Architecture](ARCHITECTURE.md) (Korean) | Core design decisions, changelog, and Phase 0 benchmark baseline |
+| [Architecture](ARCHITECTURE.md) (Korean) | Current structure and design decisions ([history](docs/history/README.md)) |
 | [Roadmap](docs/roadmap.md) (Korean) | Completed milestones, active roadmap, and known limits |
 | [Contributing](CONTRIBUTING.md) | Dev environment, Cargo/Vitest checks, Clippy/CI gates, commit & PR format |
 

@@ -61,7 +61,7 @@ Tractus 코드는 [Apache-2.0](../LICENSE)이지만, 내려받는 AI 모델은 �
 <details>
 <summary><b>ASR 모델 선정 근거 (Phase 0 실측, 2026-10-02, Apple M3 16GB)</b></summary>
 
-숫자는 낮을수록 좋습니다. 상세 조건과 데이터셋 구성은 [docs/benchmark.md](benchmark.md)와 [ARCHITECTURE.md](../ARCHITECTURE.md) §8에 있습니다.
+숫자는 낮을수록 좋습니다. 상세 조건과 데이터셋 구성은 [docs/benchmark.md](benchmark.md)와 [초기 설계 기록 §8](history/architecture-decisions.md)에 있습니다.
 
 | 모델 | 한국어 회의 CER | 한·영 혼용 MER | 영어 회의 WER | 1시간 회의 처리 시간 | 피크 메모리 |
 | --- | --- | --- | --- | --- | --- |

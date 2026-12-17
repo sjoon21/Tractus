@@ -32,7 +32,7 @@ Only OpenAI-compatible HTTP APIs with API keys are supported. Select a provider 
 | `custom` | `TRACTUS_LLM_API_KEY` (optional for `localhost`) | None (`TRACTUS_LLM_BASE_URL` and `--model` required) | Any OpenAI-compatible server |
 | `gemma-local` | None (`localhost:11434`) | `gemma4:31b` | Requires local server (e.g. Ollama) |
 
-With `TRACTUS_LOCAL_ONLY=1`, any provider URL whose parsed host is not `localhost`, `127.0.0.1`, or `::1` is blocked. Subscription CLIs (`claude -p`, `codex exec`, `agy`) are excluded due to provider terms ([ARCHITECTURE.md](../../ARCHITECTURE.md) §0, Korean).
+With `TRACTUS_LOCAL_ONLY=1`, any provider URL whose parsed host is not `localhost`, `127.0.0.1`, or `::1` is blocked. Today the app calls AI with an API key or a local server. Tools such as Claude Code and Codex can connect over [MCP](mcp.md) and read your notes with their own account.
 
 ### Smart search embeddings (100% local)
 

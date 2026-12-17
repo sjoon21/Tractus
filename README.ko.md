@@ -259,7 +259,7 @@ Tractus는 Python 런타임 없이 동작하는 순수 Rust 워크스페이스 +
 | [모델과 라이선스](docs/models.md) | macOS·Windows 모델 레지스트리, 프리셋·용량, 라이선스 |
 | [CLI](docs/cli.md) | `tractus` 터미널 명령(변환·요약·질문·색인·검색·내보내기·MCP) |
 | [음성 인식 벤치마크](docs/benchmark.md) | 한국어·영어 회의 모델 비교(Qwen3-ASR · Whisper · Nemotron) |
-| [아키텍처](ARCHITECTURE.md) | 설계 결정, 변경 이력, Phase 0 벤치마크 기준 |
+| [아키텍처](ARCHITECTURE.md) | 현재 구조와 결정의 이유 ([지난 기록](docs/history/README.md)) |
 | [앱 계약](docs/desktop.md) · [디자인 지침](app/DESIGN.md) | 데스크톱 앱 인터페이스 계약 및 화면 UI/UX 규칙 |
 | [로드맵](docs/roadmap.md) | 완료 마일스톤, 향후 계획, 알려진 한계 |
 | [기여 안내](CONTRIBUTING.md) (영어) | 개발 환경, Cargo/Vitest 검증, Clippy·CI 규칙, 커밋·PR 규칙 |

@@ -32,7 +32,7 @@ tractus llm test --provider claude
 | `custom` | `TRACTUS_LLM_API_KEY` (`localhost` 주소면 생략 가능) | 없음 (`TRACTUS_LLM_BASE_URL`·`--model` 필요) | OpenAI 호환 공급자 |
 | `gemma-local` | 없음 (`localhost:11434`) | `gemma4:31b` | 로컬 서버(Ollama 등) 필요 |
 
-`TRACTUS_LOCAL_ONLY=1`을 켜면 URL 호스트가 로컬 루프백(`localhost`·`127.0.0.1`·`::1`)이 아닌 외부 공급자 호출을 차단합니다. 구독형 CLI(`claude -p`, `codex exec`, `agy`)는 약관 문제로 공급자에 넣지 않습니다([ARCHITECTURE.md](../ARCHITECTURE.md) §0).
+`TRACTUS_LOCAL_ONLY=1`을 켜면 URL 호스트가 로컬 루프백(`localhost`·`127.0.0.1`·`::1`)이 아닌 외부 공급자 호출을 차단합니다. 지금 앱이 AI를 부르는 방식은 API 키와 로컬 서버입니다. Claude Code·Codex 같은 도구는 [MCP](mcp.md)로 연결해 각자의 계정으로 노트를 읽게 할 수 있습니다.
 
 ### 스마트 검색 임베딩 (100% 로컬)
 
