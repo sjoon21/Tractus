@@ -49,7 +49,7 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) ok "Windows ($(uname -s))" ;;
   *) fail "Windows(Git Bash)에서 실행하세요. macOS 는 scripts/build_app_bundle.sh" ;;
 esac
-for t in cargo pnpm node curl tar sha256sum cygpath; do
+for t in cargo pnpm node curl sha256sum cygpath; do
   command -v "$t" >/dev/null 2>&1 || fail "$t 이(가) 필요합니다"
   ok "$t"
 done
@@ -93,11 +93,7 @@ echo "$ORT_WHL_SHA256 *$WHL" | sha256sum -c - >/dev/null || { rm -f "$WHL"; fail
 
 ORT_UNPACK="$STAGE/ort-unpack"
 mkdir -p "$ORT_UNPACK"
-if command -v unzip >/dev/null 2>&1; then
-  unzip -q -o "$WHL" "onnxruntime/capi/*.dll" -d "$ORT_UNPACK"
-else
-  (cd "$ORT_UNPACK" && tar -xf "$(cygpath -u "$WHL")" onnxruntime/capi)
-fi
+"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$WHL")" -C "$(cygpath -w "$ORT_UNPACK")" onnxruntime/capi
 cp "$ORT_UNPACK/onnxruntime/capi/"*.dll "$RT/"
 [ -f "$RT/onnxruntime.dll" ] || fail "onnxruntime.dll 추출 실패"
 ok "runtime/*.dll 추출 완료 ($(mb "$RT"))"
