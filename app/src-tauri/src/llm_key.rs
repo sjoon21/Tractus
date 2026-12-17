@@ -1,5 +1,5 @@
 use crate::i18n::{t, tv};
-use crate::{ask, AppState, BusyGuard, Settings};
+use crate::{ask, chatgpt, AppState, BusyGuard, Settings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -130,15 +130,23 @@ pub fn validate(raw: &str) -> Result<String, String> {
 
 pub fn load(dir: &Path, provider: &str) -> Option<String> {
     check_provider(provider).ok()?;
+    if provider == chatgpt::ID {
+        return Some(chatgpt::load(dir).access_token).filter(|t| !t.is_empty());
+    }
     let raw = fs::read_to_string(dir.join(file_name(provider))).ok()?;
     Some(raw.trim().to_string()).filter(|k| !k.is_empty())
 }
 
 pub fn save(dir: &Path, provider: &str, raw: &str) -> Result<(), String> {
+    if provider == chatgpt::ID {
+        return Err(t("ChatGPT는 API 키 대신 로그인으로 연결합니다."));
+    }
     let file = file_name(check_provider(provider)?);
-    let key = validate(raw)?;
-    let fail = |e: std::io::Error| tv("API 키를 저장하지 못했습니다\n{e}", &[("e", e.to_string())]);
-    fs::create_dir_all(dir).map_err(fail)?;
+    write_secret(dir, &file, &validate(raw)?).map_err(|e| tv("API 키를 저장하지 못했습니다\n{e}", &[("e", e.to_string())]))
+}
+
+pub(crate) fn write_secret(dir: &Path, file: &str, text: &str) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
     let tmp = dir.join(format!("{file}.tmp"));
     let written = (|| {
         let mut opts = fs::OpenOptions::new();
@@ -148,13 +156,12 @@ pub fn save(dir: &Path, provider: &str, raw: &str) -> Result<(), String> {
         let mut f = opts.open(&tmp)?;
         #[cfg(unix)]
         f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-        f.write_all(key.as_bytes())?;
+        f.write_all(text.as_bytes())?;
         f.sync_all()?;
-        fs::rename(&tmp, dir.join(&file))
+        fs::rename(&tmp, dir.join(file))
     })();
-    written.map_err(|e| {
+    written.inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
-        fail(e)
     })
 }
 
@@ -271,7 +278,7 @@ pub fn effective(cfg: ask::LlmConfig, c: &Choice, key_saved: bool) -> ask::LlmCo
     ask::LlmConfig { provider, model, local_only: cfg.local_only, host: base.as_deref().and_then(host_of), base_url: None }
 }
 
-fn dir(state: &AppState) -> Result<&Path, String> {
+pub(crate) fn dir(state: &AppState) -> Result<&Path, String> {
     state.config_path.parent().ok_or_else(|| t("앱 설정 폴더를 찾을 수 없습니다"))
 }
 
@@ -293,7 +300,7 @@ pub fn llm_key_save(state: State<'_, AppState>, provider: String, key: String) -
     Ok(())
 }
 
-fn refresh_mcp(state: &AppState) {
+pub(crate) fn refresh_mcp(state: &AppState) {
     state.mcp.set_spawn(state.settings().mcp_spawn());
 }
 
@@ -317,6 +324,7 @@ pub struct LlmSettings {
     embedding_installed: Vec<String>,
     embedding_available: Vec<String>,
     local_only: bool,
+    chatgpt_email: String,
 }
 
 #[tauri::command]
@@ -352,6 +360,7 @@ pub async fn llm_settings(state: State<'_, AppState>) -> Result<LlmSettings, Str
             embedding_installed,
             embedding_available,
             local_only: set.local_only,
+            chatgpt_email: s.config_dir.as_deref().map(|d| chatgpt::load(d).email).unwrap_or_default(),
         })
     })
     .await
@@ -468,7 +477,16 @@ where
     let cwd = s.tractus_cwd();
     let home = s.home();
     let set = ask::llm_config(&[&cwd, &home], &env_fn);
-    let stored_key = config_dir.and_then(|d| load(d, choice.provider));
+    let stored_key = match config_dir {
+        Some(d) if choice.provider == chatgpt::ID && !set.local_only && fixed_provider(&set).is_none() => {
+            let token = chatgpt::access_token(d).map_err(Ok)?;
+            if token.is_none() && set.provider.is_none() {
+                return Err(Ok(tractus_llm::LlmError::new("chatgpt_signin", "not signed in")));
+            }
+            token
+        }
+        _ => config_dir.and_then(|d| load(d, choice.provider)),
+    };
     if set.provider.is_none() && custom_needs_key(&choice, stored_key.as_deref()) {
         return Err(Ok(tractus_llm::LlmError::new(
             "llm_config",
@@ -583,9 +601,9 @@ pub async fn llm_local_find(state: State<'_, AppState>) -> Result<Vec<LocalAi>, 
     crate::blocking(move || Ok(find_local(&s))).await
 }
 
-const SIGNIN_TARGET: &str = "<llm-signin>";
+pub(crate) const SIGNIN_TARGET: &str = "<llm-signin>";
 
-fn signin_page(done: bool) -> String {
+pub(crate) fn signin_page(done: bool) -> String {
     if done {
         t("로그인을 마쳤습니다. 이 창을 닫고 Tractus로 돌아가세요.")
     } else {
@@ -593,7 +611,7 @@ fn signin_page(done: bool) -> String {
     }
 }
 
-fn signin_error(e: &tractus_llm::LlmError, name: &str) -> String {
+pub(crate) fn signin_error(e: &tractus_llm::LlmError, name: &str) -> String {
     match (e.code, e.message.as_str()) {
         ("llm_conn", _) => tv("{name}에 연결하지 못했습니다. 인터넷 연결을 확인하세요.", &[("name", name.into())]),
         (_, "timeout") => t("로그인 시간이 지났습니다. 다시 시도하세요."),
@@ -629,7 +647,7 @@ pub async fn openrouter_login(state: State<'_, AppState>) -> Result<bool, String
 }
 
 #[tauri::command]
-pub fn openrouter_cancel(state: State<'_, AppState>) {
+pub fn signin_cancel(state: State<'_, AppState>) {
     state.signin.lock().unwrap().cancel();
 }
 
@@ -746,7 +764,7 @@ mod tests {
     fn provider_ids_are_a_fixed_safe_list() {
         for p in provider_ids() {
             assert!(p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'), "{p}");
-            assert!(key_env(p).unwrap().ends_with("_KEY") && is_provider(p));
+            assert!(["_KEY", "_TOKEN"].iter().any(|s| key_env(p).unwrap().ends_with(s)) && is_provider(p));
         }
         assert!(is_provider("custom-01k0abc"));
         let d = tmp("ids");

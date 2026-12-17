@@ -55,6 +55,18 @@
     "temperature": false
   },
   {
+    "id": "chatgpt",
+    "group": "account",
+    "label": "ChatGPT",
+    "base_url": "https://api.openai.com/v1",
+    "key_env": "CHATGPT_ACCESS_TOKEN",
+    "key": "required",
+    "model": null,
+    "json_schema": true,
+    "temperature": false,
+    "wire": "responses"
+  },
+  {
     "id": "ollama",
     "group": "local",
     "label": "Ollama",

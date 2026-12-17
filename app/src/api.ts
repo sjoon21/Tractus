@@ -163,6 +163,7 @@ export interface LlmSettings {
   embedding_active: "kure" | "qwen" | null;
   embedding_installed: ("kure" | "qwen")[];
   embedding_available: ("kure" | "qwen")[];
+  chatgpt_email?: string;
   local_only: boolean;
 }
 
@@ -295,7 +296,10 @@ export const api = {
   setMcpLive: (enabled: boolean) => invoke<void>("set_mcp_live", { enabled }),
   noteLinkTake: () => invoke<{ id: string; segId: string | null } | null>("note_link_take"),
   openrouterLogin: () => invoke<boolean>("openrouter_login"),
-  openrouterCancel: () => invoke<void>("openrouter_cancel"),
+  signinCancel: () => invoke<void>("signin_cancel"),
+  chatgptLogin: () => invoke<boolean | null>("chatgpt_login"),
+  chatgptLogout: () => invoke<boolean>("chatgpt_logout"),
+  chatgptUsageOpen: () => invoke<void>("chatgpt_usage_open"),
   llmDefaultSave: (provider: string) => invoke<void>("llm_default_save", { provider }),
   embeddingModelSave: (model: "kure" | "qwen") => invoke<void>("embedding_model_save", { model }),
   llmTest: (provider?: string | null) => invoke<LlmTestResult>("llm_test", { provider: provider ?? null }),

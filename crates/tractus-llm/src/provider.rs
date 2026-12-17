@@ -11,6 +11,7 @@ pub const TEMPERATURE: f64 = 0.2;
 pub const TIMEOUT_S: u64 = 300;
 pub const TEST_TIMEOUT_S: u64 = 30;
 pub const TEST_MAX_TOKENS: u32 = 256;
+pub(crate) const PLAN_LIMIT: &str = "usage_limit_exceeded";
 pub const HINT_MAX: usize = 200;
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
 
@@ -101,6 +102,7 @@ pub enum KeyRule {
 #[serde(rename_all = "snake_case")]
 pub enum ProviderGroup {
     Key,
+    Account,
     Local,
     Server,
     Cli,
@@ -112,6 +114,7 @@ pub enum Wire {
     #[default]
     Chat,
     Ollama,
+    Responses,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -357,6 +360,7 @@ static TRACKED_ENV_KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .map(|k| format!("TRACTUS_LLM_{k}"))
         .collect();
     keys.push("TRACTUS_LOCAL_ONLY".to_string());
+    keys.extend(PROVIDERS.iter().filter(|p| p.group == ProviderGroup::Account).filter_map(|p| p.key_env.clone()));
     for prefix in PROVIDERS.iter().filter_map(ProviderSpec::env_prefix) {
         keys.extend(["API_KEY", "BASE_URL", "MODEL"].map(|k| format!("{prefix}_{k}")));
     }
@@ -643,6 +647,17 @@ pub fn map_http_error(
     api_key: &str,
 ) -> LlmError {
     let host = host_of(&provider.base_url);
+    if provider.wire == Wire::Responses {
+        let code = match status {
+            429 if body_str.contains(PLAN_LIMIT) => Some("chatgpt_limit"),
+            401 => Some("chatgpt_signin"),
+            403 => Some("chatgpt_denied"),
+            _ => None,
+        };
+        if let Some(code) = code {
+            return LlmError::new(code, format!("{host} HTTP {status}"));
+        }
+    }
     if matches!(status, 401 | 403) {
         return LlmError::new("llm_auth", format!("{host} HTTP {status}"));
     }

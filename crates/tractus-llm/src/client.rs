@@ -1,6 +1,6 @@
 use crate::provider::{
     extract_json, host_of, is_auth_error_body, is_loopback, map_http_error, LlmError, LlmWords,
-    Provider, Wire, TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
+    Provider, Wire, PLAN_LIMIT, TEST_MAX_TOKENS, TEST_TIMEOUT_S, TIMEOUT_S,
 };
 use crate::wire::{self, Ask, StreamItem};
 use futures_util::StreamExt;
@@ -178,6 +178,11 @@ impl LlmClient {
         max_retries: usize,
         words: &LlmWords,
     ) -> Result<Option<String>, LlmError> {
+        if provider.wire == Wire::Responses {
+            let mut text = String::new();
+            self.stream_ask(provider, api_key, ask, |t| text.push_str(t), timeout, max_retries, None, words)?;
+            return Ok(Some(text));
+        }
         let resp = self.rt.block_on(self.send_json_with_retries(
             reqwest::Method::POST,
             &Self::chat_endpoint(provider),
@@ -212,7 +217,7 @@ impl LlmClient {
     }
 
     fn is_retryable_response(status: u16, body_str: &str) -> bool {
-        Self::is_retryable_status(status) && !is_auth_error_body(body_str)
+        Self::is_retryable_status(status) && !is_auth_error_body(body_str) && !body_str.contains(PLAN_LIMIT)
     }
 
     fn map_reqwest_error(e: &reqwest::Error, provider: &Provider, words: &LlmWords) -> LlmError {
@@ -424,6 +429,10 @@ impl LlmClient {
             1,
             words,
         ))?;
+        if provider.wire == Wire::Responses {
+            let shown = val["models"].as_array().into_iter().flatten().filter(|m| m["visibility"] == "list");
+            return Ok(shown.filter_map(|m| m["slug"].as_str().map(String::from)).collect());
+        }
         let mut set = std::collections::BTreeSet::new();
         if let Some(items) = val.get("data").and_then(Value::as_array) {
             let structured = |item: &&Value| {
@@ -611,7 +620,7 @@ impl LlmClient {
         model: &str,
         api_key: &str,
         messages: &[ChatMessage],
-        mut on_delta: F,
+        on_delta: F,
         timeout: Duration,
         max_retries: usize,
         cancel: Option<Arc<CancelToken>>,
@@ -620,9 +629,24 @@ impl LlmClient {
     where
         F: FnMut(&str),
     {
-        let body_val = wire::body(provider, &Ask { model, messages, schema: None, max_tokens: None, stream: true });
+        let ask = Ask { model, messages, schema: None, max_tokens: None, stream: true };
+        self.stream_ask(provider, api_key, &ask, on_delta, timeout, max_retries, cancel.as_deref(), words)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn stream_ask(
+        &self,
+        provider: &Provider,
+        api_key: &str,
+        ask: &Ask,
+        mut on_delta: impl FnMut(&str),
+        timeout: Duration,
+        max_retries: usize,
+        cancel_ref: Option<&CancelToken>,
+        words: &LlmWords,
+    ) -> Result<(), LlmError> {
+        let body_val = wire::body(provider, ask);
         let url = Self::chat_endpoint(provider);
-        let cancel_ref = cancel.as_deref();
 
         self.rt.block_on(async {
             let deadline = Instant::now() + timeout;
@@ -726,8 +750,12 @@ impl LlmClient {
                 match wire::stream_line(provider.wire, &line) {
                     StreamItem::Delta(text) => on_delta(&text),
                     StreamItem::Error { status, body } => return Err(map_http_error(status, &body, provider, api_key)),
-                    StreamItem::Done | StreamItem::Skip => {}
+                    StreamItem::Done => return Ok(()),
+                    StreamItem::Skip => {}
                 }
+            }
+            if provider.wire == Wire::Responses {
+                return Err(LlmError::new("llm_api", format!("{} closed the answer early", host_of(&provider.base_url))));
             }
             Ok(())
         })

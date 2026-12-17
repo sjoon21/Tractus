@@ -17,14 +17,18 @@ pub const SIGNIN_LIMIT: Duration = Duration::from_secs(300);
 
 const OPENROUTER_AUTH: &str = "https://openrouter.ai/auth";
 
-fn failed(what: &str) -> LlmError {
+pub(crate) fn failed(what: &str) -> LlmError {
     LlmError::new("llm_signin", what)
 }
 
-pub fn random_token() -> Result<String, LlmError> {
-    let mut bytes = [0u8; 32];
+pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], LlmError> {
+    let mut bytes = [0u8; N];
     SystemRandom::new().fill(&mut bytes).map_err(|_| failed("no randomness"))?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
+    Ok(bytes)
+}
+
+pub fn random_token() -> Result<String, LlmError> {
+    Ok(URL_SAFE_NO_PAD.encode(random_bytes::<32>()?))
 }
 
 pub type Answer = Result<Option<HashMap<String, String>>, LlmError>;
@@ -151,7 +155,8 @@ impl LlmClient {
             if (200..300).contains(&status) {
                 return Ok(body);
             }
-            let code = body["error"].as_str().filter(|c| c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')).unwrap_or("");
+            let error = &body["error"];
+            let code = error.as_str().or_else(|| error["code"].as_str()).filter(|c| c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')).unwrap_or("");
             Err(failed(format!("HTTP {status} {code}").trim_end()))
         })
     }

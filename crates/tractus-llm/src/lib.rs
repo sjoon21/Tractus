@@ -1,3 +1,4 @@
+pub mod chatgpt;
 pub mod client;
 pub mod models_download;
 pub mod provider;

@@ -54,7 +54,8 @@
 - **LLM 공급자 (`crates/tractus-llm`):** 목록·기본 주소·키 규칙·요청 방식의 원본은 `assets/providers.json` 하나이며 Rust와 화면이 함께 읽는다. 연결 방식은 **공급자마다 공식 문서가 허용하는 것만** 쓴다. Python/LiteLLM은 추가하지 않는다.
   - **API 키:** 모든 공급자의 기본 방식이다. OpenRouter는 공식 OAuth(PKCE)로도 키를 받는다(`signin.rs`). 받은 키는 다른 키와 같은 파일에만 둔다.
   - **Claude 구독:** 앱이 Claude.ai 로그인을 제공하거나 구독 계정으로 요청을 보내지 않는다([공식 문서](https://code.claude.com/docs/en/legal-and-compliance)). Claude는 API 키와 MCP로 연결한다.
-  - **ChatGPT 요금제:** OpenAI의 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 공식 흐름으로만 검토하며, 이 프로젝트가 쓸 수 있는지 확인하기 전에는 넣지 않는다.
+  - **ChatGPT 요금제:** OpenAI의 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 공식 흐름(개인이 자기 컴퓨터에서 돌리는 오픈소스 앱)으로만 쓴다. Codex의 client ID나 `chatgpt.com/backend-api`를 쓰지 않는다. 요청은 `POST https://api.openai.com/v1/responses`에 `store: false`·`stream: true`로만 보내고, `temperature`·`max_output_tokens`처럼 받지 않는 값은 넣지 않으며, `response.completed`가 와야 끝난 것으로 본다(`crates/tractus-llm/src/{chatgpt,wire}.rs`).
+  - **ChatGPT 토큰:** 앱 설정 폴더의 `chatgpt.json`(`0600`)에만 두고 공급자 주소를 바꿔도 다른 곳으로 보내지 않는다. 갱신은 한 번에 하나씩 하고(`app/src-tauri/src/chatgpt.rs`), 통신 오류만으로 로그아웃하지 않는다. 로컬 전용 모드에서는 갱신하지 않는다. ID 토큰은 서명·발급자·대상·만료·nonce를 모두 확인한다.
   - **다른 도구의 로그인:** `~/.codex/auth.json`, Claude Code 자격 증명 같은 파일을 읽거나 복사하지 않는다. `agy`는 약관 때문에 공급자로 호출하지 않는다.
   - **MCP:** Claude Code·Codex 설정은 사용자가 화면에서 연결을 누르고 바뀔 내용을 확인한 뒤에만 고친다.
 - **프로토콜·보안 규칙:**

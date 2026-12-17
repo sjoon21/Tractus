@@ -68,7 +68,7 @@ describe("llmErrorView", () => {
 
 describe("서비스 표", () => {
   it("lists the choices by group with defaults; only custom has no default address", () => {
-    expect(LLM_CHOICES).toEqual(["upstage", "openai", "claude", "gemini", "openrouter", "ollama", "lmstudio", "custom"]);
+    expect(LLM_CHOICES).toEqual(["upstage", "openai", "claude", "gemini", "openrouter", "chatgpt", "ollama", "lmstudio", "custom"]);
     expect(choicesIn("local")).toEqual(["ollama", "lmstudio"]);
     expect(LLM_CHOICES.filter((p) => !defaultBaseUrl(p))).toEqual(["custom"]);
     expect(defaultBaseUrl("claude")).toBe("https://api.anthropic.com/v1");
