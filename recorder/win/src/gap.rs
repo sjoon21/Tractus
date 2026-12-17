@@ -1,16 +1,11 @@
-//! Windows loopback은 아무것도 재생되지 않으면 표본을 보내지 않는다. 시스템 트랙에 이 프로그램의 시계로 무음을 채워
-//! macOS tap처럼 계속 흐르게 한다 (그래야 끊김 감시가 무음을 끊김으로 보지 않는다).
-//! Yogurt(FrigadeHQ/yogurt, MIT, Copyright (c) 2026 Frigade) app/native/yogurt-audio-win/src/gap.rs에서 옮겼다 (NOTICE 12번).
+// Quirk: Windows loopback은 아무것도 재생되지 않으면 표본을 보내지 않는다.
+// Source: Yogurt (FrigadeHQ/yogurt, MIT, Copyright (c) 2026 Frigade) app/native/yogurt-audio-win/src/gap.rs
 
-/// 이만큼 소리가 없으면 무음을 넣기 시작한다 (ms)
 const AFTER: f64 = 100.0;
-/// 그리고 지금보다 이만큼 앞에서 멈춘다: 늦게 온 소리가 겹치지 않게
 const MARGIN: f64 = 30.0;
 
 pub struct GapFiller {
-    /// 트랙이 닿은 시각 (ms)
     end: f64,
-    /// 마지막 구간이 만든 무음이었다
     filled: bool,
 }
 
@@ -19,7 +14,6 @@ impl GapFiller {
         GapFiller { end: start_ms, filled: false }
     }
 
-    /// heard_ms에 들린 frames개(48 kHz): 앞의 몇 개가 이미 무음으로 준 시간과 겹치는가
     pub fn packet(&mut self, heard_ms: f64, frames: usize) -> usize {
         let skip = if self.filled { (((self.end - heard_ms) * 48.0).round().max(0.0) as usize).min(frames) } else { 0 };
         self.filled = false;
@@ -27,7 +21,6 @@ impl GapFiller {
         skip
     }
 
-    /// 아무것도 오지 않았다: 지금까지 넣어야 할 무음 (시작 시각, 표본 수)
     pub fn idle(&mut self, now_ms: f64) -> Option<(f64, usize)> {
         let upto = now_ms - MARGIN;
         if upto - self.end < AFTER {

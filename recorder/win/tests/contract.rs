@@ -1,6 +1,3 @@
-//! 계약 시험 (docs/desktop.md §1): `record --fake`에 같은 명령을 넣고 이벤트·recording.json·WAV 모양을 본다.
-//! macOS에서 Swift판(recorder/.build/release/tractus-rec)이 빌드돼 있으면 같은 시나리오를 돌려 두 판의 이벤트 키와
-//! recording.json 키가 같은지도 본다 (`TRACTUS_SWIFT_REC`로 경로를 바꿀 수 있다). Windows·CI에서는 Rust판만 본다.
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,7 +12,6 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 
-/// 시나리오: 0.6초 녹음 → 메모 → 북마크 → 마이크 끄기 → 일시정지 → 메모(멈춘 시각) → 계속 → 0.4초 → 마이크 켜기 → 메모 고치기·지우기 → stop
 fn scenario(bin: &Path, dir: &Path) -> (Vec<Value>, Value) {
     let mut child = Command::new(bin).args(["record", "--out", dir.to_str().unwrap(), "--fake"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().expect("녹음 프로그램 실행");
     let mut stdin = child.stdin.take().unwrap();
@@ -43,7 +39,6 @@ fn scenario(bin: &Path, dir: &Path) -> (Vec<Value>, Value) {
     (events, info)
 }
 
-/// 이벤트 종류마다 키 모음 (level·mark처럼 여러 번 나오는 것은 합친다)
 fn shape(events: &[Value]) -> BTreeMap<String, BTreeSet<String>> {
     let mut m: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for e in events {
@@ -88,13 +83,11 @@ fn fake_recording_follows_the_contract() {
     let pause_mark = events.iter().find(|e| e["event"] == "mark" && e["text"] == "멈춘 동안").unwrap();
     assert_eq!(pause_mark["t"], events[paused]["elapsed"], "일시정지 중 메모는 멈춘 시각");
 
-    // recording.json: 메모 고치기·지우기 반영, 일시정지 하나, 길이 = WAV 길이
     assert_eq!(info["schema_version"], 1);
     let marks = info["marks"].as_array().unwrap();
     assert_eq!(marks.len(), 2);
     assert_eq!(marks[0]["text"], "예산 확인");
     assert_eq!(info["pauses"].as_array().unwrap().len(), 1);
-    // 마이크 끄기는 일시정지를 지나도 이어지고, 그 구간의 마이크 level은 -100이다 (시스템 오디오는 그대로)
     let muted = events.iter().position(|e| e["event"] == "muted").unwrap();
     let unmuted = events.iter().position(|e| e["event"] == "unmuted").unwrap();
     assert!(events[muted..unmuted].iter().filter(|e| e["event"] == "level").all(|e| e["mic"] == -100.0), "끈 동안 마이크는 -100");
@@ -102,17 +95,14 @@ fn fake_recording_follows_the_contract() {
     assert_eq!(mutes.len(), 1);
     assert_eq!((&mutes[0]["at"], &mutes[0]["until"]), (&events[muted]["elapsed"], &events[unmuted]["elapsed"]));
     let duration = info["duration"].as_f64().unwrap();
-    // 프로세스가 뜨는 시간만큼 짧아질 수 있다 (바쁜 CI): 넓게 본다. 핵심은 일시정지 0.35초가 빠지고 WAV 길이와 같다는 것
     assert!((0.5..1.6).contains(&duration), "길이는 일시정지를 뺀 약 1초: {duration}");
     for t in ["mic", "system"] {
         let secs = wav_frames(&dir.join(format!("{t}.wav"))) as f64 / 48_000.0;
         assert!((secs - duration).abs() < 0.1, "{t}.wav {secs}초 ≈ duration {duration}");
     }
-    // 마이크 트랙에는 끈 구간만큼 0이 이어진다 (길이는 그대로)
     let muted_secs = mutes[0]["until"].as_f64().unwrap() - mutes[0]["at"].as_f64().unwrap();
     let zeros = longest_zero_run(&dir.join("mic.wav")) as f64 / 48_000.0;
     assert!((zeros - muted_secs).abs() < 0.1, "마이크 0 구간 {zeros}초 ≈ 끈 길이 {muted_secs}초");
-    // 이미 있는 녹음은 덮어쓰지 않는다
     let again = Command::new(env!("CARGO_BIN_EXE_tractus-rec")).args(["record", "--out", dir.to_str().unwrap(), "--fake"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(again.status.code(), Some(1));
     let _ = std::fs::remove_dir_all(&dir);
@@ -132,7 +122,6 @@ fn same_shape_as_the_swift_recorder() {
     let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<BTreeSet<_>>();
     assert_eq!(keys(&info_rs), keys(&info_sw), "recording.json 키가 같다");
     assert_eq!(info_rs["marks"], info_sw["marks"].as_array().map(|m| {
-        // 시각은 두 프로세스가 조금 다를 수 있다: 글·종류만 비교하도록 시각을 Rust 쪽 것으로 맞춘다
         Value::Array(m.iter().zip(info_rs["marks"].as_array().unwrap()).map(|(s, r)| { let mut s = s.clone(); s["t"] = r["t"].clone(); s }).collect())
     }).unwrap());
     let _ = (std::fs::remove_dir_all(&a), std::fs::remove_dir_all(&b));

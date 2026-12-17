@@ -1,5 +1,3 @@
-//! 계약 (docs/desktop.md §1): stdin 명령, 녹음 인수, 메모·일시정지, recording.json, stdout JSON Lines 이벤트.
-//! Swift `RecorderKit/Recording.swift`와 같은 규칙이다. 운영체제와 상관없다.
 use std::io::Write;
 use std::path::Path;
 
@@ -52,7 +50,6 @@ pub struct RecordOptions {
     pub mic: bool,
     pub system: bool,
     pub fake: bool,
-    /// macOS 음성 처리. Windows에는 같은 것이 없어 받기만 하고 `echo_cancel_failed` 경고 후 끈다
     pub echo_cancel: bool,
 }
 
@@ -96,14 +93,12 @@ pub struct Pause {
     pub wall_end: String,
 }
 
-/// 마이크를 끈 구간 하나 (오디오 시각). 마이크 트랙의 이 구간은 0이다
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mute {
     pub at: f64,
     pub until: f64,
 }
 
-/// recording.json. null 칸을 빠뜨리지 않는다
 pub struct RecordingInfo {
     pub started_at: String,
     pub duration: Option<f64>,
@@ -129,7 +124,6 @@ impl RecordingInfo {
         })
     }
 
-    /// 임시 파일에 쓰고 이름을 바꾼다 (원자적. Windows의 rename은 대상이 있어도 바꾼다)
     pub fn write(&self, dir: &Path) -> std::io::Result<()> {
         let tmp = dir.join("recording.json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&self.json())?)?;
@@ -137,17 +131,14 @@ impl RecordingInfo {
     }
 }
 
-/// 소수 둘째 자리 (이벤트·JSON의 시각)
 pub fn round2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0
 }
 
-/// "2026-10-02T14:00:00+09:00"
 pub fn iso_local(t: chrono::DateTime<chrono::Local>) -> String {
     t.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
-/// stdout에는 JSON Lines 이벤트만. 부모가 파이프를 닫았으면 조용히 버린다
 pub fn emit(v: Value) {
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{v}");

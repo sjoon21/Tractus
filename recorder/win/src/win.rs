@@ -1,9 +1,4 @@
-//! WASAPI: 마이크, 시스템 소리(기본 출력 전체 + 다르면 기본 통신 장치를 섞어 한 트랙. 이 앱만 뺀 process loopback은
-//! `TRACTUS_REC_LOOPBACK=process`일 때만), 기본 장치 바뀜 알림.
-//! 마이크는 공유 모드·콘솔 역할만 쓰고 독점 모드는 쓰지 않는다: 통화 앱의 마이크를 건드리지 않는다.
-//! Yogurt(FrigadeHQ/yogurt, MIT, Copyright (c) 2026 Frigade) app/native/yogurt-audio-win/src/win/mod.rs에서 옮겨
-//! Tractus 계약(48 kHz mono 16-bit, `Msg`)에 맞췄다 (NOTICE 12번). Opus·Ogg·PCM 스트림·마이크 고르기는 가져오지 않았다.
-//! 출력 전체 기본값은 Yogurt ff38a76(#35), 통신 장치 섞기는 1b016b0(#167)을 따랐다.
+// Source: Yogurt (FrigadeHQ/yogurt, MIT, Copyright (c) 2026 Frigade) app/native/yogurt-audio-win/src/win/mod.rs
 #![allow(non_snake_case)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +22,6 @@ use crate::mix::{self, Mix};
 use crate::protocol::log;
 use crate::recorder::{Msg, OpenError, Opener, Source, Track};
 
-/// 이 프로그램이 뜬 뒤의 ms. WASAPI 버퍼의 QPC 시각과 같은 시계다
 #[derive(Clone, Copy)]
 pub struct Clock {
     start: Instant,
@@ -65,7 +59,6 @@ pub fn com() {
     }
 }
 
-/// 녹음하는 동안 컴퓨터가 유휴 잠자기에 들지 않게 한다 (화면은 꺼져도 된다). 이 스레드가 끝나면(프로세스 종료) 풀린다.
 pub fn keep_awake() {
     use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
     unsafe {
@@ -86,7 +79,6 @@ fn device_id(d: &IMMDevice) -> Option<String> {
     }
 }
 
-/// 장치 이름 (진단 로그용, 예: "스피커(Realtek Audio)")
 fn friendly_name(d: &IMMDevice) -> String {
     let name = unsafe { d.OpenPropertyStore(STGM_READ).and_then(|p| p.GetValue(&PKEY_Device_FriendlyName)) }.map(|v: PROPVARIANT| v.to_string()).unwrap_or_default();
     if name.trim().is_empty() {
@@ -104,10 +96,9 @@ fn start_error(e: windows::core::Error) -> OpenError {
     }
 }
 
-/// 48 kHz float. 장치가 다른 형식이면 Windows가 바꿔 준다 (AUTOCONVERTPCM)
 fn format(channels: u16) -> WAVEFORMATEX {
     WAVEFORMATEX {
-        wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
+        wFormatTag: 3,
         nChannels: channels,
         nSamplesPerSec: 48_000,
         nAvgBytesPerSec: 48_000 * 4 * channels as u32,
@@ -117,7 +108,6 @@ fn format(channels: u16) -> WAVEFORMATEX {
     }
 }
 
-/// 공유 모드, 200ms 버퍼. mono부터, 안 되면 stereo. 채널 수를 돌려준다
 fn initialize(client: &IAudioClient, loopback: bool) -> WinResult<u16> {
     let mut flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
     if loopback {
@@ -139,7 +129,6 @@ fn initialize(client: &IAudioClient, loopback: bool) -> WinResult<u16> {
     Err(last.unwrap_or_else(|| E_FAIL.into()))
 }
 
-/// 도는 캡처 스레드. 멈추면 끝날 때까지 기다린다
 pub struct Stream {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -162,7 +151,6 @@ impl Drop for Stream {
 
 const POLL: Duration = Duration::from_millis(10);
 
-/// 패킷 하나: 48 kHz mono 표본과 QPC 시각 (장치가 시각을 안 주면 0)
 fn read_packet(cap: &IAudioCaptureClient, channels: u16) -> WinResult<Option<(Vec<f32>, u64)>> {
     unsafe {
         if cap.GetNextPacketSize()? == 0 {
@@ -174,7 +162,7 @@ fn read_packet(cap: &IAudioCaptureClient, channels: u16) -> WinResult<Option<(Ve
         let n = frames as usize;
         let ch = channels as usize;
         let samples: Vec<f32> = if flags & 2 != 0 || data.is_null() {
-            vec![0.0; n] // AUDCLNT_BUFFERFLAGS_SILENT
+            vec![0.0; n]
         } else {
             let all = std::slice::from_raw_parts(data as *const f32, n * ch);
             if ch == 1 {
@@ -184,12 +172,11 @@ fn read_packet(cap: &IAudioCaptureClient, channels: u16) -> WinResult<Option<(Ve
             }
         };
         cap.ReleaseBuffer(frames)?;
-        let qpc = if flags & 4 != 0 { 0 } else { qpc }; // AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR
+        let qpc = if flags & 4 != 0 { 0 } else { qpc };
         Ok(Some((samples, qpc)))
     }
 }
 
-/// 스트림을 자기 스레드에서 시작한다. 시작했는지는 돌려주기 전에 안다
 fn spawn(
     setup: impl FnOnce() -> Result<(IAudioClient, u16), OpenError> + Send + 'static,
     each: impl FnMut(Option<(Vec<f32>, u64)>) + Send + 'static,
@@ -260,7 +247,6 @@ fn spawn(
     }
 }
 
-/// Windows 기본 입력 장치
 pub fn start_mic(tx: Sender<Msg>) -> Result<Stream, OpenError> {
     let lost_tx = tx.clone();
     spawn(
@@ -282,14 +268,13 @@ pub fn start_mic(tx: Sender<Msg>) -> Result<Stream, OpenError> {
     )
 }
 
-/// 녹음할 출력 장치 ID: 기본 출력, 그리고 기본 통신 장치가 다른 장치면 그것도 (Teams는 통화 소리를 통신 장치로 낸다, Yogurt #167)
+// Quirk: Teams는 통화 소리를 기본 출력이 아니라 기본 통신 장치로 낸다.
 fn default_outputs() -> Vec<String> {
     let Ok(e) = enumerator() else { return Vec::new() };
     let id = |role| unsafe { e.GetDefaultAudioEndpoint(eRender, role) }.ok().as_ref().and_then(device_id);
     mix::outputs(id(eConsole), id(eCommunications))
 }
 
-/// 출력 장치 여럿의 스트림. 하나라도 끊기면 recorder가 전부 다시 연다
 pub struct Outputs(Vec<Stream>);
 
 impl Source for Outputs {
@@ -300,9 +285,7 @@ impl Source for Outputs {
     }
 }
 
-/// 시스템 소리. 기본값은 기본 출력 전체(Tractus 소리 포함)이고, 기본 통신 장치가 다르면 그것도 열어 한 트랙으로 섞는다:
-/// process loopback("Tractus를 뺀 모든 앱")은 일부 기기에서 새 Teams 소리를 하나도 못 들었다 (Yogurt #35).
-/// `TRACTUS_REC_LOOPBACK=process`면 process loopback(Windows 10 2004 이상)을 쓰고, 안 되면 출력 전체다 (CI가 두 갈래를 시험한다)
+// Quirk: process loopback은 일부 기기에서 새 Teams의 소리를 듣지 못한다.
 pub fn start_system(tx: Sender<Msg>, clock: Clock) -> Result<Outputs, OpenError> {
     if std::env::var("TRACTUS_REC_LOOPBACK").as_deref() == Ok("process") {
         return start_output(0, None, true, None, tx, clock).map(|s| Outputs(vec![s]));
@@ -315,7 +298,6 @@ pub fn start_system(tx: Sender<Msg>, clock: Clock) -> Result<Outputs, OpenError>
     let mut streams = Vec::new();
     let mut last = OpenError::Failed("출력 장치가 없습니다".into());
     for id in ids {
-        // 섞을 자리는 열린 장치만 센다
         match start_output(streams.len(), Some(id), false, shared.clone(), tx.clone(), clock) {
             Ok(s) => streams.push(s),
             Err(e) => {
@@ -327,7 +309,6 @@ pub fn start_system(tx: Sender<Msg>, clock: Clock) -> Result<Outputs, OpenError>
     if streams.is_empty() {
         return Err(last);
     }
-    // 하나만 열렸으면 섞을 것이 없다: 열린 장치가 0번 자리이니 한 자리로 줄여 다른 자리를 기다리지 않게 한다
     if let (Some(m), 1) = (&shared, streams.len()) {
         if let Ok(mut m) = m.lock() {
             *m = Mix::new(1);
@@ -336,7 +317,6 @@ pub fn start_system(tx: Sender<Msg>, clock: Clock) -> Result<Outputs, OpenError>
     Ok(Outputs(streams))
 }
 
-/// 출력 장치 하나의 소리: 이 ID의 장치(없으면 기본 출력), 또는 process loopback. `mix`가 있으면 `lane` 자리로 섞는다
 fn start_output(lane: usize, id: Option<String>, process: bool, mix: Option<Arc<Mutex<Mix>>>, tx: Sender<Msg>, clock: Clock) -> Result<Stream, OpenError> {
     let lost_tx = tx.clone();
     let mut gap = GapFiller::new(clock.now_ms());
@@ -404,7 +384,6 @@ fn start_output(lane: usize, id: Option<String>, process: bool, mix: Option<Arc<
     )
 }
 
-/// 이 프로그램을 띄운 프로세스 (Tractus 앱)
 pub fn parent_pid() -> u32 {
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return 0 };
@@ -438,7 +417,6 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Activated_Impl {
 
 impl IAgileObject_Impl for Activated_Impl {}
 
-/// BLOB을 담은 PROPVARIANT (x64 배치)
 #[repr(C)]
 struct BlobVariant {
     vt: u16,
@@ -493,8 +471,7 @@ impl IMMNotificationClient_Impl for Watcher_Impl {
     fn OnDeviceRemoved(&self, _id: &PCWSTR) -> WinResult<()> {
         Ok(())
     }
-    /// 기본 장치가 바뀌면 그 트랙을 다시 연다 (헤드셋을 꽂았다·뺐다). 출력은 통신 장치도 본다: 통화 소리가 거기로 나온다 (#167).
-    /// 한 번 바뀌어도 역할마다 알림이 여러 개 온다: recorder가 300ms 묶어 한 번만 다시 연다
+    // Quirk: 장치가 한 번 바뀌어도 역할마다 알림이 하나씩 온다.
     fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _id: &PCWSTR) -> WinResult<()> {
         let track = if flow == eRender && (role == eConsole || role == eCommunications) {
             Track::System
@@ -511,7 +488,6 @@ impl IMMNotificationClient_Impl for Watcher_Impl {
     }
 }
 
-/// 장치 알림. 들고 있는 동안 받는다
 pub struct Watch {
     e: IMMDeviceEnumerator,
     client: IMMNotificationClient,
@@ -532,7 +508,6 @@ impl Drop for Watch {
     }
 }
 
-/// recorder.rs가 쓰는 장치 열기
 pub fn opener() -> Opener {
     let clock = Clock::new();
     Box::new(move |track, tx| -> Result<Box<dyn Source>, OpenError> {
@@ -543,7 +518,6 @@ pub fn opener() -> Opener {
     })
 }
 
-/// 마이크를 열 수 있는가: "granted" | "denied" | "none"(장치 없음). Windows는 묻는 창이 없다(개인정보 설정에서 켜고 끈다)
 pub fn mic_permission() -> &'static str {
     com();
     let (tx, _rx) = channel();
@@ -557,7 +531,6 @@ pub fn mic_permission() -> &'static str {
     }
 }
 
-/// `check`의 시스템 오디오: 1초 동안 0이 아닌 표본이 오면 ok, 0만이면 zero(재생 중인 소리가 없을 수 있다), 못 열면 error
 pub fn system_check() -> &'static str {
     com();
     let (tx, rx) = channel();

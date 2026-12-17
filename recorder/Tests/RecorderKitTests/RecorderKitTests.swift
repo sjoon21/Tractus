@@ -3,7 +3,6 @@ import Foundation
 import ObjCCatch
 import XCTest
 
-/// WAV 헤더를 읽어 테스트에서 확인한다.
 struct WavHeader {
     let riffBytes: UInt32, channels: UInt16, sampleRate: UInt32, bits: UInt16, dataBytes: UInt32, fileBytes: Int
 
@@ -40,15 +39,14 @@ final class WavWriterTests: XCTestCase {
         XCTAssertEqual(h.fileBytes, 44 + 14_000)
     }
 
-    /// close 없이 끝난(강제 종료) 파일도 마지막 헤더 갱신 시점까지는 올바른 WAV다.
     func testHeaderAfterSimulatedCrash() throws {
         let url = try tempDir().appendingPathComponent("b.wav")
         let w = try WavWriter(url: url)
-        try w.append([Int16](repeating: 1, count: 10_000))  // 갱신 전 (< 0.25초)
+        try w.append([Int16](repeating: 1, count: 10_000))
         XCTAssertEqual(try WavHeader(url).dataBytes, 0)
-        try w.append([Int16](repeating: 1, count: 5_000))   // 누적 15,000 ≥ 12,000 → 갱신
-        try w.append([Int16](repeating: 1, count: 1_000))   // 갱신 안 됨
-        let h = try WavHeader(url)  // close 하지 않음
+        try w.append([Int16](repeating: 1, count: 5_000))
+        try w.append([Int16](repeating: 1, count: 1_000))
+        let h = try WavHeader(url)
         XCTAssertEqual(h.dataBytes, 30_000)
         XCTAssertEqual(h.riffBytes, 36 + 30_000)
         XCTAssertEqual(h.fileBytes, 44 + 32_000)
@@ -87,7 +85,6 @@ final class LevelTests: XCTestCase {
         var m = LevelMeter()
         m.add([Int16](repeating: 32767, count: 480))
         XCTAssertEqual(m.take(), 0, accuracy: 0.05)
-        // 진폭 0.5 사인파: 20·log10(0.5/√2) ≈ -9.0 dBFS
         m.add((0..<4800).map { Int16(16384 * sin(2 * .pi * 440 * Double($0) / 48_000)) })
         XCTAssertEqual(m.take(), -9.0, accuracy: 0.1)
         XCTAssertEqual(m.take(), LevelMeter.floor, "표본이 없으면 floor")
@@ -130,7 +127,7 @@ final class CommandTests: XCTestCase {
     func testParseMarkEditAndDelete() {
         XCTAssertEqual(Command.parse("mark_edit 2 예산 다시 확인"), .editMark(2, "예산 다시 확인"))
         XCTAssertEqual(Command.parse("mark_edit 0   a b  "), .editMark(0, "a b"))
-        XCTAssertNil(Command.parse("mark_edit 1 "))  // 빈 글은 고치기가 아니다 (지우기는 mark_delete)
+        XCTAssertNil(Command.parse("mark_edit 1 "))
         XCTAssertNil(Command.parse("mark_edit x 글"))
         XCTAssertNil(Command.parse("mark_edit -1 글"))
         XCTAssertEqual(Command.parse("mark_delete 3"), .deleteMark(3))

@@ -2,9 +2,6 @@ import FluidAudio
 import Foundation
 import DiarKit
 
-// tractus-diar — 9명 이상 화자 분리 헬퍼. FluidAudio OfflineDiarizerManager(pyannote community-1 Core ML)를 돌린다.
-// stdout에는 JSON Lines 이벤트만 쓴다(progress…, 마지막에 result 또는 error). 로그는 stderr.
-
 let usage = """
 사용법:
   tractus-diar download --models <dir>
@@ -14,7 +11,7 @@ let usage = """
 signal(SIGPIPE, SIG_IGN)
 let started = Date()
 let repo = Repo.diarizer
-let modelID = "\(repo.remotePath)@\(repo.revision)"  // FluidAudio 0.17.5가 고정한 revision
+let modelID = "\(repo.remotePath)@\(repo.revision)"
 
 func emit(_ object: [String: Any]) {
     guard var data = try? jsonData(object) else { return }
@@ -27,7 +24,6 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
-/// FluidAudio는 <dir>/speaker-diarization/ 아래에 둔다. 그 폴더 자체를 줘도 같은 곳을 가리키게 한다.
 func modelsRoot(_ path: String) -> URL {
     let url = URL(fileURLWithPath: path).standardizedFileURL
     return url.lastPathComponent == repo.folderName ? url.deletingLastPathComponent() : url
@@ -36,7 +32,7 @@ func modelsRoot(_ path: String) -> URL {
 func download(_ models: String) async {
     let root = modelsRoot(models)
     do {
-        _ = try await OfflineDiarizerModels.load(from: root)  // 받고 Core ML로 한 번 열어 본다
+        _ = try await OfflineDiarizerModels.load(from: root)
     } catch {
         fail("모델을 받지 못했습니다: \(error)")
     }
@@ -44,7 +40,7 @@ func download(_ models: String) async {
 }
 
 func run(audio: String, models: String, maxSpeakers: Int?) async {
-    ModelHub.offlineMode = true  // 실행 중에는 네트워크를 쓰지 않는다. 모델이 없거나 깨졌으면 받지 않고 실패한다
+    ModelHub.offlineMode = true
     guard FileManager.default.fileExists(atPath: audio) else { fail("오디오 파일이 없습니다: \(audio)") }
     let root = modelsRoot(models)
     var config = OfflineDiarizerConfig.default
@@ -60,9 +56,7 @@ func run(audio: String, models: String, maxSpeakers: Int?) async {
     manager.initialize(models: loaded)
 
     do {
-        // 메모리로 읽는다. makeDiskBackedSource는 $TMPDIR을 무시하는 임시 폴더에 float32 사본을 쓰고 defer로만 지워서,
-        // SIGKILL(파이썬 시간 초과)이면 회의 오디오가 남았다.
-        // ponytail: 표본당 4바이트(90분 ≈ 345 MB). 더 긴 회의에서 메모리가 문제면 직접 만들고 바로 unlink하는 mmap 소스로.
+        // Quirk: makeDiskBackedSource는 $TMPDIR을 무시하는 곳에 사본을 써서 강제 종료되면 오디오가 남는다.
         let samples = try AudioConverter(sampleRate: Double(config.segmentation.sampleRate)).resampleAudioFile(path: audio)
         let result = try await manager.process(audio: samples) { done, total in
             if done == total || done % max(1, total / 20) == 0 { emit(["event": "progress", "done": done, "total": total]) }

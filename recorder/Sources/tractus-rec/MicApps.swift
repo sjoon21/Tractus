@@ -2,9 +2,7 @@ import AppKit
 import CoreAudio
 import RecorderKit
 
-// `tractus-rec mic-apps`: 지금 마이크를 쓰는 프로세스와, 그중 통화 앱의 도우미 프로세스를 거르기 위한 실행 중인 앱 목록 (통화 감지, 앱 calls.rs).
-// Core Audio 프로세스 객체 목록(macOS 14+)의 IsRunningInput을 읽는다. 마이크 권한·소리는 필요 없다.
-// 참고: Yogurt(FrigadeHQ/yogurt, MIT) native/yogurt-mac/main.swift의 audioApps. 출력 모양은 Tractus 것이다.
+// Source: Yogurt (FrigadeHQ/yogurt, MIT) native/yogurt-mac/main.swift
 
 private func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -33,7 +31,6 @@ private func bundleID(_ obj: AudioObjectID) -> String {
     return v.takeRetainedValue() as String
 }
 
-/// {"mic": [{"bundle_id", "pid"}], "running": [보이는 앱의 bundle id], "now": 로컬 ISO 시각(일정과 같은 꼴)} 한 줄
 func runMicApps() -> Never {
     let me = ProcessInfo.processInfo.processIdentifier
     let mic: [[String: Any]] = processObjects().compactMap { obj in
