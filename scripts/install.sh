@@ -180,6 +180,7 @@ if [ "$COPY_APP" -eq 1 ]; then
   mkdir -p "$HOME/Applications"
   rm -rf "$HOME/Applications/Tractus.app"
   ditto "$APP_BUNDLE" "$HOME/Applications/Tractus.app"
+  # Quirk: Spotlight는 빌드 사본도 앱으로 띄운다.
   rm -rf "$APP_BUNDLE"
   ok "복사했습니다: ~/Applications/Tractus.app"
 fi

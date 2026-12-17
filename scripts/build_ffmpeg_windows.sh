@@ -87,6 +87,7 @@ cp "$WORK/ffmpeg-$FFMPEG_VER/ffmpeg.exe" "$OUT/"
 "$HOST-strip" "$OUT/ffmpeg.exe"
 
 echo "== LGPL 검사 (exe 안의 configure 문자열, 실행하지 않음)"
+# Quirk: head는 grep을 SIGPIPE로 끊어 pipefail에 걸린다.
 CONF_STR="$(grep -ao -- '--target-os=mingw32[ -~]*' "$OUT/ffmpeg.exe" | sed -n 1p)"
 [ -n "$CONF_STR" ] || { echo "exe 에서 configure 문자열을 찾지 못했습니다" >&2; exit 1; }
 for bad in --enable-gpl --enable-nonfree --enable-version3; do

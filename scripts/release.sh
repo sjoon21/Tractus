@@ -101,6 +101,7 @@ codesign --verify --deep --strict "$APP" || { echo "앱 서명 검증에 실패�
 step "2. 업데이트용 압축 (앱 폴더가 아카이브 루트)"
 TGZ="$OUT/Tractus.app.tar.gz"
 DMG="$OUT/Tractus-$VERSION-arm64.dmg"
+# Quirk: macOS tar는 ._ 파일을 함께 넣는다.
 rm -f "$TGZ" "$TGZ.sig" "$OUT/latest.json" "$DMG" "$DMG.sha256"
 (cd "$(dirname "$APP")" && COPYFILE_DISABLE=1 tar czf "$TGZ" "$(basename "$APP")")
 ok "$TGZ ($(du -h "$TGZ" | awk '{print $1}'))"

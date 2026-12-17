@@ -125,6 +125,7 @@ jobs:
       - name: 설치 (/S, 사용자별)
         run: |
           setup=$(ls dist/windows/*_x64-setup.exe | head -1)
+          # Quirk: Git Bash는 /S를 경로로 바꾼다.
           ./"$setup" //S
           inst="$(cygpath -w "$LOCALAPPDATA/Tractus")"
           for i in $(seq 1 60); do [ -f "$inst/runtime/tractus.exe" ] && break; sleep 2; done

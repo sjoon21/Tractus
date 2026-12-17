@@ -13,6 +13,7 @@ usage() {
 USAGE
 }
 
+# Quirk: bash는 스크립트를 읽어 가며 실행해서 실행 중에 파일이 바뀌면 내용이 섞인다.
 main() {
   local repo check=0 args=() arg
   repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

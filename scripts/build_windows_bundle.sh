@@ -65,6 +65,7 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd -P)"
 CACHE="$OUT/.cache"
 mkdir -p "$CACHE"
+# Quirk: Tauri 리소스는 매니페스트와 같은 드라이브에 있어야 한다.
 STAGE="$OUT/.stage"
 rm -rf "$STAGE"
 trap 'rm -rf "$STAGE"' EXIT
