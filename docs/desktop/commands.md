@@ -559,6 +559,7 @@ MCP: `list_meetings`는 `favorite`·`tags`·`folder`(이름)·`folder_id`를 싣
 - **주입.** LLM 호출 명령(`summarize` · `ask` · `polish` · `llm_test` · `llm_models`)에만 고른 공급자의 키·주소·모델을 넘긴다. 녹음·변환·색인·검색·MCP에는 어떤 LLM API 키도 넘기지 않는다.
 - **직접 입력 키 및 로컬 전용(`TRACTUS_LOCAL_ONLY`).** 파싱한 호스트가 정확히 `localhost` · `127.0.0.1` · `::1`일 때만 키 생략 및 로컬 전용 통과 허용. `follow_redirects = false`.
 - **로컬 스마트 검색 (`KURE-v3` · `Qwen3-Embedding`, PR #163).** 과거 Upstage 원격 임베딩(`solar-embedding-2`, `TRACTUS_EMBED=upstage`)은 PR #163에서 제거했다. 스마트 검색은 100% 로컬에서만 돌며, 설정의 `스마트 검색 엔진`에서 `kure`(**KURE-v3** 1024차원, macOS MLX `voyagar/KURE-v3-mlx-8bit` / Windows ONNX `voyagar/KURE-v3-onnx-int8`, 기본·추천) 또는 `qwen`(macOS 경량/다국어 `mlx-community/Qwen3-Embedding-0.6B-8bit`)을 고를 수 있다. 엔진 변경 시 `indexer.touch()`로 기존 노트의 벡터를 새 `MODEL_ID` 기준으로 자동 재색인하며, 진행 중에는 단어 일치 검색으로 응답한다. `Settings::child_env`는 `.env`의 `TRACTUS_EMBED`가 앱 선택을 덮어쓰지 않도록 선택 값을 전달한다(API 키 없음).
+- **AI 앱에서 연결.** `ai_apps`(상태 `missing`·`off`·`on`·`other`·`plugin`, 바뀔 파일, 지금 연결) · `ai_app_set {id, connect}`(`claude-code`·`codex`·`claude-desktop`) · `set_mcp_live {enabled}`(`mcp_live`, 기본 꺼짐). 노트 링크는 `note_link_take`로 앱이 뜨기 전에 온 링크를 꺼낸다.
 - **시작 점검.** `AI 요약·질문`의 `API 키` 행은 쓸 수 있는 공급자(`registered`) 유무를 확인한다.
 - **테스트.** Rust `llm_key.rs`, `settings.rs`, `models.rs`(`smart_search_capability_accepts_either_local_embedding_model`), 프런트엔드 `llmKey.test.ts`, `caps.test.ts`, `ask.test.ts`.
 

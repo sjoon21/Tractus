@@ -99,7 +99,7 @@ export function createTraySender(send: (p: TrayWire) => Promise<void> | void): (
   };
 }
 
-export type TrayRoute = { kind: "start" } | { kind: "call"; event: CalendarEvent | null } | { kind: "pause" } | { kind: "resume" } | { kind: "mute" } | { kind: "unmute" } | { kind: "stop" } | { kind: "bookmark" } | { kind: "open"; id: string };
+export type TrayRoute = { kind: "start" } | { kind: "call"; event: CalendarEvent | null } | { kind: "pause" } | { kind: "resume" } | { kind: "mute" } | { kind: "unmute" } | { kind: "stop" } | { kind: "bookmark" } | { kind: "open"; id: string; segId?: string };
 
 const REC_ACTIVE = new Set<RecPhase>(["starting", "recording", "paused", "stopping"]);
 
@@ -127,8 +127,10 @@ export function routeTrayAction(raw: unknown, s: { recPhase: RecPhase; transcrib
       return isRecLive(s.recPhase) ? { kind: "stop" } : null;
     case "bookmark":
       return isRecLive(s.recPhase) ? { kind: "bookmark" } : null;
-    case "open_note":
-      return typeof id === "string" && id !== "" ? { kind: "open", id } : null;
+    case "open_note": {
+      const { segId } = raw as { segId?: unknown };
+      return typeof id === "string" && id !== "" ? { kind: "open", id, ...(typeof segId === "string" && { segId }) } : null;
+    }
     default:
       return null;
   }

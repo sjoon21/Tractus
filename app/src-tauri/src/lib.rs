@@ -3,11 +3,13 @@ mod ask;
 mod attach;
 mod calendar;
 mod calls;
+mod connect;
 mod mini;
 mod deferred;
 mod edits;
 mod glossary;
 mod jobs;
+mod links;
 mod llm_key;
 mod i18n;
 mod mcp;
@@ -281,7 +283,10 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.menu(quit::app_menu);
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        tray::show_main(app);
+        links::open(app, &args);
+    }));
     builder
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
@@ -333,8 +338,11 @@ pub fn run() {
             app.manage(tray::TrayState::default());
             app.manage(calls::CallState::default());
             calls::start(app.handle());
+            tractus_core::live_share::remove_leftovers(&settings.home());
             obsidian::start_auto(app.handle());
             app.state::<tray::TrayState>().apply(app.handle(), &settings);
+            #[cfg(windows)]
+            links::open(app.handle(), &std::env::args().collect::<Vec<_>>());
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -442,6 +450,10 @@ pub fn run() {
             llm_key::llm_local_find,
             llm_key::openrouter_login,
             llm_key::openrouter_cancel,
+            links::note_link_take,
+            connect::ai_apps,
+            connect::ai_app_set,
+            settings::set_mcp_live,
             llm_key::embedding_model_save,
             llm_key::llm_test,
             llm_key::llm_models,
@@ -458,6 +470,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { has_visible_windows, .. } = &event {
                 tray::reopen(app, *has_visible_windows);
+            }
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                links::open(app, urls);
             }
             if let tauri::RunEvent::Exit = event {
                 app.state::<tray::TrayState>().shutdown();

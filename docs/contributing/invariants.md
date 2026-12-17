@@ -26,7 +26,7 @@
 - **화자 분리 (macOS):** `Nemotron-3-Diarization`(`OpenMDW-1.1`, 최대 8명)을 ASR 전 1회 실행해 화자 전환 지점에서 청크를 나눈다. `--diarizer auto`(기본)에서는 8개 라벨을 모두 썼을 때만 Swift 헬퍼 `tractus-diar`(`FluidInference/speaker-diarization-coreml`, `CC-BY-4.0`)로 재실행한다. `FluidAudio` 패키지에는 `traits: []`를 유지하고 `espeak-ng` 사전 번들은 배포하지 않는다.
 - **단어 싱크 (macOS):** `Qwen3-ForcedAligner-0.6B-8bit`와 자체 공백 토크나이저를 사용한다(`soynlp` 같은 LGPL-3 의존성 금지). **불변식:** `words`가 null이 아니면 `words[k].text == seg_text(s).split_whitespace()[k]`다. 원문 편집 시 `align.rs`로 시각을 함께 옮기며 최초 정렬본은 `words_asr`에 보존한다.
 - **목소리 프로필 (`voices.rs`, macOS):** `3D-Speaker CAM++ zh_en ONNX`를 macOS에서는 `tractus-mlx/src/onnx_mlx/`가 MLX로 직접 실행한다(`libonnxruntime.dylib`를 macOS 앱에 번들하지 않는다). 등록 벡터는 `$TRACTUS_HOME/voices.json`(POSIX `0600`)에만 두며 노트 폴더·프롬프트·색인·내보내기·MCP·로그로 내보내지 않는다. `--consent` 없는 등록은 금지하며, `suggested` 이름은 `summarize::clean_owners`·내보내기·UI에서 확정 이름(`name`)으로 취급하지 않는다.
-- **실시간 변환 미리보기 (`live.rs`, macOS):** `Qwen3-ASR 0.6B`와 Silero VAD만 사용하며 아무것도 저장하지 않는다(정식 변환은 녹음 종료 뒤 배치 파이프라인이 생성). 물리 메모리 16 GB 미만에서는 `--force` 없이 거부한다.
+- **실시간 변환 미리보기 (`live.rs`, macOS):** `Qwen3-ASR 0.6B`와 Silero VAD만 사용하며 노트에는 아무것도 저장하지 않는다(정식 변환은 녹음 종료 뒤 배치 파이프라인이 생성). `mcp_live`(기본 꺼짐)를 켰을 때만 확정된 줄을 `recordings/.live-<녹음 id>.jsonl`(`0600`)에 두고 녹음이 끝나면 지운다(`live_share.rs`). 물리 메모리 16 GB 미만에서는 `--force` 없이 거부한다.
 
 ## 데이터·잠금·노트·경로 규칙
 
@@ -66,7 +66,9 @@
 - **프롬프트·요약·택트 불변식:**
   - 프롬프트와 기본 요약 유형은 `crates/tractus-core/assets/{prompts,templates}/`를 원본으로 둔다.
   - 모든 추출 항목은 유효한 `segment_ids`가 필수이며, `clean_owners`가 미확정 화자 라벨(`S1`, `참석자 1`)을 제거하고 `ask`가 근거 없는 인용을 걸러낸다.
-- **Claude Code 플러그인 (`plugins/tractus/`, `.claude-plugin/marketplace.json`):** `bin/tractus-mcp`가 stdio JSON-RPC 서버를 띄운다(stdout에 로그 출력 금지, 작업 폴더를 `cd "$TRACTUS_HOME"`로 격리). 릴리스 시 `plugin.json` 버전을 앱과 맞춘다. MCP 서버는 읽기 6개 + `save_summary` 1개만 제공하며 API 키를 받지 않는다.
+- **Claude Code 플러그인 (`plugins/tractus/`, `.claude-plugin/marketplace.json`):** `bin/tractus-mcp`가 stdio JSON-RPC 서버를 띄운다(stdout에 로그 출력 금지, 작업 폴더를 `cd "$TRACTUS_HOME"`로 격리). 릴리스 시 `plugin.json` 버전을 앱과 맞춘다. MCP 서버는 읽기 7개 + `save_summary` 1개만 제공하며 API 키를 받지 않는다.
+- **AI 앱 연결 (`app/src-tauri/src/connect.rs`):** 사용자가 바뀔 파일을 확인한 뒤에만 고친다. Claude Code·Codex는 각자의 `mcp add`/`mcp remove`로, Claude 데스크톱 앱은 `mcpServers.tractus`만 고친다. 읽을 수 없는 설정 파일은 고치지 않는다. 등록 명령은 `tractus mcp --app`이고, 디스크 이미지에서 실행 중이면 등록하지 않는다.
+- **노트 링크 (`app/src-tauri/src/links.rs`):** `tractus://note/<id>[?line=…]`은 노트를 여는 일만 한다. 형식이 정확히 맞지 않으면 무시한다.
 
 ## 모델 레지스트리 · 번들 · 업데이트 · Windows 규칙
 

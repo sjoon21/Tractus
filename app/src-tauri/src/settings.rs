@@ -39,6 +39,7 @@ pub struct Settings {
     pub calendar_hidden: Vec<String>,
     pub ui_lang: String,
     pub asr_engine: String,
+    pub mcp_live: bool,
     #[serde(skip)]
     pub config_dir: Option<PathBuf>,
     #[serde(skip)]
@@ -75,6 +76,7 @@ impl Default for Settings {
             calendar_hidden: vec![],
             ui_lang: "system".into(),
             asr_engine: String::new(),
+            mcp_live: false,
             config_dir: None,
             stale: vec![],
         }
@@ -349,6 +351,13 @@ pub(crate) fn merge_flag(raw: Option<&str>, key: &str, value: bool) -> Result<St
     let mut v: Value = raw.and_then(|r| serde_json::from_str(r).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
     v[key] = json!(value);
     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_mcp_live(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    patch_settings(&state.config_path, |raw| merge_flag(raw, "mcp_live", enabled))?;
+    state.settings.lock().unwrap().mcp_live = enabled;
+    Ok(())
 }
 
 #[tauri::command]

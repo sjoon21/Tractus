@@ -123,6 +123,11 @@ const detail = (id: string): T => {
 };
 
 const settings = { tractus_bin: "", rec_bin: "", home: "~/Tractus", models_dir: "", fake_recorder: false, rec_mode: "in_person", live_captions: false, checkup_done: true, tray_enabled: true, keep_in_tray: true, mini_recorder: true, after_record: "ask", obsidian_vault: "/Users/me/Documents/My Vault", obsidian_audio: false, obsidian_auto: false };
+const aiApps: T[] = [
+  { id: "claude-code", state: "on", file: "/Users/me/.claude.json", current: null },
+  { id: "codex", state: "off", file: "/Users/me/.codex/config.toml", current: null },
+  { id: "claude-desktop", state: "other", file: "/Users/me/Library/Application Support/Claude/claude_desktop_config.json", current: "/Users/me/.local/bin/tractus mcp" },
+];
 const llm = {
   default: "upstage",
   profiles: Object.fromEntries(["upstage", "openai", "claude", "gemini", "openrouter", "ollama", "lmstudio", "custom", "custom-team"].map((p) => [p, p === "custom-team" ? { base_url: "https://llm.example.com/v1", model: "qwen3", name: EN ? "Team server" : "팀 서버" } : { base_url: "", model: "" }])),
@@ -438,6 +443,17 @@ const handlers: Record<string, (a: T) => unknown> = {
   templates_list: () => (templates as T).templates,
   llm_settings: () => llm,
   llm_local_find: () => [{ provider: "ollama", models: ["gemma4:31b", "qwen3:8b"] }],
+  note_link_take: () => {
+    const id = new URLSearchParams(location.search).get("link");
+    return id && { id, segId: "s0007" };
+  },
+  ai_apps: () => aiApps,
+  ai_app_set: ({ id, connect }: T) => {
+    const app = aiApps.find((a) => a.id === id)!;
+    Object.assign(app, { state: connect ? "on" : "off", current: null });
+    return { ...app };
+  },
+  set_mcp_live: ({ enabled }: T) => void Object.assign(settings, { mcp_live: enabled }),
   openrouter_login: () => false,
   openrouter_cancel: () => null,
   mic_permission: () => "undetermined",

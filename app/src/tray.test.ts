@@ -231,6 +231,8 @@ describe("routeTrayAction", () => {
 
   test("노트 열기는 ID가 있을 때만, 상태와 상관없다", () => {
     expect(routeTrayAction({ action: "open_note", id: "abc123" }, rec)).toEqual({ kind: "open", id: "abc123" });
+    expect(routeTrayAction({ action: "open_note", id: "abc123", segId: "s0012" }, rec)).toEqual({ kind: "open", id: "abc123", segId: "s0012" });
+    expect(routeTrayAction({ action: "open_note", id: "abc123", segId: null }, idle)).toEqual({ kind: "open", id: "abc123" });
     expect(routeTrayAction({ action: "open_note" }, idle)).toBeNull();
     expect(routeTrayAction({ action: "open_note", id: "" }, idle)).toBeNull();
     expect(routeTrayAction({ action: "open_note", id: 7 }, idle)).toBeNull();

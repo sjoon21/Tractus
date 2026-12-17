@@ -148,7 +148,7 @@ macOS에서는 앱을 설치한 뒤 Claude Code에 플러그인 한 줄만 추�
 릴리스는 10월 22일로 확정했습니다. 결제 이슈와 QA 기간 부족으로 일주일 미뤘습니다. (주간 개발 회의, 00:02:11)
 ```
 
-읽기 전용 MCP 도구 6종(상태·검색·목록·대화 내용·요약·할 일)과 검증 후 요약을 쓰는 `save_summary`가 들어 있습니다. 노트는 로컬 기기에만 머물며 에이전트가 읽은 대화만 해당 에이전트의 AI 모델로 전달됩니다. 자세한 설정은 [에이전트 연동 (MCP)](docs/mcp.md)을 참고하세요.
+앱 설정 › `AI 앱에서 연결`에서 Claude Code·Codex·Claude 데스크톱 앱을 바로 연결할 수 있습니다. 읽기 전용 MCP 도구 7종(상태·검색·목록·대화 내용·녹음 중 대화·요약·할 일)과 검증 후 요약을 쓰는 `save_summary`가 들어 있습니다. 노트는 로컬 기기에만 머물며 에이전트가 읽은 대화만 해당 에이전트의 AI 모델로 전달됩니다. 자세한 설정은 [에이전트 연동 (MCP)](docs/mcp.md)을 참고하세요.
 
 ## 데이터 처리 및 프라이버시
 
@@ -217,7 +217,7 @@ AI 키가 없어도 녹음, 텍스트 변환, 참석자 구분(macOS), 스마트
 
 <br>
 
-> 로컬 `tractus mcp` 서버는 설정된 `TRACTUS_HOME` 노트 폴더만 읽습니다. 6개 도구는 읽기 전용(상태·검색·목록·대화 내용·요약·할 일)이고 `save_summary`만 검증 후 요약을 저장합니다. MCP 서버는 API 키를 받지 않으며 AI 모델을 직접 호출하지 않습니다.
+> 로컬 `tractus mcp` 서버는 설정된 `TRACTUS_HOME` 노트 폴더만 읽습니다. 7개 도구는 읽기 전용(상태·검색·목록·대화 내용·녹음 중 대화·요약·할 일)이고 `save_summary`만 검증 후 요약을 저장합니다. MCP 서버는 API 키를 받지 않으며 AI 모델을 직접 호출하지 않습니다.
 
 </details>
 
@@ -253,7 +253,7 @@ Tractus는 Python 런타임 없이 동작하는 순수 Rust 워크스페이스 +
 | [설치 안내](docs/setup.md) ([English](docs/en/setup.md)) | 설치 파일, 소스 빌드, 권한, 자동 업데이트, Windows 안내, 문제 해결 |
 | [사용법](docs/usage.md) ([English](docs/en/usage.md)) | 녹음, 메모 노트, 참석자 관리·편집, 요약·택트, 단축키 |
 | [AI 공급자와 키](docs/ai-services.md) ([English](docs/en/ai-services.md)) | AI 공급자·로컬 LLM 설정, `KURE-v3`·`Qwen3-Embedding` 스마트 검색 |
-| [에이전트 연동 (MCP)](docs/mcp.md) ([English](docs/en/mcp.md)) | Claude Code 플러그인, Codex·Antigravity·MCP 설정, 도구 7종 |
+| [에이전트 연동 (MCP)](docs/mcp.md) ([English](docs/en/mcp.md)) | Claude Code 플러그인, Codex·Antigravity·MCP 설정, 도구 8종 |
 | [동작 방식](docs/how-it-works.md) ([English](docs/en/how-it-works.md)) | 순수 Rust 아키텍처, 데이터 흐름, 프라이버시 경계 |
 | [Rust 코어 설계](docs/design/rust-core.md) | 6크레이트 워크스페이스 구조, MLX/ONNX 백엔드, 번들 크기 |
 | [모델과 라이선스](docs/models.md) | macOS·Windows 모델 레지스트리, 프리셋·용량, 라이선스 |

@@ -83,7 +83,7 @@ fn setup_fake_home(root: &Path) -> PathBuf {
 }
 
 #[test]
-fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
+fn mcp_stdio_handshake_and_all_tools_work_with_clean_stdout() {
     let d = tmp("mcp");
     let home = setup_fake_home(&d);
     let models = d.join("models");
@@ -125,7 +125,7 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
 
     let listed = rpc(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 7);
+    assert_eq!(tools.len(), 8);
     for t in tools {
         let expected_ro = t["name"] != "save_summary";
         assert_eq!(t["annotations"]["readOnlyHint"], expected_ro);
@@ -139,6 +139,7 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     let meetings = list["result"]["structuredContent"]["meetings"].as_array().unwrap();
     assert_eq!(meetings.len(), 1);
     assert_eq!(meetings[0]["meeting_id"], "01HAAAAAAAAAAAAAAAAAAAAAAA");
+    assert_eq!(meetings[0]["link"], "tractus://note/01HAAAAAAAAAAAAAAAAAAAAAAA");
 
     let search = rpc(json!({
         "jsonrpc": "2.0", "id": 5, "method": "tools/call",
@@ -147,6 +148,7 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     let search_txt = search["result"]["content"][0]["text"].as_str().unwrap();
     assert!(!search_txt.contains("비밀후보"));
     assert_eq!(search["result"]["structuredContent"]["hits"].as_array().unwrap().len(), 1);
+    assert!(search_txt.contains("tractus://note/01HAAAAAAAAAAAAAAAAAAAAAAA?line=s0001"));
 
     let tr = rpc(json!({
         "jsonrpc": "2.0", "id": 6, "method": "tools/call",
@@ -154,6 +156,22 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     }));
     let tr_text = tr["result"]["content"][0]["text"].as_str().unwrap();
     assert!(tr_text.contains("[s0001 00:00:00 김민수]") && tr_text.contains("memo"));
+    assert!(tr_text.contains("link: tractus://note/01HAAAAAAAAAAAAAAAAAAAAAAA?line=s0001"));
+
+    let mut live = |after: u64| {
+        let r = rpc(json!({ "jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": { "name": "get_live_transcript", "arguments": { "after": after } } }));
+        r["result"]["structuredContent"].clone()
+    };
+    assert_eq!(live(0)["recording"], false);
+    fs::create_dir_all(home.join("recordings")).unwrap();
+    let mut share = tractus_core::live_share::LiveShare::create(&home, "01REC").unwrap();
+    for (start, text) in [(1.0, "안녕하세요"), (65.0, "시작할게요")] {
+        share.push(&tractus_core::live_share::LiveLine { start, end: start + 1.0, text: text.into(), speaker: None }).unwrap();
+    }
+    assert_eq!(live(1), json!({ "recording": true, "lines": [{ "time": "00:01:05", "text": "시작할게요", "speaker": null }], "next": 2, "more": false }));
+    assert_eq!(live(2)["lines"], json!([]));
+    drop(share);
+    assert_eq!(live(2)["recording"], false);
 
     let outside = rpc(json!({
         "jsonrpc": "2.0", "id": 7, "method": "tools/call",
@@ -212,10 +230,43 @@ fn mcp_stdio_handshake_and_all_seven_tools_work_with_clean_stdout() {
     let item = &ai["result"]["structuredContent"]["items"][0];
     assert!(item["owner"].is_null());
     assert!(item["cite"].as_str().unwrap().starts_with("[출시 점검 "));
+    assert_eq!(item["link"], "tractus://note/01HAAAAAAAAAAAAAAAAAAAAAAA?line=s0002");
 
     drop(stdin);
     let _ = child.wait().unwrap();
     let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mcp_app_mode_follows_the_app_settings_and_ignores_the_project_folder() {
+    let d = tmp("mcp_app");
+    let home = setup_fake_home(&d);
+    let project = d.join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".env"), "TRACTUS_HOME=/nowhere\nTRACTUS_LANG=en\n").unwrap();
+    let config = d.join("settings.json");
+    fs::write(&config, json!({ "home": home, "models_dir": d.join("models"), "embedding_model": "kure" }).to_string()).unwrap();
+    let out = run_cli_with_stdin_in(&project, &config, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"status\",\"arguments\":{}}}\n");
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["result"]["structuredContent"]["home"], home.to_str().unwrap());
+    assert_eq!(v["result"]["structuredContent"]["meetings"], 1);
+    let _ = fs::remove_dir_all(&d);
+}
+
+fn run_cli_with_stdin_in(cwd: &Path, config: &Path, input: &str) -> std::process::Output {
+    let mut child = Command::new(bin())
+        .args(["mcp", "--app"])
+        .current_dir(cwd)
+        .env("TRACTUS_APP_CONFIG", config)
+        .env_remove("TRACTUS_HOME")
+        .env_remove("TRACTUS_MODELS_DIR")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    child.wait_with_output().unwrap()
 }
 
 #[test]
