@@ -78,7 +78,7 @@ pub fn remove_leftovers(home: &Path) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -106,11 +106,7 @@ mod tests {
         assert_eq!(read(&home), Some(vec![line("안녕")]));
         remove_leftovers(&home);
         assert!(share.path.exists());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&share.path).unwrap().permissions().mode() & 0o777, 0o600);
-        }
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&share.path).unwrap().permissions()) & 0o777, 0o600);
         let path = share.path.clone();
         drop(share);
         assert!(!path.exists());

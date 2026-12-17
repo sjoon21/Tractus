@@ -162,6 +162,7 @@ pub fn rec_send(state: State<'_, AppState>, cmd: String, text: Option<String>, i
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn only_finished_live_lines_are_shared_until_exit() {
         let home = std::env::temp_dir().join(format!("tractus-share-{}", std::process::id()));

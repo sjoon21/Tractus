@@ -163,15 +163,18 @@ fn mcp_stdio_handshake_and_all_tools_work_with_clean_stdout() {
         r["result"]["structuredContent"].clone()
     };
     assert_eq!(live(0)["recording"], false);
-    fs::create_dir_all(home.join("recordings")).unwrap();
-    let mut share = tractus_core::live_share::LiveShare::create(&home, "01REC").unwrap();
-    for (start, text) in [(1.0, "안녕하세요"), (65.0, "시작할게요")] {
-        share.push(&tractus_core::live_share::LiveLine { start, end: start + 1.0, text: text.into(), speaker: None }).unwrap();
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(home.join("recordings")).unwrap();
+        let mut share = tractus_core::live_share::LiveShare::create(&home, "01REC").unwrap();
+        for (start, text) in [(1.0, "안녕하세요"), (65.0, "시작할게요")] {
+            share.push(&tractus_core::live_share::LiveLine { start, end: start + 1.0, text: text.into(), speaker: None }).unwrap();
+        }
+        assert_eq!(live(1), json!({ "recording": true, "lines": [{ "time": "00:01:05", "text": "시작할게요", "speaker": null }], "next": 2, "more": false }));
+        assert_eq!(live(2)["lines"], json!([]));
+        drop(share);
+        assert_eq!(live(2)["recording"], false);
     }
-    assert_eq!(live(1), json!({ "recording": true, "lines": [{ "time": "00:01:05", "text": "시작할게요", "speaker": null }], "next": 2, "more": false }));
-    assert_eq!(live(2)["lines"], json!([]));
-    drop(share);
-    assert_eq!(live(2)["recording"], false);
 
     let outside = rpc(json!({
         "jsonrpc": "2.0", "id": 7, "method": "tools/call",
